@@ -170,7 +170,11 @@ module.exports = async function ({ page: previousPage, origin, pass, call, own }
       }),
     );
     await finishOffer.getByRole('button', { name: 'Complete task', exact: true }).click();
-    await finishOffer.getByRole('alert').filter({ hasText: 'Time is already saved' }).waitFor();
+    await page
+      .locator('.toast-stack')
+      .getByRole('alert')
+      .filter({ hasText: 'Time is already saved' })
+      .waitFor();
     assert.equal((await call('/weekly-plans/' + plan.id)).tasks[0].actualMinutes, 3);
     await page.unroute('**/api/weekly-plans/*/tasks/*/complete');
     await finishOffer.getByRole('button', { name: 'Complete task', exact: true }).click();

@@ -12,6 +12,7 @@ export default defineConfig([
       'test/stage4/browser-workflow.cjs',
       'test/focus/timer-browser-workflow.cjs',
       'test/skills/{browser.check,drawer-workflow}.cjs',
+      'test/safety/toast-browser-workflow.cjs',
     ],
     languageOptions: {
       globals: {
@@ -20,6 +21,7 @@ export default defineConfig([
         getComputedStyle: 'readonly',
         window: 'readonly',
         MouseEvent: 'readonly',
+        navigator: 'readonly',
       },
     },
   },

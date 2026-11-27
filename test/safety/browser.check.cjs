@@ -461,6 +461,7 @@ const pass = (label) => {
         call,
         own,
       });
+    await require('./toast-browser-workflow.cjs')({ page: b, origin, pass });
     assert.deepEqual(errors, []);
     fs.writeFileSync(
       path.join(artifacts, 'results.json'),
