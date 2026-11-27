@@ -93,6 +93,7 @@ const pass = (label) => {
       page = await context.newPage(),
       errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    page.on('dialog', (prompt) => prompt.accept());
     page.setDefaultTimeout(15000);
     const dialog = () => page.getByRole('dialog', { includeHidden: false });
     let blocked = true;
@@ -138,6 +139,7 @@ const pass = (label) => {
       assert.notEqual(ring.color, 'rgba(0, 0, 0, 0)');
     }
     pass('Keyboard focus ring remains visible in dark and light themes');
+    await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     await page.getByRole('button', { name: 'Edit skill', exact: true }).click();
     await dialog().getByLabel('Skill description', { exact: true }).fill('Stage 3 preserved edit');
     await dialog().getByRole('button', { name: 'Save skill', exact: true }).click();
@@ -163,6 +165,7 @@ const pass = (label) => {
     await dialog().getByRole('button', { name: 'Save skill', exact: true }).click();
     await dialog().waitFor({ state: 'hidden' });
     await page.locator('.node-select').filter({ hasText: 'Temporary Stage 3 skill' }).click();
+    await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     await page.getByRole('button', { name: 'Archive skill', exact: true }).click();
     await dialog().getByRole('button', { name: 'Confirm', exact: true }).click();
     await dialog().waitFor({ state: 'hidden' });
@@ -176,6 +179,8 @@ const pass = (label) => {
     await node.click();
     pass('Skill creation and archive retain history without removing records');
 
+    await page.getByRole('tab', { name: 'Activities', exact: true }).click();
+
     await page.getByRole('button', { name: 'Link activity', exact: true }).click();
     await dialog()
       .getByLabel(/^Activity source type/)
@@ -186,6 +191,7 @@ const pass = (label) => {
     await dialog().getByRole('button', { name: 'Cancel', exact: true }).click();
     await node.waitFor();
     pass('Optional goal failure leaves primary skill data and selection intact');
+    await page.getByRole('tab', { name: 'Activities', exact: true }).click();
     await page.getByRole('button', { name: 'Link activity', exact: true }).click();
     await dialog()
       .getByLabel(/^Activity source type/)
@@ -200,6 +206,7 @@ const pass = (label) => {
     await dialog().waitFor({ state: 'hidden' });
     assert.ok((await call('/research-skills/' + skill.id)).associations[0].checkpointIdentity);
     pass('Independent roadmap retry enables a current identity-safe association');
+    await page.getByRole('tab', { name: 'Evidence', exact: true }).click();
     await page.getByRole('button', { name: 'Add evidence', exact: true }).click();
     await dialog().getByLabel('Evidence title', { exact: true }).fill('Stage 3 evidence');
     await dialog().getByRole('button', { name: 'Save evidence', exact: true }).click();

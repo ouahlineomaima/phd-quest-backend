@@ -4,8 +4,7 @@ const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   path = require('node:path'),
   http = require('node:http'),
-  { randomUUID } = require('node:crypto'),
-  mongoose = require('mongoose');
+  { randomUUID } = require('node:crypto');
 require('reflect-metadata');
 const { launchBrowser } = require('../safety/browser.cjs'),
   { NestFactory } = require('@nestjs/core'),
@@ -149,6 +148,7 @@ const pass = (label) => {
       page = await context.newPage(),
       errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    page.on('dialog', (prompt) => prompt.accept());
     page.setDefaultTimeout(20000);
     const dialog = () => page.getByRole('dialog', { includeHidden: false });
     const wait = async () => {
@@ -171,6 +171,7 @@ const pass = (label) => {
     assert.equal(apiTree.categories.length, 6);
     assert.equal(apiTree.skills.length, 24);
     pass('Explicit template initialization creates six categories and 24 level-zero skills');
+    await require('./drawer-workflow.cjs')({ page, origin, a, b, pass });
     await page.getByRole('button', { name: 'Manage categories', exact: true }).click();
     await dialog().getByRole('button', { name: 'Add category', exact: true }).click();
     await dialog().getByLabel('Category name', { exact: true }).fill('Specialist methods');
@@ -205,6 +206,7 @@ const pass = (label) => {
         .waitFor();
     }
     await selectSkill();
+    await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     await page.getByRole('button', { name: 'Edit skill', exact: true }).click();
     await dialog()
       .getByLabel('Skill description', { exact: true })
@@ -217,6 +219,7 @@ const pass = (label) => {
     await page.getByText('Assess competing explanations', { exact: true }).waitFor();
     pass('Custom skill editing, ordering and soft prerequisite connections');
     await page.locator('.node-select').filter({ hasText: 'Academic Search' }).click();
+    await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     await page.getByRole('button', { name: 'Edit skill', exact: true }).click();
     await dialog()
       .getByRole('checkbox', { name: /Evaluate evidence/ })
@@ -236,6 +239,7 @@ const pass = (label) => {
     await page.getByRole('button', { name: 'Tree view', exact: true }).click();
     pass('Tree/list navigation and search filtering');
     async function proficiency(level, reason) {
+      await page.getByRole('tab', { name: 'Overview', exact: true }).click();
       await page.getByRole('button', { name: 'Confirm proficiency', exact: true }).click();
       await dialog()
         .getByLabel(/^Confirmed proficiency level/)
@@ -261,6 +265,7 @@ const pass = (label) => {
     pass(
       'Manual skip/decrease proficiency with preserved history despite undeveloped prerequisites',
     );
+    await page.getByRole('tab', { name: 'Activities', exact: true }).click();
     await page.getByRole('button', { name: 'Link activity', exact: true }).click();
     await dialog()
       .getByLabel(/^Task week/)
@@ -282,6 +287,7 @@ const pass = (label) => {
     await page.locator('.association').filter({ hasText: 'Read evidence A' }).waitFor();
     pass('Cross-week task associations share an optional target level');
     async function link(type, value, target) {
+      await page.getByRole('tab', { name: 'Activities', exact: true }).click();
       await page.getByRole('button', { name: 'Link activity', exact: true }).click();
       await dialog()
         .getByLabel(/^Activity source type/)
@@ -327,6 +333,7 @@ const pass = (label) => {
     await app.get(Tasks).change(a.id, 'evidence', 'complete', 10);
     await app.get(Goals).transition(researchGoal.id, 'complete');
     await page.getByRole('button', { name: 'Refresh skills', exact: true }).click();
+    await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     await page
       .locator('#skill-details')
       .getByText(/Ready to review Level 2/)
@@ -342,6 +349,7 @@ const pass = (label) => {
     pass(
       'Target readiness follows source completion/reopening without changing confirmed proficiency',
     );
+    await page.getByRole('tab', { name: 'Evidence', exact: true }).click();
     await page.getByRole('button', { name: 'Add evidence', exact: true }).click();
     await dialog().getByLabel('Evidence title', { exact: true }).fill('Method critique');
     await dialog()
@@ -356,6 +364,7 @@ const pass = (label) => {
     await dialog().getByRole('button', { name: 'Save evidence', exact: true }).click();
     await dialog().waitFor({ state: 'hidden' });
     await page.getByRole('heading', { name: 'Reviewed method critique', exact: true }).waitFor();
+    await page.getByRole('tab', { name: 'Evidence', exact: true }).click();
     await page.getByRole('button', { name: 'Add evidence', exact: true }).click();
     await dialog().getByLabel('Evidence title', { exact: true }).fill('Supporting paper');
     await dialog()
@@ -392,6 +401,7 @@ const pass = (label) => {
     await page.screenshot({ path: path.join(artifacts, 'mobile-dark.png'), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
     pass('Desktop/mobile layouts and dark/light themes with no horizontal overflow');
+    await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     await page.getByRole('button', { name: 'Archive skill', exact: true }).click();
     await dialog().getByRole('button', { name: 'Confirm', exact: true }).click();
     await page

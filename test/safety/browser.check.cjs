@@ -102,6 +102,7 @@ const pass = (label) => {
       errors = [];
     for (const page of [a, b]) {
       page.on('pageerror', (e) => errors.push(e.message));
+      page.on('dialog', (prompt) => prompt.accept());
       page.setDefaultTimeout(15000);
     }
     const dialog = (page) => page.getByRole('dialog', { includeHidden: false });
@@ -113,6 +114,7 @@ const pass = (label) => {
     async function openSkill(page) {
       await page.goto(origin + '/skills');
       await page.locator('.node-select').filter({ hasText: 'Concurrency skill' }).click();
+      await page.getByRole('tab', { name: 'Overview', exact: true }).click();
       await page.getByRole('button', { name: 'Edit skill', exact: true }).click();
     }
     if (
@@ -148,6 +150,7 @@ const pass = (label) => {
       await panel(b).getByRole('button', { name: 'Discard draft and reload', exact: true }).click();
       await dialog(b).waitFor({ state: 'hidden' });
       await settle(b);
+      await b.getByRole('tab', { name: 'Overview', exact: true }).click();
       await b.getByRole('button', { name: 'Edit skill', exact: true }).click();
       assert.equal(
         await dialog(b).getByLabel('Skill description', { exact: true }).inputValue(),
@@ -273,6 +276,7 @@ const pass = (label) => {
       await b.setViewportSize({ width: 1440, height: 1000 });
       await b.goto(origin + '/skills');
       await b.locator('.node-select').filter({ hasText: 'Concurrency skill' }).click();
+      await b.getByRole('tab', { name: 'Activities', exact: true }).click();
       await b.getByRole('button', { name: 'Link activity', exact: true }).click();
       await dialog(b)
         .getByLabel(/^Activity source type/)
@@ -316,6 +320,7 @@ const pass = (label) => {
       await b.locator('.node-select').filter({ hasText: 'Concurrency skill' }).click();
       await b.getByText(/Ready to review Level 2/).waitFor();
       assert.equal((await call('/research-skills/' + skill.id)).proficiency, 0);
+      await b.getByRole('tab', { name: 'Overview', exact: true }).click();
       await b.getByRole('button', { name: 'Confirm proficiency', exact: true }).click();
       await dialog(b)
         .getByLabel(/^Confirmed proficiency level/)
@@ -371,6 +376,7 @@ const pass = (label) => {
       );
       await b.goto(origin + '/skills');
       await b.locator('.node-select').filter({ hasText: 'Concurrency skill' }).click();
+      await b.getByRole('tab', { name: 'Activities', exact: true }).click();
       await b.locator('.association').filter({ hasText: 'Unavailable activity' }).waitFor();
       linked = await call('/research-skills/' + skill.id);
       assert.equal(linked.proficiency, 2);
@@ -392,6 +398,7 @@ const pass = (label) => {
       await backup.restore({ backup: legacy, ...bp, confirmation: 'REPLACE ALL DATA' });
       await b.goto(origin + '/skills');
       await b.locator('.node-select').filter({ hasText: 'Concurrency skill' }).click();
+      await b.getByRole('tab', { name: 'Activities', exact: true }).click();
       await b
         .locator('.association')
         .filter({ hasText: 'Unverified historical checkpoint' })

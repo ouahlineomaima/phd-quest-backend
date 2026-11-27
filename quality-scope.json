@@ -8,6 +8,7 @@
   ],
   "templates": [],
   "javascript": [
+    "test/skills/{browser.check,drawer-workflow}.cjs",
     "test/focus/timer*.cjs",
     "scripts/quality.mjs",
     "test/stage3/*.test.cjs",

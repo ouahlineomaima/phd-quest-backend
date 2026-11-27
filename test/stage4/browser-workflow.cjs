@@ -42,15 +42,17 @@ module.exports = async function ({ page, origin, pass, call, skillId }) {
   await page.getByRole('button', { name: 'Back to selected skill', exact: true }).click();
   await node.locator(':scope:focus').waitFor();
   pass('Skill keyboard selection, exposed state, labelled details and return focus');
+  await node.click();
   await page.route('**/api/goals**', (route) =>
     route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }),
   );
+  await page.getByRole('tab', { name: 'Activities', exact: true }).click();
   await page.getByRole('button', { name: 'Link activity', exact: true }).click();
   const dialog = page.getByRole('dialog', { includeHidden: false });
   await dialog.getByLabel(/^Activity source type/).selectOption('research_goal');
   await dialog.getByRole('button', { name: 'Retry Research goal options', exact: true }).waitFor();
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await node.waitFor();
+  await page.locator('#skill-details').waitFor();
   await page.unroute('**/api/goals**');
   pass('Optional reference failure preserves the primary page and editor recovery');
   const profile = await call(
