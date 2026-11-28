@@ -11,7 +11,6 @@ const {
   WeeklyPlansService,
 } = require('../../dist/modules/weekly-plans/business/services/weekly-plans.service');
 const example = require('../../docs/contracts/weekly-plan.v1.example.json');
-const { mongo } = require('mongoose');
 const copy = () => structuredClone(example);
 const decode = (value) =>
   createValidationPipe().transform(value, { type: 'body', metatype: ImportPlanDto });
@@ -99,12 +98,20 @@ test('calendar arithmetic handles leap years, DST-adjacent weeks and year rollov
 });
 test('confirmation revalidates without trusting preview and preserves existing weeks', async () => {
   let writes = 0;
-  const service = new WeeklyPlansService({
-    exists: async () => true,
-    insert: () => {
-      writes++;
+  const { ConflictException } = require('@nestjs/common');
+  const service = new WeeklyPlansService(
+    {},
+    {},
+    {
+      preview: async (command) => {
+        assert.equal(command.requireNewWeek, true);
+        throw new ConflictException({ code: 'WEEK_EXISTS' });
+      },
+      confirm: async () => {
+        writes++;
+      },
     },
-  });
+  );
   const invalid = copy();
   invalid.tasks[1].id = invalid.tasks[0].id;
   await assert.rejects(service.confirm(invalid), (error) => error.getStatus() === 400);
@@ -114,15 +121,20 @@ test('confirmation revalidates without trusting preview and preserves existing w
   );
   assert.equal(writes, 0);
 });
-test('a concurrent duplicate-index error becomes a safe explicit week conflict', async () => {
+test('legacy confirmation retains planner concurrency proof and propagates safe conflicts', async () => {
+  const { ConflictException } = require('@nestjs/common');
   const service = new WeeklyPlansService(
+    {},
+    {},
     {
-      exists: async () => false,
-      insert: async () => {
-        throw new mongo.MongoServerError({ code: 11000, message: 'private database detail' });
+      preview: async (command) => ({ command, revision: 17, digest: 'reviewed-import' }),
+      confirm: async (proof) => {
+        assert.equal(proof.revision, 17);
+        assert.equal(proof.digest, 'reviewed-import');
+        assert.equal(proof.command.requireNewWeek, true);
+        throw new ConflictException({ code: 'WEEK_EXISTS' });
       },
     },
-    { transaction: (work) => work({}), collection: () => ({ updateOne: async () => {} }) },
   );
   await assert.rejects(service.confirm(copy()), (error) => {
     assert.equal(error.getStatus(), 409);

@@ -14,6 +14,7 @@ export default defineConfig([
       'test/skills/{browser.check,drawer-workflow}.cjs',
       'test/safety/toast-browser-workflow.cjs',
       'test/plans/planning.browser.cjs',
+      'test/plans/unified-goals.browser.cjs',
     ],
     languageOptions: {
       globals: {

@@ -105,7 +105,13 @@ let source, target;
       active = await goals.create({ title: 'Manual active', type: 'monthly' });
     await goals.transition(manual.id, 'complete');
     const old = await backup.export();
-    assert.ok(old.data.goals.every((g) => !Object.hasOwn(g, 'linkedTaskIds')));
+    assert.ok(
+      old.data.goals
+        .filter((g) => [manual.id, active.id].includes(g.id))
+        .every((g) => !Object.hasOwn(g, 'linkedTaskIds')),
+    );
+    // Legacy files omit this optional field; imported Weekly Goals now legitimately use [].
+    for (const goal of old.data.goals) delete goal.linkedTaskIds;
     assert.ok(
       old.data.roadmapLevels.every((l) => l.checkpoints.every((c) => !Object.hasOwn(c, 'goalIds'))),
     );

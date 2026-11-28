@@ -1,7 +1,15 @@
-import { TaskStatus } from '../../../weekly-plans/persistence/enums/task.enums';
-import { GoalStatus, GoalType } from '../enums/goal.enums';
-import { Types } from 'mongoose';
+import type { TaskStatus } from '../../../weekly-plans/persistence/enums/task.enums';
+import type { GoalStatus, GoalType } from '../enums/goal.enums';
+import type { Types } from 'mongoose';
 export interface GoalRecord {
+  /** Missing explicit scope on legacy goals means unrestricted Research scope. */
+  scope?: GoalType;
+  weekId?: string | null;
+  month?: string | null;
+  deliverable?: string;
+  migrationSources?: LegacyObjectiveSource[];
+  legacyValidationOnly?: boolean;
+  firstNativeCompletedAt?: Date | null;
   linkedTaskIds?: string[];
   _id: Types.ObjectId;
   title: string;
@@ -17,6 +25,19 @@ export interface GoalRecord {
   updatedAt: Date;
 }
 
+export interface LegacyObjectiveSource {
+  planId: string;
+  weekId: string;
+  objectiveId: string;
+  title: string;
+  description: string;
+  deliverable: string;
+  validatedAt: string | null;
+  firstValidatedAt: string | null;
+  originalGoalId: string | null;
+  taskIds: string[];
+  importKey?: string;
+}
 export interface LinkedTaskState {
   sourceId: string;
   weekId: string;

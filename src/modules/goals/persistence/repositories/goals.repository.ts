@@ -14,9 +14,19 @@ export class GoalsRepository implements OnModuleInit {
     await this.model.createCollection();
     await this.model.collection.createIndex({ status: 1, type: 1, targetDate: 1 });
   }
-  async list(filter: { type?: string; status?: string }, session?: ClientSession, limit = 0) {
+  async list(
+    filter: { type?: string; status?: string; scope?: string; weekId?: string; month?: string },
+    session?: ClientSession,
+    limit = 0,
+  ) {
+    const { scope, ...rest } = filter;
+    const query: Record<string, unknown> = Object.fromEntries(
+      Object.entries(rest).filter(([, value]) => value !== undefined),
+    );
+    if (scope === 'research') query.$or = [{ scope: 'research' }, { scope: { $exists: false } }];
+    else if (scope) query.scope = scope;
     const records = await this.model
-      .find(Object.fromEntries(Object.entries(filter).filter(([, value]) => value !== undefined)))
+      .find(query)
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .session(session ?? null)
@@ -58,6 +68,15 @@ export class GoalsRepository implements OnModuleInit {
   }
   activeCount(session: ClientSession) {
     return this.model.countDocuments({ status: GoalStatus.Active }).session(session);
+  }
+  async saveProjection(record: GoalRecord, session: ClientSession) {
+    const document = new this.model(record);
+    const invalid = document.validateSync();
+    if (invalid) throw invalid;
+    await this.model.collection.replaceOne({ _id: record._id }, document.toObject(), {
+      upsert: true,
+      session,
+    });
   }
   find(id: string, session: ClientSession) {
     return this.model.findById(id).session(session).lean().exec();

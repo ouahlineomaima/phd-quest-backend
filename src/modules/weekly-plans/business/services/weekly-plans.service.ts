@@ -1,14 +1,15 @@
+import { randomUUID } from 'node:crypto';
+import { WeeklyPlanningService } from './weekly-planning.service';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
 import { applicationWrite } from '../../../../database/application-write';
-import { AchievementsService } from '../../../achievements/business/services/achievements.service';
 import {
   BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { isObjectIdOrHexString, mongo } from 'mongoose';
+import { isObjectIdOrHexString } from 'mongoose';
 import { WeeklyPlansRepository } from '../../persistence/repositories/weekly-plans.repository';
 import { WeeklyPlanInput } from '../../persistence/interfaces/weekly-plan.interface';
 import { ImportPreviewDto } from '../../api/dtos/weekly-plan-response.dto';
@@ -20,7 +21,7 @@ export class WeeklyPlansService {
   constructor(
     private readonly repository: WeeklyPlansRepository,
     @InjectConnection() private readonly connection: Connection,
-    private readonly achievements: AchievementsService,
+    private readonly planner: WeeklyPlanningService,
   ) {}
 
   list() {
@@ -45,29 +46,18 @@ export class WeeklyPlansService {
         message:
           'This import exceeds the default 360-minute capacity. Use the import merge preview to explicitly adjust capacity or pending estimates.',
       });
-    const conflict = () =>
-      new ConflictException({
-        code: 'WEEK_EXISTS',
-        message: 'This week is already saved. Existing tasks and progress were preserved.',
-        details: [
-          {
-            field: 'weekId',
-            message: 'Choose another week. Replacement and merging are not supported.',
-          },
-        ],
-      });
-    if (await this.repository.exists(plan.weekId)) throw conflict();
-    try {
-      return await applicationWrite(this.connection, async (session) => {
-        const record = await this.repository.insert(plan, session);
-        await this.achievements.evaluateCurrent(session);
-        return record;
-      });
-    } catch (error) {
-      // The unique index remains authoritative if two confirmations pass the existence check together.
-      if (error instanceof mongo.MongoServerError && error.code === 11000) throw conflict();
-      throw error;
-    }
+    const preview = await this.planner.preview({
+      requestId: randomUUID(),
+      kind: 'import',
+      importedPlan: plan,
+      requireNewWeek: true,
+    });
+    const result = await this.planner.confirm({
+      command: preview.command,
+      revision: preview.revision,
+      digest: preview.digest,
+    });
+    return result.plans.find((record) => record.weekId === plan.weekId)!;
   }
 
   async updateDescription(id: string, taskId: string, description: string) {

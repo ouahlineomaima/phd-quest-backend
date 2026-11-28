@@ -16,6 +16,7 @@ import {
 } from '../../persistence/interfaces/backup.interface';
 import { backupDigest, validateBackup } from './backup-validation';
 import { RestoreBackupDto } from '../../api/dtos/backup.dto';
+import { migrateObjectives } from '../../../goals/business/services/goal-migration';
 @Injectable()
 export class BackupService {
   constructor(
@@ -23,10 +24,25 @@ export class BackupService {
     private readonly clock: ApplicationClock,
     @InjectConnection() private readonly connection: Connection,
   ) {}
-  private validate(input: unknown) {
-    const file = validateBackup(input, this.clock.timezone);
+  private validate(input: unknown, migrate = true) {
+    const original = validateBackup(input, this.clock.timezone);
+    const projection = migrate ? migrateObjectives(original.data) : null;
+    if (projection?.report.conflicts.length)
+      throw new ConflictException({
+        code: 'MIGRATION_CONFLICT',
+        message: 'Legacy objectives in this backup need explicit resolution.',
+        details: projection.report.conflicts,
+      });
+    const file = projection
+      ? {
+          ...original,
+          counts: { ...original.counts, goals: projection.goals.length },
+          data: { ...original.data, weeklyPlans: projection.weeklyPlans, goals: projection.goals },
+        }
+      : original;
+    if (projection) validateBackup(file, this.clock.timezone);
     const prepared = this.repository.prepare(file);
-    return { file, prepared, digest: backupDigest(file) };
+    return { file, prepared, digest: backupDigest(original), goalMigration: projection?.report };
   }
   async export(): Promise<BackupFile> {
     const file = await this.connection.transaction(
@@ -45,11 +61,11 @@ export class BackupService {
       },
       { readConcern: { level: 'snapshot' }, readPreference: 'primary' },
     );
-    this.validate(file); // Never present an incomplete or unrestorable export as a successful backup.
+    this.validate(file, false); // Exports preserve the actual dataset; restore discloses and applies legacy conversion.
     return file;
   }
   async preview(input: unknown) {
-    const { file, digest } = this.validate(input);
+    const { file, digest, goalMigration } = this.validate(input);
     const revision = await this.connection.transaction(
       (session) => this.repository.revision(session),
       { readConcern: { level: 'snapshot' } },
@@ -60,6 +76,7 @@ export class BackupService {
       exportedAt: file.exportedAt,
       settings: file.settings,
       counts: file.counts,
+      goalMigration,
       preparationCampAdded: !file.data.roadmapLevels.some((level) => level.levelNumber === 0),
       digest,
       revision,
@@ -69,7 +86,7 @@ export class BackupService {
   async restore(input: RestoreBackupDto) {
     if (input.confirmation !== RESTORE_CONFIRMATION)
       throw new BadRequestException('Explicit replacement confirmation is required.');
-    const { file, prepared, digest } = this.validate(input.backup);
+    const { prepared, digest } = this.validate(input.backup);
     if (digest !== input.digest)
       throw new ConflictException(
         'The file changed after preview. Validate it again before restoring.',

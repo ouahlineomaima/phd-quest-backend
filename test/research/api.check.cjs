@@ -99,7 +99,7 @@ const assert = require('node:assert/strict'),
     assert.equal(dashboard.week.plannedMinutes, 300);
     assert.equal(dashboard.week.progress.actualRecordedMinutes, 30);
     assert.equal(dashboard.week.todayTasks.length, 10);
-    assert.equal(dashboard.goals.activeCount, 1);
+    assert.equal(dashboard.goals.activeCount, 1 + input.objectives.length);
     assert.equal(dashboard.recentActivity.length, 10);
     const repeat = await call(`weekly-plans/${plan.id}/tasks/owned-0/complete`, 'PATCH', {
       actualMinutes: 90,
@@ -129,7 +129,7 @@ const assert = require('node:assert/strict'),
     assert.equal((await call('goals?status=archived&type=research')).length, 1);
     dashboard = await call('dashboard');
     assert.equal(dashboard.research.current.levelNumber, 2);
-    assert.equal(dashboard.goals.activeCount, 0);
+    assert.equal(dashboard.goals.activeCount, input.objectives.length);
     assert.equal(dashboard.gamification.totalXp, 100);
     assert.equal(await db.collection('xp_transactions').countDocuments(), 10);
     console.log(

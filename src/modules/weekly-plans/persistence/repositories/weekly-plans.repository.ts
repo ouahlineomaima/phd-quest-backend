@@ -78,6 +78,15 @@ export class WeeklyPlansRepository implements OnModuleInit {
   recordByWeek(weekId: string, session: ClientSession) {
     return this.model.findOne({ weekId }).session(session).lean().exec();
   }
+  async focusTaskIds(plan: WeeklyPlanRecord, session: ClientSession): Promise<Set<string>> {
+    if (!plan.tasks.length) return new Set();
+    const refs = plan.tasks.map((task) => plan.weekId + ':' + task.id);
+    const rows = await this.model.db
+      .collection<{ taskRef: string }>('focus_sessions')
+      .find({ taskRef: { $in: refs } }, { session, projection: { _id: 0, taskRef: 1 } })
+      .toArray();
+    return new Set(rows.map((row) => row.taskRef.split(':')[1]));
+  }
   async savePlanning(record: WeeklyPlanRecord, session: ClientSession) {
     await this.model.replaceOne(
       { _id: record._id },

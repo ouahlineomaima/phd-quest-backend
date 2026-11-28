@@ -42,8 +42,14 @@ export class TaskProgressService {
   ): Promise<ProgressSnapshotDto> {
     const earned = await this.gamification.earnedForWeek(plan.weekId, session);
     const gamification = await this.gamification.summary(session, at);
+    const history = await this.plans.focusTaskIds(plan, session);
+    const response = this.plans.toResponse(plan);
+    response.tasks = response.tasks.map((task) => ({
+      ...task,
+      hasFocusHistory: history.has(task.id),
+    }));
     return {
-      plan: this.plans.toResponse(plan),
+      plan: response,
       weeklyProgress: weeklyProgress(plan, earned),
       gamification,
     };

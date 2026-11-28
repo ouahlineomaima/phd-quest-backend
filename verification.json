@@ -22,7 +22,9 @@
     "achievements",
     "research",
     "planning",
-    "browser-planning"
+    "browser-planning",
+    "unified-goals",
+    "browser-unified-goals"
   ],
   "groups": {
     "unit": {
@@ -50,7 +52,8 @@
         "test/stage3/compatibility.test.cjs",
         "test/stage4/*.integration.cjs",
         "test/focus/*.integration.cjs",
-        "test/plans/planning.integration.cjs"
+        "test/plans/planning.integration.cjs",
+        "test/plans/unified-goals.integration.cjs"
       ],
       "commands": [
         ["test/focus/focus.check.cjs"],
@@ -145,6 +148,12 @@
     },
     "browser-planning": {
       "commands": [["test/plans/planning.browser.cjs"]]
+    },
+    "unified-goals": {
+      "tests": ["test/plans/unified-goals.test.cjs", "test/plans/unified-goals.integration.cjs"]
+    },
+    "browser-unified-goals": {
+      "commands": [["test/plans/unified-goals.browser.cjs"]]
     }
   },
   "frontendBuild": "../../phd-quest-frontend/dist/phd-quest/browser/index.html"

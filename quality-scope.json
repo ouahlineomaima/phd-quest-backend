@@ -8,7 +8,10 @@
     "src/modules/weekly-plans/{api/controllers/weekly-planning.controller,api/dtos/{planning,weekly-plan-response}.dto,business/services/{planning-rules,weekly-planning.service,weekly-plans.service},persistence/**/*.ts,weekly-plans.module}.ts",
     "src/modules/goals/business/services/goals.service.ts",
     "src/modules/backup/business/services/backup-validation.ts",
-    "src/modules/backup/persistence/repositories/backup.repository.ts"
+    "src/modules/backup/persistence/repositories/backup.repository.ts",
+    "src/modules/goals/**/*.ts",
+    "src/modules/weekly-plans/business/services/planning-goals.service.ts",
+    "src/modules/backup/business/services/backup.service.ts"
   ],
   "templates": [],
   "javascript": [
@@ -24,7 +27,8 @@
     "scripts/runtime.cjs",
     "test/safety/{isolated,owned-database,browser}.cjs",
     "test/stage4/*.cjs",
-    "test/plans/planning*.cjs"
+    "test/plans/planning*.cjs",
+    "test/plans/unified-goals*.cjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",

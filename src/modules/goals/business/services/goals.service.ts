@@ -1,4 +1,12 @@
-import { GoalStatus } from '../../persistence/enums/goal.enums';
+import { GoalStatus, GoalType } from '../../persistence/enums/goal.enums';
+import {
+  goalContainsDate,
+  goalScope,
+  validateGoalPeriod,
+  eligiblePromotions,
+} from './goal-periods';
+import { planningDigest } from '../../../weekly-plans/business/services/planning-rules';
+import type { GoalRecord } from '../../persistence/interfaces/goal.interface';
 import { AchievementsService } from '../../../achievements/business/services/achievements.service';
 import type { GoalResponse } from '../../api/dtos/goal-response.dto';
 import { goalProgress } from './goal-progress';
@@ -54,7 +62,14 @@ export class GoalsService {
           );
         return task;
       });
-      return { ...record, linkedTaskIds, linkedTasks, progress: goalProgress(linkedTasks) };
+      return {
+        ...record,
+        scope: goalScope(record),
+        editVersion: planningDigest(record),
+        linkedTaskIds,
+        linkedTasks,
+        progress: goalProgress(linkedTasks),
+      };
     });
   }
   private async response(
@@ -65,6 +80,35 @@ export class GoalsService {
   }
   activeCount(session: ClientSession) {
     return this.repository.activeCount(session);
+  }
+  records(session: ClientSession) {
+    return this.repository.list({}, session);
+  }
+  taskStates(sources: string[], session: ClientSession) {
+    return this.repository.taskStates(sources, session);
+  }
+  validateMetadata(input: EditGoalDto, session: ClientSession) {
+    const { linkedTaskIds: _links, ...metadata } = input;
+    return this.references(metadata, session);
+  }
+  persist(record: GoalRecord, session: ClientSession) {
+    return this.repository.saveProjection(record, session);
+  }
+  async assertPeriod(record: Partial<GoalRecord>, session: ClientSession) {
+    validateGoalPeriod(record);
+    const tasks = await this.repository.taskStates(record.linkedTaskIds ?? [], session);
+    if (tasks.some((task) => !goalContainsDate(record, task.date)))
+      throw new ConflictException({
+        code: 'GOAL_PERIOD_CONFLICT',
+        message:
+          'A selected task is outside this goal period. Explicitly promote the goal or remove that association.',
+        details: {
+          promotions: eligiblePromotions(
+            record,
+            tasks.map((task) => task.date),
+          ),
+        },
+      });
   }
   private async references(input: EditGoalDto, session: ClientSession) {
     if (input.linkedTaskIds !== undefined) {
@@ -110,24 +154,43 @@ export class GoalsService {
   create(input: CreateGoalDto, session?: ClientSession) {
     const work = async (session: ClientSession) => {
       await this.references(input, session);
+      await this.assertPeriod(input, session);
+      const { promotionConfirmed: _promotion, ...fields } = input;
       return this.response(
-        await this.repository.insert({ ...input, description: input.description ?? '' }, session),
+        await this.repository.insert(
+          {
+            ...fields,
+            type: input.scope ?? input.type ?? GoalType.Research,
+            description: input.description ?? '',
+          },
+          session,
+        ),
         session,
       );
     };
     return session ? work(session) : applicationWrite(this.connection, work);
   }
   edit(id: string, input: EditGoalDto, session?: ClientSession) {
+    // Transformed DTO instances can carry declared-but-undefined properties. They
+    // must not erase the saved scope when validating a partial update's final state.
+    input = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
     const work = async (session: ClientSession) => {
       const record = await this.detail(id, session);
       if (record.status === GoalStatus.Archived)
         throw new ConflictException('Archived goals are preserved and cannot be edited.');
       await this.references(input, session);
+      const final = { ...record, ...input };
+      if (input.scope && record.scope && input.scope !== record.scope && !input.promotionConfirmed)
+        throw new ConflictException(
+          'Confirm this goal scope change explicitly; all current contributions will be checked.',
+        );
+      await this.assertPeriod(final, session);
+      const { promotionConfirmed: _promotion, ...fields } = input;
       return this.response(
         await this.repository.update(
           id,
           {
-            ...input,
+            ...fields,
             description:
               input.description === null ? '' : (input.description ?? record.description),
           },
@@ -138,39 +201,46 @@ export class GoalsService {
     };
     return session ? work(session) : applicationWrite(this.connection, work);
   }
-  transition(id: string, action: 'complete' | 'reopen' | 'archive') {
-    return applicationWrite(
-      this.connection,
-      async (session) => {
-        const record = await this.detail(id, session);
-        const status =
-          action === 'complete'
-            ? GoalStatus.Completed
-            : action === 'reopen'
-              ? GoalStatus.Active
-              : GoalStatus.Archived;
-        if (record.status === status)
-          return this.response(this.repository.response(record), session);
-        if (record.status === GoalStatus.Archived)
-          throw new ConflictException(
-            'Archived goals cannot be reopened or completed. Create a new goal to resume this work.',
-          );
-        const now = this.clock.now();
-        const updated = await this.repository.update(
-          id,
-          {
-            status,
-            completedAt:
-              action === 'complete' ? now : action === 'reopen' ? null : record.completedAt,
-            firstCompletedAt:
-              action === 'complete' ? (record.firstCompletedAt ?? now) : record.firstCompletedAt,
-          },
-          session,
+  transition(id: string, action: 'complete' | 'reopen' | 'archive', session?: ClientSession) {
+    const work = async (session: ClientSession) => {
+      const record = await this.detail(id, session);
+      const status =
+        action === 'complete'
+          ? GoalStatus.Completed
+          : action === 'reopen'
+            ? GoalStatus.Active
+            : GoalStatus.Archived;
+      if (record.status === status) return this.response(this.repository.response(record), session);
+      if (record.status === GoalStatus.Archived)
+        throw new ConflictException(
+          'Archived goals cannot be reopened or completed. Create a new goal to resume this work.',
         );
-        await this.achievements.evaluateCurrent(session);
-        return this.response(updated, session);
-      },
-      { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
-    );
+      const now = this.clock.now();
+      const updated = await this.repository.update(
+        id,
+        {
+          status,
+          completedAt:
+            action === 'complete' ? now : action === 'reopen' ? null : record.completedAt,
+          firstCompletedAt:
+            action === 'complete' ? (record.firstCompletedAt ?? now) : record.firstCompletedAt,
+          ...(action === 'complete' && record.legacyValidationOnly
+            ? {
+                legacyValidationOnly: false,
+                firstNativeCompletedAt: record.firstNativeCompletedAt ?? now,
+              }
+            : {}),
+        },
+        session,
+      );
+      await this.achievements.evaluateCurrent(session);
+      return this.response(updated, session);
+    };
+    return session
+      ? work(session)
+      : applicationWrite(this.connection, work, {
+          readConcern: { level: 'snapshot' },
+          writeConcern: { w: 'majority' },
+        });
   }
 }

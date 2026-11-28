@@ -1,6 +1,6 @@
 import { TaskStatus } from '../../../weekly-plans/persistence/enums/task.enums';
-import { GoalStatus, GoalType } from '../../persistence/enums/goal.enums';
-import { GoalProgress, LinkedTaskState } from '../../persistence/interfaces/goal.interface';
+import { GoalStatus } from '../../persistence/enums/goal.enums';
+import type { GoalProgress, LinkedTaskState } from '../../persistence/interfaces/goal.interface';
 export function goalProgress(tasks: LinkedTaskState[]): GoalProgress {
   const total = tasks.length,
     completed = tasks.filter((task) => task.status === TaskStatus.Completed).length;
@@ -17,8 +17,8 @@ export function goalContribution(goal: {
   completedAt: unknown;
 }): number {
   if (goal.progress.mode === 'linked') return goal.progress.completed / goal.progress.total;
-  return goal.status === GoalStatus.Completed ||
-    (goal.status === GoalStatus.Archived && goal.completedAt != null)
+  return goal.status === String(GoalStatus.Completed) ||
+    (goal.status === String(GoalStatus.Archived) && goal.completedAt != null)
     ? 1
     : 0;
 }

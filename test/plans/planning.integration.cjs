@@ -245,67 +245,63 @@ test('manual weekly planning, atomic workload and reference integrity in an owne
       },
     );
     await t.test(
-      'objectives, new goals, selected contributions and unlinking are atomic and independent',
+      'unified goals, selected contributions and independent manual validation are atomic',
       async () => {
+        const draftId = 'g-' + randomUUID().replaceAll('-', '');
         withGoals = await createPlan('2027-07-06', 360, {
-          objectives: [
-            {
-              id: 'objective-one',
-              title: 'Research direction',
-              goalMode: 'create',
-              newGoal: { title: 'Confirm research direction', type: 'weekly' },
-              goalTaskIds: ['selected'],
-            },
-          ],
+          goals: [{ draftId, title: 'Confirm research direction', scope: 'weekly' }],
           tasks: [
-            {
-              id: 'selected',
-              title: 'Selected task',
-              estimatedMinutes: 30,
-              objectiveId: 'objective-one',
-            },
-            {
-              id: 'unselected',
-              title: 'Unselected task',
-              estimatedMinutes: 30,
-              objectiveId: 'objective-one',
-            },
+            { id: 'selected', title: 'Selected task', estimatedMinutes: 30, goalIds: [draftId] },
+            { id: 'unselected', title: 'Unselected task', estimatedMinutes: 30 },
           ],
         });
-        const objective = withGoals.objectiveDetails[0];
-        assert.ok(objective.goalId);
-        const goal = (await call('/goals')).find((item) => item.id === objective.goalId);
+        let goal = (await call('/goals')).find(
+          (item) => item.title === 'Confirm research direction',
+        );
         assert.deepEqual(goal.linkedTaskIds, [withGoals.weekId + ':selected']);
         assert.equal(goal.status, 'active');
+        assert.deepEqual(withGoals.objectives, []);
         await execute({
-          kind: 'validate-objective',
-          ...(await source(withGoals)),
-          objectiveId: objective.id,
+          kind: 'goal-action',
+          goalId: goal.id,
+          goalVersion: goal.editVersion,
+          goalAction: 'complete',
         });
-        assert.equal((await call('/goals')).find((item) => item.id === goal.id).status, 'active');
+        goal = (await call('/goals')).find((item) => item.id === goal.id);
+        assert.equal(goal.status, 'completed');
+        assert.equal(goal.progress.percentage, 0);
         await execute({
-          kind: 'upsert-objective',
-          ...(await source(withGoals)),
-          objectiveId: objective.id,
-          objective: { title: objective.title, goalMode: 'independent' },
+          kind: 'goal-action',
+          goalId: goal.id,
+          goalVersion: goal.editVersion,
+          goalAction: 'reopen',
         });
-        assert.deepEqual((await call('/goals')).find((item) => item.id === goal.id).linkedTaskIds, [
-          withGoals.weekId + ':selected',
-        ]);
-        const failed = await preview({
-          kind: 'create-plan',
-          date: '2027-08-03',
-          plan: {
-            objectives: [
-              {
-                title: 'No orphan',
-                goalMode: 'create',
-                newGoal: { title: 'Must roll back', type: 'weekly', targetDate: '2027-02-30' },
-              },
-            ],
+        await execute({
+          kind: 'edit-task',
+          ...(await source(withGoals)),
+          taskId: 'selected',
+          task: { goalIds: [] },
+        });
+        assert.deepEqual(
+          (await call('/goals')).find((item) => item.id === goal.id).linkedTaskIds,
+          [],
+        );
+        await execute({
+          kind: 'edit-task',
+          ...(await source(withGoals)),
+          taskId: 'selected',
+          task: { goalIds: [goal.id] },
+        });
+        await preview(
+          {
+            kind: 'create-plan',
+            date: '2027-08-03',
+            plan: {
+              goals: [{ title: 'Must roll back', scope: 'weekly', targetDate: '2027-02-30' }],
+            },
           },
-        });
-        await commit(failed, 400);
+          400,
+        );
         assert.equal((await call('/weekly-plans/planning/context?date=2027-08-03')).plan, null);
         assert.equal(
           (await call('/goals')).some((goal) => goal.title === 'Must roll back'),
@@ -437,7 +433,6 @@ test('manual weekly planning, atomic workload and reference integrity in an owne
           ...(await source(plan)),
           taskId: 'moving-task',
           date: '2027-10-12',
-          task: { objectiveId: null },
         });
         const destination = moved.plans.find((item) =>
           item.tasks.some((task) => task.id === 'moving-task'),
@@ -493,7 +488,6 @@ test('manual weekly planning, atomic workload and reference integrity in an owne
             ...(await source(plan)),
             taskId: 'focused',
             date: '2028-02-08',
-            task: { objectiveId: null },
           },
           409,
         );
@@ -581,7 +575,7 @@ test('manual weekly planning, atomic workload and reference integrity in an owne
       'import merge is idempotent, preserves manual records and requires protected/ambiguous resolutions',
       async () => {
         await createPlan('2028-01-04', 360, {
-          objectives: [{ title: 'Manual objective' }],
+          goals: [{ title: 'Manual goal', scope: 'weekly' }],
         });
         let plan = await addTask('2028-01-04', 30, { id: 'manual' });
         const example = require('../../docs/contracts/weekly-plan.v1.example.json');
@@ -607,7 +601,13 @@ test('manual weekly planning, atomic workload and reference integrity in an owne
         assert.deepEqual(plan.tasks.map((task) => task.id).sort(), ['imported', 'manual']);
         const repeat = await execute({ kind: 'import', importedPlan: imported });
         assert.equal(repeat.plans[0].tasks.length, 2);
-        assert.equal(repeat.plans[0].objectives.length, 2);
+        assert.equal(repeat.plans[0].objectives.length, 1);
+        assert.equal(
+          (await call('/goals')).filter(
+            (goal) => goal.scope === 'weekly' && goal.weekId === plan.weekId,
+          ).length,
+          2,
+        );
         await call('/weekly-plans/' + plan.id + '/tasks/imported/complete', 'PATCH', {});
         imported.tasks[0].xpReward++;
         const protectedPreview = await preview({ kind: 'import', importedPlan: imported });
@@ -628,27 +628,20 @@ test('manual weekly planning, atomic workload and reference integrity in an owne
         const goal = (await call('/goals')).find(
           (item) => item.title === 'Confirm research direction',
         );
-        await execute({
-          kind: 'upsert-objective',
-          ...(await source(withGoals)),
-          objective: {
-            title: 'Persist this goal relationship',
-            goalMode: 'existing',
-            goalId: goal.id,
-          },
-        });
+        assert.ok(goal.linkedTaskIds.includes(withGoals.weekId + ':selected'));
         const beforeDetails = (await fresh(withGoals)).objectiveDetails;
         const backup = own.app.get(BackupService),
           exported = await backup.export();
         const checked = await backup.preview(exported);
         await backup.restore({ backup: exported, ...checked, confirmation: 'REPLACE ALL DATA' });
         assert.deepEqual((await fresh(withGoals)).objectiveDetails, beforeDetails);
-        const broken = structuredClone(exported),
-          linked = broken.data.weeklyPlans.find((plan) => plan.objectiveDetails?.length);
-        linked.objectiveDetails[0].goalId = '0123456789abcdef01234567';
+        const broken = structuredClone(exported);
+        broken.data.goals.find((item) => item.id === goal.id).linkedTaskIds = [
+          '2027-07-04:missing-task',
+        ];
         await assert.rejects(() => backup.preview(broken), /Backup validation failed/);
         const old = structuredClone(exported);
-        for (const plan of old.data.weeklyPlans) {
+        for (const plan of old.data.weeklyPlans.filter((plan) => !plan.objectives.length)) {
           for (const key of [
             'capacityMinutes',
             'phase',

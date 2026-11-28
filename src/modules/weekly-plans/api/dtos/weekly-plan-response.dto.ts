@@ -6,6 +6,7 @@ import type { TaskStatus } from '../../persistence/enums/task.enums';
 import type { WeeklyObjective } from '../../persistence/interfaces/weekly-plan.interface';
 
 export interface SavedTaskDto extends TaskInput {
+  hasFocusHistory?: boolean;
   objectiveId?: string | null;
   status: TaskStatus;
   actualMinutes: number;

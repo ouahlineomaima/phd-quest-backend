@@ -49,7 +49,10 @@ export class AchievementsRepository implements OnModuleInit {
     const plan = !!(await this.connection.collection('weekly_plans').findOne({}, options));
     const goal = !!(await this.connection
       .collection('goals')
-      .findOne({ firstCompletedAt: { $type: 'date' } }, options));
+      .findOne(
+        { firstCompletedAt: { $type: 'date' }, legacyValidationOnly: { $ne: true } },
+        options,
+      ));
     const checkpoint = !!(await this.connection.collection('roadmap_levels').findOne(
       {
         levelNumber: { $gt: 0 },

@@ -42,52 +42,92 @@ module.exports = async function ({ page: previousPage, origin, pass, call, own }
     await page.locator('select').first().selectOption(plan.id);
     await page.getByRole('button', { name: /^Monday 2026-11-23/ }).click();
     await require('./timer-header-browser-workflow.cjs')({ page, origin, pass, call });
+    // The header regression deliberately restores a backup in another tab, rotating
+    // planning versions. Begin this separate editor scenario with a fresh snapshot.
+    await page.reload();
+    await page.getByRole('button', { name: /^Monday 2026-11-23/ }).click();
     const taskCard = page
       .locator('pq-plan-task')
       .filter({ hasText: 'Integrated timer research task' });
-    await taskCard.getByRole('button', { name: /^(Add|Edit) description$/ }).click();
-    const description = taskCard.getByRole('textbox', { name: 'Description (optional)' });
+    page.on('dialog', (dialog) => dialog.accept());
+    const editor = page.locator('pq-planning-editor dialog[open]');
+    const openDescription = async () => {
+      await taskCard.getByRole('button', { name: 'Task actions', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Edit task', exact: true }).click();
+      await editor.waitFor();
+    };
+    const description = editor.getByRole('textbox', {
+      name: 'Description (optional)',
+      exact: true,
+    });
+    const review = async () => {
+      await editor.getByRole('button', { name: 'Review changes', exact: true }).click();
+      await editor.getByRole('region', { name: 'Planning review' }).waitFor();
+    };
+    const save = async () => {
+      await editor.getByRole('button', { name: 'Confirm planning changes', exact: true }).click();
+    };
+    const dismiss = async () => {
+      const buttons = page.getByRole('button', { name: 'Dismiss notification', exact: true });
+      while (await buttons.count()) {
+        const count = await buttons.count();
+        await buttons.first().click();
+        await page.waitForFunction(
+          (previous) =>
+            document.querySelectorAll('button[aria-label="Dismiss notification"]').length <
+            previous,
+          count,
+        );
+      }
+    };
+    await openDescription();
     await description.fill('Read the paper.\nCapture evidence for the research log.');
-    await page.route('**/api/weekly-plans/*/tasks/*/description', (route) =>
+    await review();
+    await page.route('**/api/weekly-plans/planning/confirm', (route) =>
       route.fulfill({
         status: 503,
         contentType: 'application/json',
         body: JSON.stringify({ message: 'Unavailable' }),
       }),
     );
-    await taskCard.getByRole('button', { name: 'Save description', exact: true }).click();
-    await taskCard.getByRole('alert').waitFor();
+    await save();
+    await page.getByRole('alert').waitFor();
     assert.equal(
       await description.inputValue(),
       'Read the paper.\nCapture evidence for the research log.',
     );
-    await page.unroute('**/api/weekly-plans/*/tasks/*/description');
-    await taskCard.getByRole('button', { name: 'Save description', exact: true }).click();
-    await description.waitFor({ state: 'hidden' });
+    await page.unroute('**/api/weekly-plans/planning/confirm');
+    await review();
+    await save();
+    await editor.waitFor({ state: 'hidden' });
+    await dismiss();
     await page.reload();
     await page.getByRole('button', { name: /^Monday 2026-11-23/ }).click();
     assert.equal(
       await taskCard.locator('.description').textContent(),
       'Read the paper.\nCapture evidence for the research log.',
     );
-    await taskCard.getByRole('button', { name: 'Edit description', exact: true }).click();
+    await openDescription();
     await description.fill('Discarded change');
-    await taskCard.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await editor.getByRole('button', { name: 'Cancel', exact: true }).last().click();
+    await editor.waitFor({ state: 'hidden' });
     assert.match(await taskCard.locator('.description').textContent(), /Capture evidence/);
     await page.setViewportSize({ width: 390, height: 844 });
-    await taskCard.getByRole('button', { name: 'Edit description', exact: true }).click();
+    await openDescription();
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       true,
     );
     await description.fill('');
-    await taskCard.getByRole('button', { name: 'Save description', exact: true }).click();
-    await description.waitFor({ state: 'hidden' });
-    await taskCard.getByRole('button', { name: 'Add description', exact: true }).waitFor();
-    assert.equal((await call('/weekly-plans/' + plan.id)).tasks[0].description, undefined);
+    await review();
+    await save();
+    await editor.waitFor({ state: 'hidden' });
+    await dismiss();
+    assert.equal((await call('/weekly-plans/' + plan.id)).tasks[0].description, '');
+    assert.equal(await taskCard.locator('.description').count(), 0);
     await page.setViewportSize({ width: 1440, height: 1000 });
     pass(
-      'Task descriptions support multiline editing, failed-save retry, reload persistence, cancel and removal on desktop/mobile',
+      'Task descriptions use the shared editor with multiline save, failure recovery, cancel, reload persistence and mobile clearing',
     );
     const start = page.getByRole('button', {
       name: 'Open timer for ' + plan.tasks[0].title,

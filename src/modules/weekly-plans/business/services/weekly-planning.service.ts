@@ -12,7 +12,7 @@ import { applicationRevision, applicationWrite } from '../../../../database/appl
 import { ApplicationClock } from '../../../../common/application-clock';
 import { AchievementsService } from '../../../achievements/business/services/achievements.service';
 import { GoalsService } from '../../../goals/business/services/goals.service';
-import { GoalStatus } from '../../../goals/persistence/enums/goal.enums';
+import { GoalType } from '../../../goals/persistence/enums/goal.enums';
 import { WeeklyPlansRepository } from '../../persistence/repositories/weekly-plans.repository';
 import { PlanningReferencesRepository } from '../../persistence/repositories/planning-references.repository';
 import type {
@@ -29,6 +29,8 @@ import {
   PlanningTaskDto,
 } from '../../api/dtos/planning.dto';
 import { ImportTaskDto } from '../../api/dtos/import-plan.dto';
+import { PlanningGoalsService, type GoalProjection } from './planning-goals.service';
+import type { GoalPromotion } from '../../../goals/business/services/goal-periods';
 import { validatePlan, calendarOrdinal } from './plan-validation';
 import {
   assertPlanVersion,
@@ -42,6 +44,8 @@ import {
 } from './planning-rules';
 
 export interface PlanningIssue {
+  goalId?: string;
+  promotions?: GoalPromotion[];
   code: string;
   id: string;
   message: string;
@@ -58,6 +62,7 @@ interface TaskGoals {
   replace: boolean;
 }
 interface Projection {
+  goalProjection?: GoalProjection;
   plans: Map<string, WeeklyPlanRecord>;
   originals: Map<string, WeeklyPlanRecord | null>;
   deleted: string[];
@@ -78,6 +83,7 @@ export class WeeklyPlanningService {
     private readonly goals: GoalsService,
     private readonly clock: ApplicationClock,
     private readonly achievements: AchievementsService,
+    private readonly planningGoals: PlanningGoalsService,
   ) {}
 
   async context(date: string) {
@@ -89,6 +95,7 @@ export class WeeklyPlanningService {
           ...period,
           defaultCapacityMinutes: DEFAULT_WEEKLY_CAPACITY,
           plan: plan ? this.repository.toResponse(plan) : null,
+          goals: await this.goals.list({ scope: GoalType.Weekly, weekId: period.weekId }, session),
         };
       },
       { readConcern: { level: 'snapshot' } },
@@ -107,6 +114,23 @@ export class WeeklyPlanningService {
           message: 'Check this field and its nested values.',
         })),
       });
+    if (
+      ['upsert-objective', 'validate-objective', 'reopen-objective', 'delete-objective'].includes(
+        dto.kind,
+      ) ||
+      dto.plan?.objectives ||
+      dto.objective ||
+      dto.task?.objectiveId !== undefined
+    )
+      throw new ConflictException({
+        code: 'OBJECTIVES_RETIRED',
+        message:
+          'Weekly outcomes are now Goals. Use unified goal creation and contributing goal links; legacy objectives are read-only compatibility history.',
+      });
+    if (dto.goal && !['create-goal', 'edit-goal'].includes(dto.kind))
+      throw new BadRequestException('Goal fields require a goal operation.');
+    if (dto.plan?.goals && dto.kind !== 'create-plan')
+      throw new BadRequestException('Initial goals are accepted only when creating a weekly plan.');
     if (dto.task && !['create-task', 'edit-task', 'duplicate-task', 'move-task'].includes(dto.kind))
       throw new BadRequestException('Task fields are not supported by this operation.');
     if (
@@ -187,6 +211,7 @@ export class WeeklyPlanningService {
           ),
           preservedGoalLinks:
             'Changing an objective goal preserves its existing task-to-goal links. Remove those separately only when explicitly intended.',
+          goals: projection.goalProjection?.goals ?? [],
         };
       },
       { readConcern: { level: 'snapshot' } },
@@ -223,7 +248,7 @@ export class WeeklyPlanningService {
       for (const move of projection.moves)
         await this.references.migrate(move.oldRef, move.newRef, session);
       for (const id of projection.deleted) await this.repository.removePlanning(id, session);
-      await this.applyGoals(projection, session);
+      await this.planningGoals.persist(projection.goalProjection!, command, session);
       await this.achievements.evaluateCurrent(session);
       const plans = [];
       for (const plan of projection.plans.values()) {
@@ -232,6 +257,7 @@ export class WeeklyPlanningService {
       }
       return {
         plans,
+        goals: await this.goals.list({}, session),
         deletedPlanIds: projection.deleted,
         selectedWeekId: projection.selectedWeekId,
         changes: projection.changes,
@@ -459,11 +485,7 @@ export class WeeklyPlanningService {
         const date = requiredDate(command.date);
         const destination = await week(date, command.plan);
         const crossWeek = destination.weekId !== source!.weekId;
-        const requestedObjective = command.task?.objectiveId;
-        if (crossWeek && task.objectiveId && requestedObjective === undefined)
-          throw new ConflictException(
-            'Choose a destination objective or explicitly remove the old weekly objective association.',
-          );
+
         if (crossWeek) {
           if (destination.tasks.some((item) => item.id === task.id))
             throw new ConflictException(
@@ -482,7 +504,7 @@ export class WeeklyPlanningService {
           validFinal.add(destination.weekId);
         }
         task.date = date;
-        if (requestedObjective !== undefined) task.objectiveId = requestedObjective;
+        if (crossWeek) task.objectiveId = null; // Legacy pointer is historical; unified goal references migrate atomically.
         result.selectedWeekId = destination.weekId;
         result.changes.push(
           'Reschedule ' +
@@ -563,10 +585,19 @@ export class WeeklyPlanningService {
         const imported = validatePlan(command.importedPlan);
         const plan = await week(imported.startDate, command.plan);
         const original = result.originals.get(plan.weekId);
+        if (command.requireNewWeek && original)
+          throw new ConflictException({
+            code: 'WEEK_EXISTS',
+            message: 'This weekly plan already exists. Use the explicit merge editor.',
+          });
         if (!original || command.updateMetadata || command.importMode === 'metadata') {
           plan.title = imported.title;
           if (imported.notes !== undefined) plan.notes = imported.notes;
         }
+        const existingWeeklyGoals = await this.goals.list(
+          { scope: GoalType.Weekly, weekId: plan.weekId },
+          session,
+        );
         if (command.importMode !== 'metadata') {
           for (const input of imported.tasks) {
             const existing = plan.tasks.find((task) => task.id === input.id);
@@ -665,7 +696,7 @@ export class WeeklyPlanningService {
               return;
             const id = 'objective:' + index,
               resolution = command.resolutions?.find((entry) => entry.id === id);
-            if (original?.objectives.length && !resolution) {
+            if ((original?.objectives.length || existingWeeklyGoals.length) && !resolution) {
               result.issues.push({
                 code: 'IDENTITY_CONFLICT',
                 id,
@@ -793,8 +824,7 @@ export class WeeklyPlanningService {
             ' minutes. Increase capacity or adjust eligible pending task estimates before confirming.',
         });
     }
-    await this.checkGoalProposals(result, session);
-    await this.checkTaskGoals(result, session);
+    result.goalProjection = await this.planningGoals.project(command, result, session, now);
     return result;
   }
 
@@ -884,124 +914,5 @@ export class WeeklyPlanningService {
   private confirmation(command: PlanningCommandDto, expected: string) {
     if (command.confirmation !== expected)
       throw new BadRequestException('Explicit confirmation is required: ' + expected + '.');
-  }
-  private async checkGoalProposals(result: Projection, session: ClientSession) {
-    for (const proposal of result.goalProposals) {
-      const { input, plan, objective } = proposal;
-      if (input.goalMode === 'create' && !input.newGoal)
-        throw new BadRequestException(
-          'Review the proposed Research Goal fields before creating it.',
-        );
-      if (input.goalMode === 'create')
-        result.changes.push(
-          'Create Research Goal: ' +
-            input.newGoal!.title +
-            '; explicitly link ' +
-            (input.goalTaskIds?.length ?? 0) +
-            ' contributing task(s). Validation remains independent.',
-        );
-      if (input.newGoal?.linkedTaskIds?.length)
-        throw new BadRequestException(
-          'Select contributing task links explicitly using the objective task selector.',
-        );
-      if (input.goalMode === 'existing') {
-        const [goal] = await this.goals.byIds(input.goalId ? [input.goalId] : [], session);
-        if (
-          !goal ||
-          (goal.status === GoalStatus.Archived &&
-            (objective.goalId !== goal.id ||
-              (input.goalTaskIds ?? []).some(
-                (id) => !goal.linkedTaskIds.includes(plan.weekId + ':' + id),
-              )))
-        )
-          throw new BadRequestException(
-            'Choose a non-archived Research Goal for new links. Existing archived goal relationships may be preserved.',
-          );
-        result.changes.push(
-          'Link objective to Research Goal: ' +
-            goal.title +
-            '. Add only selected contributions and preserve other task links.',
-        );
-      }
-      if (
-        (input.goalTaskIds ?? []).some(
-          (id) => !plan.tasks.some((task) => task.id === id && task.objectiveId === objective.id),
-        )
-      )
-        throw new BadRequestException(
-          'Only tasks associated with this objective may be selected as its proposed goal contributions.',
-        );
-    }
-  }
-  private async checkTaskGoals(result: Projection, session: ClientSession) {
-    if (!result.taskGoals.some((operation) => operation.replace || operation.goalIds.length))
-      return;
-    const goals = await this.goals.list({}, session);
-    for (const operation of result.taskGoals) {
-      const ref = operation.plan.weekId + ':' + operation.taskId;
-      for (const id of operation.goalIds)
-        if (!goals.some((goal) => goal.id === id))
-          throw new BadRequestException(
-            'A selected Research Goal no longer exists. Reload the goal choices.',
-          );
-      for (const goal of goals) {
-        const had = goal.linkedTaskIds.includes(ref),
-          selected = operation.goalIds.includes(goal.id);
-        if (had === selected || (had && !selected && !operation.replace)) continue;
-        if (goal.status === GoalStatus.Archived)
-          throw new ConflictException(
-            'An archived Research Goal link is protected. Reload the saved goal links before editing this task.',
-          );
-        result.changes.push(
-          (selected
-            ? 'Link task to Research Goal: '
-            : 'Remove explicitly deselected task link from Research Goal: ') +
-            goal.title +
-            '. Other contributions are preserved.',
-        );
-      }
-    }
-  }
-  private async applyGoals(result: Projection, session: ClientSession) {
-    for (const { plan, objective, input } of result.goalProposals) {
-      const refs = (input.goalTaskIds ?? []).map((id) => plan.weekId + ':' + id);
-      if (input.goalMode === 'create') {
-        const goal = await this.goals.create(
-          { ...input.newGoal!, linkedTaskIds: refs, relatedWeekId: plan.weekId },
-          session,
-        );
-        objective.goalId = goal.id;
-      } else {
-        const [goal] = await this.goals.byIds([input.goalId!], session);
-        objective.goalId = goal.id;
-        if (refs.some((ref) => !goal.linkedTaskIds.includes(ref)))
-          await this.goals.edit(
-            goal.id,
-            { linkedTaskIds: [...new Set([...goal.linkedTaskIds, ...refs])] },
-            session,
-          );
-      }
-      await this.repository.savePlanning(plan, session);
-    }
-    if (result.taskGoals.length) {
-      const goals = await this.goals.list({}, session);
-      for (const { plan, taskId, goalIds, replace } of result.taskGoals) {
-        const ref = plan.weekId + ':' + taskId;
-        for (const id of goalIds)
-          if (!goals.some((goal) => goal.id === id))
-            throw new BadRequestException('Selected Research Goal no longer exists.');
-        for (const goal of goals) {
-          const had = goal.linkedTaskIds.includes(ref),
-            selected = goalIds.includes(goal.id);
-          if (had && !selected && !replace) continue;
-          if (had === selected) continue;
-          const linkedTaskIds = selected
-            ? [...goal.linkedTaskIds, ref]
-            : goal.linkedTaskIds.filter((id) => id !== ref);
-          await this.goals.edit(goal.id, { linkedTaskIds }, session);
-          goal.linkedTaskIds = linkedTaskIds;
-        }
-      }
-    }
   }
 }

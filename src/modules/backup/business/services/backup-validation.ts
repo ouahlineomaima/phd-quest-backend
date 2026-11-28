@@ -1,5 +1,10 @@
 import { FocusState } from '../../../focus-sessions/persistence/enums/focus.enums';
 import { GoalStatus, GoalType } from '../../../goals/persistence/enums/goal.enums';
+import {
+  goalContainsDate,
+  validateGoalPeriod,
+} from '../../../goals/business/services/goal-periods';
+import { legacyObjectiveId } from '../../../goals/business/services/goal-migration';
 import { TaskStatus } from '../../../weekly-plans/persistence/enums/task.enums';
 import { RoadmapStatus } from '../../../roadmap/persistence/enums/roadmap.enums';
 import { isUtcInstant } from '../../../../common/backup-validation';
@@ -177,7 +182,16 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         'createdAt',
         'updatedAt',
       ],
-      ['notes', 'capacityMinutes', 'phase', 'theme', 'objectiveDetails', 'retiredTaskIds'],
+      [
+        'notes',
+        'capacityMinutes',
+        'phase',
+        'theme',
+        'objectiveDetails',
+        'retiredTaskIds',
+        'goalMigrationVersion',
+        'objectiveGoalMappings',
+      ],
       'weeklyPlans',
     );
     history(row, 'weeklyPlans', end);
@@ -263,7 +277,15 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     delete imported.id;
     delete imported.createdAt;
     delete imported.updatedAt;
-    for (const field of ['capacityMinutes', 'phase', 'theme', 'objectiveDetails', 'retiredTaskIds'])
+    for (const field of [
+      'capacityMinutes',
+      'phase',
+      'theme',
+      'objectiveDetails',
+      'retiredTaskIds',
+      'goalMigrationVersion',
+      'objectiveGoalMappings',
+    ])
       delete imported[field];
     // Objective arrays are checked above. Empty manual plans are valid backups;
     // the unchanged external import contract still requires at least one objective.
@@ -581,7 +603,16 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         'createdAt',
         'updatedAt',
       ],
-      ['linkedTaskIds'],
+      [
+        'linkedTaskIds',
+        'scope',
+        'weekId',
+        'month',
+        'deliverable',
+        'migrationSources',
+        'legacyValidationOnly',
+        'firstNativeCompletedAt',
+      ],
       'goals',
     );
     if (row.linkedTaskIds !== undefined) {
@@ -595,7 +626,83 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
           );
       }
     }
-    text(row.title, 'goals.title', 160);
+    text(row.title, 'goals.title', 300);
+    if (row.legacyValidationOnly !== undefined)
+      boolean(row.legacyValidationOnly, 'goals.legacyValidationOnly');
+    if (row.firstNativeCompletedAt !== undefined) {
+      const native = timestamp(
+        row.firstNativeCompletedAt,
+        'goals.firstNativeCompletedAt',
+        end,
+        true,
+      );
+      interval(native, row, 'goals.firstNativeCompletedAt');
+      if (row.legacyValidationOnly && native)
+        invalid(
+          'goals.firstNativeCompletedAt',
+          'Legacy-only history cannot claim a native validation.',
+        );
+    }
+
+    if (row.scope !== undefined) oneOf(row.scope, Object.values(GoalType), 'goals.scope');
+    if (row.deliverable !== undefined) text(row.deliverable, 'goals.deliverable', 500, true);
+    try {
+      validateGoalPeriod(row);
+    } catch {
+      invalid(
+        'goals.period',
+        'Scoped goals require a canonical week or calendar month, with no conflicting period fields.',
+      );
+    }
+    for (const ref of row.linkedTaskIds ?? [])
+      if (!goalContainsDate(row, tasks.get(ref)!.date))
+        invalid('goals.linkedTaskIds', 'A task lies outside this goal period.');
+    if (row.migrationSources !== undefined) {
+      const sources = list(row.migrationSources, 'goals.migrationSources', 1000);
+      unique(
+        sources,
+        (source) => source.planId + ':' + source.objectiveId,
+        'goals.migrationSources',
+      );
+      for (const source of sources) {
+        shape(
+          source,
+          [
+            'planId',
+            'weekId',
+            'objectiveId',
+            'title',
+            'description',
+            'deliverable',
+            'validatedAt',
+            'firstValidatedAt',
+            'originalGoalId',
+            'taskIds',
+          ],
+          ['importKey'],
+          'goals.migrationSources',
+        );
+        id(source.planId, 'migrationSource.planId');
+        date(source.weekId, 'migrationSource.weekId');
+        if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(source.objectiveId))
+          invalid('migrationSource.objectiveId', 'Invalid historical objective identity.');
+        text(source.title, 'migrationSource.title', 300);
+        text(source.description, 'migrationSource.description', 2000, true);
+        text(source.deliverable, 'migrationSource.deliverable', 500, true);
+        const validated = timestamp(source.validatedAt, 'migrationSource.validatedAt', end, true),
+          first = timestamp(source.firstValidatedAt, 'migrationSource.firstValidatedAt', end, true);
+        if (validated && (!first || first > validated))
+          invalid('migrationSource.history', 'Validation chronology is invalid.');
+        if (source.originalGoalId !== null)
+          id(source.originalGoalId, 'migrationSource.originalGoalId');
+        const refs = list(source.taskIds, 'migrationSource.taskIds', 200);
+        unique(refs, (ref) => ref, 'migrationSource.taskIds');
+        if (refs.some((ref) => !/^\d{4}-\d{2}-\d{2}:[a-z0-9][a-z0-9_-]{0,63}$/.test(ref)))
+          invalid('migrationSource.taskIds', 'Invalid historical task reference.');
+        if (source.importKey !== undefined && !/^[a-f0-9]{64}$/.test(source.importKey))
+          invalid('migrationSource.importKey', 'Invalid import identity.');
+      }
+    }
     text(row.description, 'goals.description', 2000, true);
     oneOf(row.type, Object.values(GoalType), 'goals.type');
     oneOf(row.status, Object.values(GoalStatus), 'goals.status');
@@ -618,6 +725,42 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       (completed && (!first || first > completed))
     )
       invalid('goals', 'Goal completion history is inconsistent.');
+  }
+  for (const plan of data.weeklyPlans) {
+    if (plan.goalMigrationVersion === undefined && plan.objectiveGoalMappings === undefined)
+      continue;
+    integer(plan.goalMigrationVersion, 'weeklyPlans.goalMigrationVersion', 1, 1);
+    const mappings = list(
+      plan.objectiveGoalMappings ?? [],
+      'weeklyPlans.objectiveGoalMappings',
+      20,
+    );
+    const sources =
+      plan.objectiveDetails?.map((objective) => objective.id) ??
+      plan.objectives.map((title, index) => legacyObjectiveId(plan.weekId, index, title));
+    unique(mappings, (mapping) => mapping.objectiveId, 'weeklyPlans.objectiveGoalMappings');
+    if (mappings.length !== sources.length)
+      invalid(
+        'weeklyPlans.objectiveGoalMappings',
+        'Every historical objective needs exactly one stable mapping.',
+      );
+    for (const mapping of mappings) {
+      shape(mapping, ['objectiveId', 'goalId'], [], 'objectiveGoalMappings');
+      const goal = data.goals.find((goal) => goal.id === mapping.goalId);
+      if (
+        !sources.includes(mapping.objectiveId) ||
+        !goal?.migrationSources?.some(
+          (source) =>
+            source.planId === plan.id &&
+            source.weekId === plan.weekId &&
+            source.objectiveId === mapping.objectiveId,
+        )
+      )
+        invalid(
+          'objectiveGoalMappings',
+          'A mapped goal or its matching historical provenance is missing.',
+        );
+    }
   }
   if (data.achievements.length !== ACHIEVEMENT_DEFINITIONS.length)
     invalid('achievements', 'All supported achievement definitions are required.');
@@ -675,7 +818,12 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       first_level:
         levels.filter((l) => l.levelNumber > 0).every((l) => l.createdAt >= at) ||
         levels.filter((l) => l.levelNumber > 0).some((l) => l.completedAt && l.completedAt <= at),
-      first_goal: data.goals.some((g) => g.firstCompletedAt && g.firstCompletedAt <= at),
+      first_goal: data.goals.some(
+        (g) =>
+          !g.legacyValidationOnly &&
+          (g.firstNativeCompletedAt ?? g.firstCompletedAt) &&
+          (g.firstNativeCompletedAt ?? g.firstCompletedAt)! <= at,
+      ),
     };
     if (!conditions[row.code])
       invalid(

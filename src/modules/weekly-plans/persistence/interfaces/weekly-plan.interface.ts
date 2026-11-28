@@ -40,6 +40,8 @@ export interface WeeklyObjective {
   importKey?: string;
 }
 export interface WeeklyPlanRecord extends Omit<WeeklyPlanInput, 'tasks'> {
+  goalMigrationVersion?: 1;
+  objectiveGoalMappings?: { objectiveId: string; goalId: string }[];
   _id: Types.ObjectId;
   tasks: StoredTask[];
   createdAt: Date;

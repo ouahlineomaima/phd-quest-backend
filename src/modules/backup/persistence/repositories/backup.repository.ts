@@ -45,6 +45,7 @@ const dateFields = new Set([
   'updatedAt',
   'completedAt',
   'firstCompletedAt',
+  'firstNativeCompletedAt',
   'validatedAt',
   'firstValidatedAt',
   'awardedAt',
@@ -63,7 +64,11 @@ function dates(value: unknown): unknown {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
-        dateFields.has(key) && typeof item === 'string' ? new Date(item) : dates(item),
+        key === 'migrationSources'
+          ? item
+          : dateFields.has(key) && typeof item === 'string'
+            ? new Date(item)
+            : dates(item),
       ]),
     );
   return value;

@@ -18,11 +18,21 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { CreateGoalDto } from '../../../goals/api/dtos/goal.dto';
+import { GoalType } from '../../../goals/persistence/enums/goal.enums';
 import { ImportPlanDto } from './import-plan.dto';
 const Optional = () => ValidateIf((_object, value) => value !== undefined);
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const date = /^\d{4}-\d{2}-\d{2}$/;
 const localId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+export class PlanningGoalDto extends CreateGoalDto {
+  @Optional() @Matches(/^g-[a-f0-9]{32}$/) draftId?: string;
+}
+export class GoalResolutionDto {
+  @Matches(/^[a-f0-9]{24}$/) goalId!: string;
+  @IsIn(['promote', 'unlink']) action!: 'promote' | 'unlink';
+  @Optional() @IsIn([GoalType.Monthly, GoalType.Research]) scope?: GoalType;
+  @Optional() @Matches(/^\d{4}-\d{2}$/) month?: string;
+}
 export class PlanningTaskDto {
   @Optional() @IsString() @Matches(localId) id?: string;
   @Optional() @IsString() @Matches(date) date?: string;
@@ -38,7 +48,7 @@ export class PlanningTaskDto {
   @IsArray()
   @ArrayMaxSize(100)
   @ArrayUnique()
-  @Matches(/^[a-f0-9]{24}$/i, { each: true })
+  @Matches(/^(?:[a-f0-9]{24}|g-[a-f0-9]{32})$/, { each: true })
   goalIds?: string[];
 }
 export class PlanningObjectiveDto {
@@ -58,6 +68,12 @@ export class PlanningObjectiveDto {
   goalTaskIds?: string[];
 }
 export class PlanningPlanDto {
+  @Optional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => PlanningGoalDto)
+  goals?: PlanningGoalDto[];
   @Optional() @Transform(trim) @IsString() @MinLength(1) @MaxLength(160) title?: string;
   @Optional() @Transform(trim) @IsString() @MaxLength(160) phase?: string;
   @Optional() @Transform(trim) @IsString() @MaxLength(300) theme?: string;
@@ -96,6 +112,18 @@ export class ImportResolutionDto {
   @IsIn(['preserve', 'new']) action!: 'preserve' | 'new';
 }
 export class PlanningCommandDto {
+  @Optional() @IsBoolean() requireNewWeek?: boolean;
+  @Optional() @ValidateNested() @Type(() => PlanningGoalDto) goal?: PlanningGoalDto;
+  @Optional() @Matches(/^[a-f0-9]{24}$/) goalId?: string;
+  @Optional() @Matches(/^[a-f0-9]{64}$/) goalVersion?: string;
+  @Optional() @IsIn(['complete', 'reopen', 'archive']) goalAction?:
+    'complete' | 'reopen' | 'archive';
+  @Optional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => GoalResolutionDto)
+  goalResolutions?: GoalResolutionDto[];
   @IsUUID() requestId!: string;
   @IsIn([
     'create-plan',
@@ -112,6 +140,9 @@ export class PlanningCommandDto {
     'delete-plan',
     'workload',
     'import',
+    'create-goal',
+    'edit-goal',
+    'goal-action',
   ])
   kind!: string;
   @Optional() @IsString() @Matches(/^[a-f0-9]{24}$/i) planId?: string;

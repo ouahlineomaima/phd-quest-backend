@@ -14,8 +14,16 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  IsBoolean,
 } from 'class-validator';
 export class GoalFieldsDto {
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(Object.values(GoalType))
+  scope?: GoalType;
+  @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) weekId?: string | null;
+  @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}$/) month?: string | null;
+  @IsOptional() @IsString() @MaxLength(500) deliverable?: string;
+  @IsOptional() @IsBoolean() promotionConfirmed?: boolean;
   @ValidateIf((_object, value) => value !== undefined)
   @IsArray()
   @ArrayMaxSize(200)
@@ -35,16 +43,16 @@ export class GoalFieldsDto {
 export class CreateGoalDto extends GoalFieldsDto {
   @IsString()
   @Matches(/\S/)
-  @MaxLength(160)
+  @MaxLength(300)
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   title!: string;
-  @IsIn(Object.values(GoalType)) type!: GoalType;
+  @IsOptional() @IsIn(Object.values(GoalType)) type?: GoalType;
 }
 export class EditGoalDto extends GoalFieldsDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @Matches(/\S/)
-  @MaxLength(160)
+  @MaxLength(300)
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   title?: string;
   @ValidateIf((_object, value) => value !== undefined)
@@ -52,6 +60,9 @@ export class EditGoalDto extends GoalFieldsDto {
   type?: GoalType;
 }
 export class GoalFilterDto {
+  @IsOptional() @IsIn(Object.values(GoalType)) scope?: GoalType;
+  @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) weekId?: string;
+  @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}$/) month?: string;
   @ValidateIf((_object, value) => value !== undefined)
   @IsIn(Object.values(GoalType))
   type?: GoalType;

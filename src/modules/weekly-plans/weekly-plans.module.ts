@@ -13,6 +13,7 @@ import { TimeModule } from '../../common/application-clock';
 import { GoalsModule } from '../goals/goals.module';
 import { WeeklyPlanningController } from './api/controllers/weekly-planning.controller';
 import { WeeklyPlanningService } from './business/services/weekly-planning.service';
+import { PlanningGoalsService } from './business/services/planning-goals.service';
 import { PlanningReferencesRepository } from './persistence/repositories/planning-references.repository';
 
 @Module({
@@ -30,6 +31,7 @@ import { PlanningReferencesRepository } from './persistence/repositories/plannin
     WeeklyPlansService,
     TaskProgressService,
     WeeklyPlanningService,
+    PlanningGoalsService,
     PlanningReferencesRepository,
   ],
 })
