@@ -78,7 +78,7 @@ export class BackupRepository {
     return applicationRevision(this.connection, session);
   }
   async data(session: ClientSession): Promise<BackupFile['data']> {
-    const data = {} as BackupFile['data'];
+    const data = {} as Record<BackupSection, unknown[]>;
     for (const section of BACKUP_SECTIONS) {
       const rows = await this.model(section)
         .collection.find({}, { session })
@@ -86,10 +86,14 @@ export class BackupRepository {
         .toArray();
       data[section] = rows.map((row) => {
         const { _id, __v, editVersion, ...fields } = row;
-        return JSON.parse(JSON.stringify({ id: _id.toString(), ...fields }));
+        return JSON.parse(JSON.stringify({ id: _id.toString(), ...fields })) as Record<
+          string,
+          unknown
+        >;
       });
     }
-    return data;
+    // Each section comes from its registered domain model; JSON serialization normalizes dates.
+    return data as BackupFile['data'];
   }
   prepare(backup: LegacyBackupFile) {
     const prepared = {} as Record<BackupSection, HydratedDocument<Record<string, unknown>>[]>;
@@ -97,6 +101,7 @@ export class BackupRepository {
       prepared[section] = (backup.data[section] ?? []).map((row) => {
         const { id, ...originalFields } = row;
         const fields: Record<string, unknown> = { ...originalFields };
+        if (section === 'weeklyPlans') fields.editVersion = randomUUID();
         if (section === 'focusSessions') {
           // Preserve manual lifecycle/anchors; invalidate every pre-restore owner and editor.
           // Legacy active backups retain their established conservative paused-restore policy.
@@ -131,7 +136,7 @@ export class BackupRepository {
         }
         const record = new (this.model(section))({
           ...(dates(fields) as object),
-          _id: new Types.ObjectId(id as string),
+          _id: new Types.ObjectId(id),
         });
         if (record.validateSync())
           throw new BadRequestException({

@@ -20,7 +20,9 @@
     "roadmap",
     "goals",
     "achievements",
-    "research"
+    "research",
+    "planning",
+    "browser-planning"
   ],
   "groups": {
     "unit": {
@@ -47,7 +49,8 @@
         "test/safety/smoke-cleanup.test.cjs",
         "test/stage3/compatibility.test.cjs",
         "test/stage4/*.integration.cjs",
-        "test/focus/*.integration.cjs"
+        "test/focus/*.integration.cjs",
+        "test/plans/planning.integration.cjs"
       ],
       "commands": [
         ["test/focus/focus.check.cjs"],
@@ -136,6 +139,12 @@
     },
     "research": {
       "commands": [["test/research/api.check.cjs"]]
+    },
+    "planning": {
+      "tests": ["test/plans/planning-rules.test.cjs", "test/plans/planning.integration.cjs"]
+    },
+    "browser-planning": {
+      "commands": [["test/plans/planning.browser.cjs"]]
     }
   },
   "frontendBuild": "../../phd-quest-frontend/dist/phd-quest/browser/index.html"

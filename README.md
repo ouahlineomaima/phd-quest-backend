@@ -4,7 +4,7 @@ A local research workspace for planning a PhD and recording progress. NestJS 11,
 
 ## Features and boundaries
 
-- Sunday-start weekly plans, stable task identities, completion/reopening and exactly-once XP.
+- Manual Sunday-start plans, objectives and tasks, atomic workload budgets and safe import merging; stable task identities, completion/reopening and exactly-once XP.
 - Daily activity, streak history, achievements and read-only dashboard summaries.
 - Goals connected to tasks across weeks, and goals connected to roadmap checkpoints.
 - Independent Level 0 Preparation Camp and twelve research chapters; manual checkpoint validation and level completion.

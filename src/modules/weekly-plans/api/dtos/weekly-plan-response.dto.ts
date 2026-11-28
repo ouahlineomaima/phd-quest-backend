@@ -1,13 +1,34 @@
-import { WeeklyPlanInput, TaskInput } from '../../persistence/interfaces/weekly-plan.interface';
-import { TaskStatus } from '../../persistence/enums/task.enums';
+import type {
+  WeeklyPlanInput,
+  TaskInput,
+} from '../../persistence/interfaces/weekly-plan.interface';
+import type { TaskStatus } from '../../persistence/enums/task.enums';
+import type { WeeklyObjective } from '../../persistence/interfaces/weekly-plan.interface';
 
 export interface SavedTaskDto extends TaskInput {
+  objectiveId?: string | null;
   status: TaskStatus;
   actualMinutes: number;
   completedAt: string | null;
   firstCompletedAt: string | null;
 }
 export interface WeeklyPlanResponseDto extends Omit<WeeklyPlanInput, 'tasks'> {
+  editVersion: string;
+  capacityMinutes: number;
+  phase: string;
+  theme: string;
+  objectiveDetails: (Omit<WeeklyObjective, 'validatedAt' | 'firstValidatedAt'> & {
+    validatedAt: string | null;
+    firstValidatedAt: string | null;
+  })[];
+  workload: {
+    capacityMinutes: number;
+    plannedMinutes: number;
+    remainingMinutes: number;
+    actualMinutes: number;
+    overallocated: boolean;
+    legacyCapacity: boolean;
+  };
   id: string;
   tasks: SavedTaskDto[];
   createdAt: string;

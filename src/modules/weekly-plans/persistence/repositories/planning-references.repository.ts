@@ -1,0 +1,133 @@
+import { Injectable } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import { ClientSession, Connection } from 'mongoose';
+import { randomUUID } from 'node:crypto';
+
+@Injectable()
+export class PlanningReferencesRepository {
+  constructor(@InjectConnection() private readonly connection: Connection) {}
+  async rewarded(ref: string, session: ClientSession) {
+    return !!(await this.connection
+      .collection('xp_transactions')
+      .findOne({ sourceId: ref }, { session, projection: { _id: 1 } }));
+  }
+  async blockers(refs: string[], session: ClientSession, historyOnly = false): Promise<string[]> {
+    const reasons: string[] = [];
+    // Sequential operations share one MongoDB transaction/session.
+    if (
+      await this.connection
+        .collection('focus_sessions')
+        .findOne({ taskRef: { $in: refs } }, { session, projection: { _id: 1 } })
+    )
+      reasons.push(
+        'A task has an active or historical Focus session. Preserve its original week and timer history.',
+      );
+    if (
+      await this.connection
+        .collection('xp_transactions')
+        .findOne({ sourceId: { $in: refs } }, { session, projection: { _id: 1 } })
+    )
+      reasons.push('A task has XP ledger history. Its original weekly identity must be preserved.');
+    if (
+      await this.connection
+        .collection('daily_activity')
+        .findOne({ 'events.sourceId': { $in: refs } }, { session, projection: { _id: 1 } })
+    )
+      reasons.push('A task has historical daily activity.');
+    if (!historyOnly) {
+      if (
+        await this.connection
+          .collection('goals')
+          .findOne({ linkedTaskIds: { $in: refs } }, { session, projection: { _id: 1 } })
+      )
+        reasons.push('A Research Goal references this task. Remove the link explicitly first.');
+      if (
+        await this.connection.collection('research_skills').findOne(
+          {
+            associations: { $elemMatch: { sourceType: 'weekly_task', sourceId: { $in: refs } } },
+          },
+          { session, projection: { _id: 1 } },
+        )
+      )
+        reasons.push(
+          'A Research Skill references this task. Remove the activity link explicitly first.',
+        );
+      if (
+        await this.connection
+          .collection('supervisor_meetings')
+          .findOne({ 'actions.linkedTaskIds': { $in: refs } }, { session, projection: { _id: 1 } })
+      )
+        reasons.push('A meeting action references this task. Remove its link explicitly first.');
+    }
+    return reasons;
+  }
+  relatedWeek(weekId: string, session: ClientSession) {
+    return this.connection
+      .collection('goals')
+      .findOne({ relatedWeekId: weekId }, { session, projection: { _id: 1 } });
+  }
+  async migrate(oldRef: string, newRef: string, session: ClientSession) {
+    const now = new Date();
+    await this.connection.collection('goals').updateMany(
+      { linkedTaskIds: oldRef },
+      [
+        {
+          $set: {
+            linkedTaskIds: {
+              $map: {
+                input: '$linkedTaskIds',
+                as: 'ref',
+                in: { $cond: [{ $eq: ['$$ref', oldRef] }, newRef, '$$ref'] },
+              },
+            },
+            updatedAt: now,
+          },
+        },
+      ],
+      { session },
+    );
+    await this.connection.collection('research_skills').updateMany(
+      { associations: { $elemMatch: { sourceType: 'weekly_task', sourceId: oldRef } } },
+      {
+        $set: {
+          'associations.$[link].sourceId': newRef,
+          updatedAt: now,
+          editVersion: randomUUID(),
+        },
+      },
+      { session, arrayFilters: [{ 'link.sourceType': 'weekly_task', 'link.sourceId': oldRef }] },
+    );
+    await this.connection.collection('supervisor_meetings').updateMany(
+      { 'actions.linkedTaskIds': oldRef },
+      [
+        {
+          $set: {
+            actions: {
+              $map: {
+                input: '$actions',
+                as: 'action',
+                in: {
+                  $mergeObjects: [
+                    '$$action',
+                    {
+                      linkedTaskIds: {
+                        $map: {
+                          input: '$$action.linkedTaskIds',
+                          as: 'ref',
+                          in: { $cond: [{ $eq: ['$$ref', oldRef] }, newRef, '$$ref'] },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+            updatedAt: now,
+            editVersion: randomUUID(),
+          },
+        },
+      ],
+      { session },
+    );
+  }
+}

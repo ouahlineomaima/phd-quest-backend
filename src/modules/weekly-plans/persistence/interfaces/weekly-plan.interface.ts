@@ -1,5 +1,5 @@
-import { Types } from 'mongoose';
-import { Priority, TaskStatus } from '../enums/task.enums';
+import type { Types } from 'mongoose';
+import type { Priority, TaskStatus } from '../enums/task.enums';
 
 export interface TaskInput {
   id: string;
@@ -23,14 +23,31 @@ export interface WeeklyPlanInput {
   notes?: string;
 }
 export interface StoredTask extends TaskInput {
+  objectiveId?: string | null;
   actualMinutes: number;
   status: TaskStatus;
   completedAt: Date | null;
   firstCompletedAt?: Date | null;
+}
+export interface WeeklyObjective {
+  id: string;
+  title: string;
+  description: string;
+  deliverable: string;
+  goalId: string | null;
+  validatedAt: Date | null;
+  firstValidatedAt: Date | null;
+  importKey?: string;
 }
 export interface WeeklyPlanRecord extends Omit<WeeklyPlanInput, 'tasks'> {
   _id: Types.ObjectId;
   tasks: StoredTask[];
   createdAt: Date;
   updatedAt: Date;
+  capacityMinutes?: number;
+  phase?: string;
+  theme?: string;
+  objectiveDetails?: WeeklyObjective[];
+  retiredTaskIds?: string[];
+  editVersion?: string;
 }

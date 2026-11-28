@@ -1,5 +1,5 @@
-import { WeeklyPlanRecord } from '../../persistence/interfaces/weekly-plan.interface';
-import { WeeklyProgressDto } from '../../api/dtos/task-progress.dto';
+import type { WeeklyPlanRecord } from '../../persistence/interfaces/weekly-plan.interface';
+import type { WeeklyProgressDto } from '../../api/dtos/task-progress.dto';
 export function weeklyProgress(plan: WeeklyPlanRecord, earnedXp: number): WeeklyProgressDto {
   const completed = plan.tasks.filter((task) => task.status === 'completed');
   return {

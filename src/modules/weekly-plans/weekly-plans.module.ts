@@ -10,16 +10,27 @@ import { TaskProgressController } from './api/controllers/task-progress.controll
 import { GamificationModule } from '../gamification/gamification.module';
 import { DailyActivityModule } from '../daily-activity/daily-activity.module';
 import { TimeModule } from '../../common/application-clock';
+import { GoalsModule } from '../goals/goals.module';
+import { WeeklyPlanningController } from './api/controllers/weekly-planning.controller';
+import { WeeklyPlanningService } from './business/services/weekly-planning.service';
+import { PlanningReferencesRepository } from './persistence/repositories/planning-references.repository';
 
 @Module({
   imports: [
     AchievementsModule,
+    GoalsModule,
     TimeModule,
     GamificationModule,
     DailyActivityModule,
     MongooseModule.forFeature([{ name: WEEKLY_PLAN_MODEL, schema: weeklyPlanSchema }]),
   ],
-  controllers: [WeeklyPlansController, TaskProgressController],
-  providers: [WeeklyPlansRepository, WeeklyPlansService, TaskProgressService],
+  controllers: [WeeklyPlanningController, WeeklyPlansController, TaskProgressController],
+  providers: [
+    WeeklyPlansRepository,
+    WeeklyPlansService,
+    TaskProgressService,
+    WeeklyPlanningService,
+    PlanningReferencesRepository,
+  ],
 })
 export class WeeklyPlansModule {}

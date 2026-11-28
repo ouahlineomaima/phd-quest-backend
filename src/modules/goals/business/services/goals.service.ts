@@ -1,4 +1,4 @@
-import { GoalStatus, GoalType } from '../../persistence/enums/goal.enums';
+import { GoalStatus } from '../../persistence/enums/goal.enums';
 import { AchievementsService } from '../../../achievements/business/services/achievements.service';
 import type { GoalResponse } from '../../api/dtos/goal-response.dto';
 import { goalProgress } from './goal-progress';
@@ -107,17 +107,18 @@ export class GoalsService {
     if (!record) throw new NotFoundException('Goal not found.');
     return record;
   }
-  create(input: CreateGoalDto) {
-    return applicationWrite(this.connection, async (session) => {
+  create(input: CreateGoalDto, session?: ClientSession) {
+    const work = async (session: ClientSession) => {
       await this.references(input, session);
       return this.response(
         await this.repository.insert({ ...input, description: input.description ?? '' }, session),
         session,
       );
-    });
+    };
+    return session ? work(session) : applicationWrite(this.connection, work);
   }
-  edit(id: string, input: EditGoalDto) {
-    return applicationWrite(this.connection, async (session) => {
+  edit(id: string, input: EditGoalDto, session?: ClientSession) {
+    const work = async (session: ClientSession) => {
       const record = await this.detail(id, session);
       if (record.status === GoalStatus.Archived)
         throw new ConflictException('Archived goals are preserved and cannot be edited.');
@@ -134,7 +135,8 @@ export class GoalsService {
         ),
         session,
       );
-    });
+    };
+    return session ? work(session) : applicationWrite(this.connection, work);
   }
   transition(id: string, action: 'complete' | 'reopen' | 'archive') {
     return applicationWrite(

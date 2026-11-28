@@ -13,6 +13,7 @@ import { WeeklyPlansRepository } from '../../persistence/repositories/weekly-pla
 import { WeeklyPlanInput } from '../../persistence/interfaces/weekly-plan.interface';
 import { ImportPreviewDto } from '../../api/dtos/weekly-plan-response.dto';
 import { calendarDates, validatePlan } from './plan-validation';
+import { DEFAULT_WEEKLY_CAPACITY } from './planning-rules';
 
 @Injectable()
 export class WeeklyPlansService {
@@ -38,6 +39,12 @@ export class WeeklyPlansService {
   }
   async confirm(input: WeeklyPlanInput) {
     const plan = validatePlan(input);
+    if (plan.tasks.reduce((sum, task) => sum + task.estimatedMinutes, 0) > DEFAULT_WEEKLY_CAPACITY)
+      throw new ConflictException({
+        code: 'WORKLOAD_EXCEEDED',
+        message:
+          'This import exceeds the default 360-minute capacity. Use the import merge preview to explicitly adjust capacity or pending estimates.',
+      });
     const conflict = () =>
       new ConflictException({
         code: 'WEEK_EXISTS',
@@ -95,7 +102,7 @@ export class WeeklyPlansService {
         date,
         ...total(plan.tasks.filter((task) => task.date === date)),
       })),
-      canImport: !exists,
+      canImport: !exists && total(plan.tasks).estimatedMinutes <= DEFAULT_WEEKLY_CAPACITY,
       conflicts: exists
         ? [
             {
@@ -105,7 +112,16 @@ export class WeeklyPlansService {
                 'This week is already saved. Importing it again cannot replace or reset its progress.',
             },
           ]
-        : [],
+        : total(plan.tasks).estimatedMinutes > DEFAULT_WEEKLY_CAPACITY
+          ? [
+              {
+                code: 'WORKLOAD_EXCEEDED',
+                field: 'tasks',
+                message:
+                  'Review this import with the planning merge editor and explicitly increase capacity or adjust pending estimates.',
+              },
+            ]
+          : [],
     };
   }
 }

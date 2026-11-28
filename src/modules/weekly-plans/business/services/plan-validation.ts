@@ -1,5 +1,5 @@
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
-import { WeeklyPlanInput } from '../../persistence/interfaces/weekly-plan.interface';
+import type { WeeklyPlanInput } from '../../persistence/interfaces/weekly-plan.interface';
 
 export const MAX_IMPORT_BYTES = 500 * 1024;
 import { calendarOrdinal, calendarDates } from '../../../../common/calendar';

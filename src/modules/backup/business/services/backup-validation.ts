@@ -1,9 +1,10 @@
+import { FocusState } from '../../../focus-sessions/persistence/enums/focus.enums';
 import { GoalStatus, GoalType } from '../../../goals/persistence/enums/goal.enums';
 import { TaskStatus } from '../../../weekly-plans/persistence/enums/task.enums';
 import { RoadmapStatus } from '../../../roadmap/persistence/enums/roadmap.enums';
 import { isUtcInstant } from '../../../../common/backup-validation';
 import { checkedBackupData } from './backup-record-types';
-import {
+import type {
   BackupRecords,
   BackupTask,
   BackupEvent,
@@ -24,9 +25,9 @@ import { ImportPlanDto } from '../../../weekly-plans/api/dtos/import-plan.dto';
 import { validatePlan } from '../../../weekly-plans/business/services/plan-validation';
 import { streaks } from '../../../daily-activity/business/services/streaks';
 import { ACHIEVEMENT_DEFINITIONS } from '../../../achievements/business/services/achievement-definitions';
+import type { LegacyBackupFile } from '../../persistence/interfaces/backup.interface';
 import {
   BACKUP_SECTIONS,
-  LegacyBackupFile,
   OPTIONAL_BACKUP_SECTIONS,
   MAX_BACKUP_BYTES,
 } from '../../persistence/interfaces/backup.interface';
@@ -176,19 +177,97 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         'createdAt',
         'updatedAt',
       ],
-      ['notes'],
+      ['notes', 'capacityMinutes', 'phase', 'theme', 'objectiveDetails', 'retiredTaskIds'],
       'weeklyPlans',
     );
     history(row, 'weeklyPlans', end);
     text(row.title, 'weeklyPlans.title', 160);
     if (row.notes !== undefined) text(row.notes, 'weeklyPlans.notes', 5000, true);
+    if (row.capacityMinutes !== undefined)
+      integer(row.capacityMinutes, 'weeklyPlans.capacityMinutes', 0, 10080);
+    if (row.phase !== undefined) text(row.phase, 'weeklyPlans.phase', 160, true);
+    if (row.theme !== undefined) text(row.theme, 'weeklyPlans.theme', 300, true);
     list(row.objectives, 'weeklyPlans.objectives', 20).forEach((value) =>
       text(value, 'weeklyPlans.objectives', 300),
     );
+    const objectiveIds = new Set<string>();
+    if (row.objectiveDetails !== undefined) {
+      const objectives = list(row.objectiveDetails, 'weeklyPlans.objectiveDetails', 20);
+      if (objectives.length !== row.objectives.length)
+        invalid(
+          'objectiveDetails',
+          'Objective details must align with the existing objective list.',
+        );
+      objectives.forEach((objective, index) => {
+        shape(
+          objective,
+          [
+            'id',
+            'title',
+            'description',
+            'deliverable',
+            'goalId',
+            'validatedAt',
+            'firstValidatedAt',
+          ],
+          ['importKey'],
+          'objectiveDetails',
+        );
+        if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(objective.id) || objectiveIds.has(objective.id))
+          invalid('objectiveDetails.id', 'Use unique stable objective identities.');
+        objectiveIds.add(objective.id);
+        if (objective.title !== row.objectives[index])
+          invalid(
+            'objectiveDetails.title',
+            'Objective titles must match their ordered projection.',
+          );
+        text(objective.description, 'objectiveDetails.description', 2000, true);
+        text(objective.deliverable, 'objectiveDetails.deliverable', 500, true);
+        if (objective.goalId !== null && !data.goals.some((goal) => goal.id === objective.goalId))
+          invalid('objectiveDetails.goalId', 'Linked Research Goal is missing.');
+        if (objective.importKey !== undefined && !/^[a-f0-9]{64}$/.test(objective.importKey))
+          invalid('objectiveDetails.importKey', 'Invalid import identity.');
+        const validated = timestamp(
+            objective.validatedAt,
+            'objectiveDetails.validatedAt',
+            end,
+            true,
+          ),
+          first = timestamp(
+            objective.firstValidatedAt,
+            'objectiveDetails.firstValidatedAt',
+            end,
+            true,
+          );
+        interval(validated, row, 'objectiveDetails.validatedAt');
+        interval(first, row, 'objectiveDetails.firstValidatedAt');
+        if (validated && (!first || first > validated))
+          invalid('objectiveDetails', 'Objective validation history is inconsistent.');
+      });
+    }
+    if (row.retiredTaskIds !== undefined) {
+      const retired = list(row.retiredTaskIds, 'weeklyPlans.retiredTaskIds', 2000);
+      unique(retired, (value) => value, 'weeklyPlans.retiredTaskIds');
+      if (
+        retired.some(
+          (id) =>
+            !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id) || row.tasks.some((task) => task.id === id),
+        )
+      )
+        invalid(
+          'weeklyPlans.retiredTaskIds',
+          'Retired identities must be valid and distinct from current tasks.',
+        );
+    }
     const imported: Record<string, unknown> = { ...row };
     delete imported.id;
     delete imported.createdAt;
     delete imported.updatedAt;
+    for (const field of ['capacityMinutes', 'phase', 'theme', 'objectiveDetails', 'retiredTaskIds'])
+      delete imported[field];
+    // Objective arrays are checked above. Empty manual plans are valid backups;
+    // the unchanged external import contract still requires at least one objective.
+    if (!row.objectives.length) imported.objectives = ['Validated separately'];
     imported.tasks = list(row.tasks, 'weeklyPlans.tasks', 200).map((task) => {
       shape(
         task,
@@ -206,12 +285,14 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
           'completedAt',
           'firstCompletedAt',
         ],
-        ['description'],
+        ['description', 'objectiveId'],
         'tasks',
       );
       text(task.title, 'tasks.title', 160);
       text(task.deliverable, 'tasks.deliverable', 500);
       if (task.description !== undefined) text(task.description, 'tasks.description', 2000, true);
+      if (task.objectiveId != null && !objectiveIds.has(task.objectiveId))
+        invalid('tasks.objectiveId', 'Linked weekly objective is missing.');
       integer(task.actualMinutes, 'tasks.actualMinutes', 0, 1440);
       oneOf(task.status, Object.values(TaskStatus), 'tasks.status');
       const first = timestamp(task.firstCompletedAt, 'tasks.firstCompletedAt', end, true),
@@ -219,7 +300,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       interval(first, row, 'tasks.firstCompletedAt');
       interval(completed, row, 'tasks.completedAt');
       if (
-        (task.status === 'completed') !== (completed !== null) ||
+        (task.status === TaskStatus.Completed) !== (completed !== null) ||
         (completed && (!first || first > completed)) ||
         (!first &&
           task.actualMinutes !== 0 &&
@@ -234,7 +315,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       const source = row.weekId + ':' + task.id;
       tasks.set(source, task);
       taskSources.set(source, row.id);
-      const { actualMinutes, status, completedAt, firstCompletedAt, ...fields } = task;
+      const { actualMinutes, status, completedAt, firstCompletedAt, objectiveId, ...fields } = task;
       return fields;
     });
     const dto = plainToInstance(ImportPlanDto, imported);
@@ -269,7 +350,10 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       !task ||
       taskSources.get(row.sourceId) !== meta.planId ||
       plan.weekId !== meta.weekId ||
-      row.sourceId !== meta.weekId + ':' + meta.taskId ||
+      row.sourceId !==
+        text(meta.weekId, 'xpTransactions.metadata.weekId', 10) +
+          ':' +
+          text(meta.taskId, 'xpTransactions.metadata.taskId', 80) ||
       row.amount !== task.xpReward ||
       row.awardedAt !== task.firstCompletedAt
     )
@@ -344,7 +428,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     if (
       task.firstCompletedAt &&
       (times[0] !== task.firstCompletedAt ||
-        (task.status === 'completed' && times[times.length - 1] !== task.completedAt))
+        (task.status === TaskStatus.Completed && times[times.length - 1] !== task.completedAt))
     )
       invalid('tasks', 'Task completion timestamps must match immutable activity history.');
   }
@@ -356,7 +440,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
   unique(data.roadmapLevels, (row) => row.levelNumber, 'roadmapLevels.levelNumber');
   const levels = [...data.roadmapLevels].sort((a, b) => a.levelNumber - b.levelNumber);
   const hasCamp = levels.length === 13;
-  const preparationPending = hasCamp && levels[0].status === 'current';
+  const preparationPending = hasCamp && levels[0].status === RoadmapStatus.Current;
   let currentSeen = false;
   for (const [index, row] of levels.entries()) {
     shape(
@@ -405,16 +489,19 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     timestamp(row.completedAt, 'roadmapLevels.completedAt', end, true);
     interval(row.completedAt, row, 'roadmapLevels.completedAt');
     if (number === 0) {
-      if (row.status === 'locked' || (row.status === 'completed') !== !!row.completedAt)
+      if (
+        row.status === RoadmapStatus.Locked ||
+        (row.status === RoadmapStatus.Completed) !== !!row.completedAt
+      )
         invalid('roadmapLevels', 'Preparation Camp is independently current or completed.');
-    } else if (row.status === 'completed') {
+    } else if (row.status === RoadmapStatus.Completed) {
       if (currentSeen || !row.completedAt)
         invalid('roadmapLevels', 'Completed chapters must form a prefix.');
     } else {
       if (
         row.completedAt ||
-        (row.status !== (currentSeen ? 'locked' : 'current') &&
-          !(preparationPending && !currentSeen && row.status === 'locked'))
+        (row.status !== (currentSeen ? RoadmapStatus.Locked : RoadmapStatus.Current) &&
+          !(preparationPending && !currentSeen && row.status === RoadmapStatus.Locked))
       )
         invalid('roadmapLevels', 'Only the next uncompleted chapter may be current.');
       currentSeen = true;
@@ -462,15 +549,15 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       if (
         checkpoint.completed !== !!validated ||
         (validated && (!first || first > validated)) ||
-        (row.status === 'locked' && first && !preparationPending) ||
-        (row.status === 'completed' && checkpoint.mandatory && !checkpoint.completed) ||
+        (row.status === RoadmapStatus.Locked && first && !preparationPending) ||
+        (row.status === RoadmapStatus.Completed && checkpoint.mandatory && !checkpoint.completed) ||
         (row.completedAt && validated && validated > row.completedAt)
       )
         invalid('checkpoints', 'Checkpoint history conflicts with research progression.');
     }
     if (
       number > 1 &&
-      row.status === 'completed' &&
+      row.status === RoadmapStatus.Completed &&
       row.completedAt &&
       levels[index - 1].completedAt &&
       row.completedAt < levels[index - 1].completedAt!
@@ -526,8 +613,8 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     interval(first, row, 'goals.firstCompletedAt');
     interval(completed, row, 'goals.completedAt');
     if (
-      (row.status === 'active' && completed) ||
-      (row.status === 'completed' && !completed) ||
+      (row.status === GoalStatus.Active && completed) ||
+      (row.status === GoalStatus.Completed && !completed) ||
       (completed && (!first || first > completed))
     )
       invalid('goals', 'Goal completion history is inconsistent.');
@@ -640,7 +727,12 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     );
     history(row, 'focusSessions', end);
     timestamp(row.startedAt, 'focusSessions.startedAt', end);
-    timestamp(row.endedAt, 'focusSessions.endedAt', end, !!row.state && row.state !== 'stopped');
+    timestamp(
+      row.endedAt,
+      'focusSessions.endedAt',
+      end,
+      !!row.state && row.state !== FocusState.Stopped,
+    );
     if (
       !row.state &&
       [

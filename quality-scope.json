@@ -4,7 +4,11 @@
     "src/common/{api-exception.filter,request-logging,request-context,safe-error-diagnostic,configure-api}.ts",
     "src/modules/research-skills/{business/services/research-skills.service,persistence/repositories/skills.repository}.ts",
     "src/modules/supervisor-meetings/{business/services/meetings.service,persistence/repositories/meetings.repository}.ts",
-    "src/modules/focus-sessions/{business/services/focus-sessions.service,persistence/repositories/focus-sessions.repository}.ts"
+    "src/modules/focus-sessions/{business/services/focus-sessions.service,persistence/repositories/focus-sessions.repository}.ts",
+    "src/modules/weekly-plans/{api/controllers/weekly-planning.controller,api/dtos/{planning,weekly-plan-response}.dto,business/services/{planning-rules,weekly-planning.service,weekly-plans.service},persistence/**/*.ts,weekly-plans.module}.ts",
+    "src/modules/goals/business/services/goals.service.ts",
+    "src/modules/backup/business/services/backup-validation.ts",
+    "src/modules/backup/persistence/repositories/backup.repository.ts"
   ],
   "templates": [],
   "javascript": [
@@ -19,7 +23,8 @@
     "scripts/verify.mjs",
     "scripts/runtime.cjs",
     "test/safety/{isolated,owned-database,browser}.cjs",
-    "test/stage4/*.cjs"
+    "test/stage4/*.cjs",
+    "test/plans/planning*.cjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",

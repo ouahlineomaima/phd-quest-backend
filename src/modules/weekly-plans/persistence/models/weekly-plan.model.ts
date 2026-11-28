@@ -1,6 +1,10 @@
 import { Schema } from 'mongoose';
 import { Priority, TaskStatus } from '../enums/task.enums';
-import { StoredTask, WeeklyPlanRecord } from '../interfaces/weekly-plan.interface';
+import type {
+  StoredTask,
+  WeeklyPlanRecord,
+  WeeklyObjective,
+} from '../interfaces/weekly-plan.interface';
 
 export const WEEKLY_PLAN_MODEL = 'WeeklyPlan';
 const taskSchema = new Schema<StoredTask>(
@@ -9,6 +13,7 @@ const taskSchema = new Schema<StoredTask>(
     date: { type: String, required: true },
     title: { type: String, required: true, maxlength: 160 },
     description: { type: String, maxlength: 2000 },
+    objectiveId: { type: String, default: undefined },
     estimatedMinutes: { type: Number, required: true, min: 1, max: 1440 },
     xpReward: { type: Number, required: true, min: 0, max: 1000 },
     priority: { type: String, required: true, enum: Object.values(Priority) },
@@ -25,6 +30,20 @@ const taskSchema = new Schema<StoredTask>(
   { _id: false, versionKey: false, strict: 'throw' },
 );
 
+const objectiveSchema = new Schema<WeeklyObjective>(
+  {
+    id: { type: String, required: true, match: /^[a-z0-9][a-z0-9_-]{0,63}$/ },
+    title: { type: String, required: true, maxlength: 300 },
+    description: { type: String, maxlength: 2000, default: '' },
+    deliverable: { type: String, maxlength: 500, default: '' },
+    goalId: { type: String, default: null },
+    validatedAt: { type: Date, default: null },
+    firstValidatedAt: { type: Date, default: null },
+    importKey: String,
+  },
+  { _id: false, versionKey: false, strict: 'throw' },
+);
+
 export const weeklyPlanSchema = new Schema<WeeklyPlanRecord>(
   {
     schemaVersion: { type: Number, required: true, enum: [1] },
@@ -35,6 +54,12 @@ export const weeklyPlanSchema = new Schema<WeeklyPlanRecord>(
     objectives: { type: [String], required: true },
     tasks: { type: [taskSchema], required: true },
     notes: { type: String, maxlength: 5000 },
+    capacityMinutes: { type: Number, min: 0, max: 10080 },
+    phase: { type: String, maxlength: 160 },
+    theme: { type: String, maxlength: 300 },
+    objectiveDetails: { type: [objectiveSchema], default: undefined },
+    retiredTaskIds: { type: [String], default: undefined },
+    editVersion: String,
   },
   {
     collection: 'weekly_plans',

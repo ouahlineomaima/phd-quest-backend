@@ -13,10 +13,12 @@ export default defineConfig([
       'test/focus/timer-browser-workflow.cjs',
       'test/skills/{browser.check,drawer-workflow}.cjs',
       'test/safety/toast-browser-workflow.cjs',
+      'test/plans/planning.browser.cjs',
     ],
     languageOptions: {
       globals: {
         document: 'readonly',
+        localStorage: 'readonly',
         innerWidth: 'readonly',
         getComputedStyle: 'readonly',
         window: 'readonly',

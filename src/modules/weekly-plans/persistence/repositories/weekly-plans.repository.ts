@@ -1,4 +1,5 @@
 import { applicationWrite } from '../../../../database/application-write';
+import { randomUUID } from 'node:crypto';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model } from 'mongoose';
@@ -6,6 +7,7 @@ import { WEEKLY_PLAN_MODEL } from '../models/weekly-plan.model';
 import { StoredTask, WeeklyPlanInput, WeeklyPlanRecord } from '../interfaces/weekly-plan.interface';
 import { TaskStatus } from '../enums/task.enums';
 import { WeeklyPlanResponseDto, WeekSummaryDto } from '../../api/dtos/weekly-plan-response.dto';
+import { objectiveDetails, planVersion, workload } from '../../business/services/planning-rules';
 
 @Injectable()
 export class WeeklyPlansRepository implements OnModuleInit {
@@ -73,6 +75,19 @@ export class WeeklyPlansRepository implements OnModuleInit {
   recordById(id: string, session: ClientSession) {
     return this.model.findById(id).session(session).lean().exec();
   }
+  recordByWeek(weekId: string, session: ClientSession) {
+    return this.model.findOne({ weekId }).session(session).lean().exec();
+  }
+  async savePlanning(record: WeeklyPlanRecord, session: ClientSession) {
+    await this.model.replaceOne(
+      { _id: record._id },
+      { ...record, editVersion: randomUUID() },
+      { session, upsert: true, runValidators: true },
+    );
+  }
+  async removePlanning(id: string, session: ClientSession) {
+    await this.model.deleteOne({ _id: id }, { session });
+  }
   updateDescription(id: string, taskId: string, description: string, session: ClientSession) {
     return this.model
       .findOneAndUpdate(
@@ -108,6 +123,16 @@ export class WeeklyPlansRepository implements OnModuleInit {
   }
   toResponse(record: WeeklyPlanRecord): WeeklyPlanResponseDto {
     return {
+      editVersion: planVersion(record),
+      capacityMinutes: workload(record).capacityMinutes,
+      phase: record.phase ?? '',
+      theme: record.theme ?? '',
+      workload: workload(record),
+      objectiveDetails: objectiveDetails(record).map((objective) => ({
+        ...objective,
+        validatedAt: objective.validatedAt?.toISOString() ?? null,
+        firstValidatedAt: objective.firstValidatedAt?.toISOString() ?? null,
+      })),
       id: record._id.toString(),
       schemaVersion: record.schemaVersion,
       weekId: record.weekId,
@@ -121,6 +146,7 @@ export class WeeklyPlansRepository implements OnModuleInit {
         date: task.date,
         title: task.title,
         description: task.description,
+        objectiveId: task.objectiveId,
         estimatedMinutes: task.estimatedMinutes,
         xpReward: task.xpReward,
         priority: task.priority,
