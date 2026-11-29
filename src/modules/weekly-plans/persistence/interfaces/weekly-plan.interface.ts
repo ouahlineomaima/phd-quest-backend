@@ -40,6 +40,9 @@ export interface WeeklyObjective {
   importKey?: string;
 }
 export interface WeeklyPlanRecord extends Omit<WeeklyPlanInput, 'tasks'> {
+  // Projections may be unpersisted; the storage schema requires this immutable field.
+  workspaceId?: Types.ObjectId;
+
   goalMigrationVersion?: 1;
   objectiveGoalMappings?: { objectiveId: string; goalId: string }[];
   _id: Types.ObjectId;

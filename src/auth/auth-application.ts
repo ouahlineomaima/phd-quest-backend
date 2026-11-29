@@ -68,7 +68,11 @@ class AuthHealthController {
 }
 @Module({})
 export class AuthApplicationModule {
-  static configure(options: AuthOptions, clock = new AuthClock()): DynamicModule {
+  static configure(
+    options: AuthOptions,
+    clock = new AuthClock(),
+    testImports: DynamicModule[] = [],
+  ): DynamicModule {
     return {
       module: AuthApplicationModule,
       // Make the existing guard dependencies injectable in the feature module.
@@ -86,6 +90,7 @@ export class AuthApplicationModule {
         }),
         UsersModule,
         WorkspacesModule,
+        ...testImports,
         MongooseModule.forFeature([
           { name: IDENTITY_MODEL, schema: identitySchema },
           { name: SESSION_MODEL, schema: sessionSchema },
@@ -116,10 +121,13 @@ export async function createAuthApplication(
   env: Record<string, unknown>,
   clock = new AuthClock(),
   logger: false | undefined = undefined,
+  testImports: DynamicModule[] = [],
 ) {
   const options = validateAuthEnvironment(env);
+  if (testImports.length && options.mode !== 'auth-test')
+    throw new Error('Research test composition is forbidden outside auth-test mode.');
   const app = await NestFactory.create<NestExpressApplication>(
-    AuthApplicationModule.configure(options, clock),
+    AuthApplicationModule.configure(options, clock, testImports),
     { bodyParser: false, logger, abortOnError: false },
   );
   app.getHttpAdapter().getInstance().set('trust proxy', false);

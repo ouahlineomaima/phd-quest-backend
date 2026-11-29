@@ -1,3 +1,8 @@
+import { researchMissionGate } from '../../../../database/research-scope';
+import { ResearchWriteService } from '../../../../database/research-write.service';
+import { WorkspacePermission } from '../../../workspaces/business/permissions';
+import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { SkillTreeResponse, SkillResponse } from '../../api/dtos/skill-response.dto';
 import { assertEditVersion } from '../../../../database/edit-version';
 import { definedFields, recordResponse } from '../../../../common/record-fields';
@@ -9,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection, Types } from 'mongoose';
-import { applicationWrite } from '../../../../database/application-write';
+
 import { ApplicationClock } from '../../../../common/application-clock';
 import { ActivitySource, SkillsRepository } from '../../persistence/repositories/skills.repository';
 import {
@@ -43,8 +48,14 @@ export class ResearchSkillsService {
     private readonly repository: SkillsRepository,
     private readonly clock: ApplicationClock,
     @InjectConnection() private readonly connection: Connection,
+    private readonly writes: ResearchWriteService,
   ) {}
-  private read<T>(work: (s: ClientSession) => Promise<T>) {
+  private read<T>(
+    work: (s: ClientSession) => Promise<T>,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     return this.connection.transaction(work, { readConcern: { level: 'snapshot' } });
   }
   private id(id: string) {
@@ -54,19 +65,33 @@ export class ResearchSkillsService {
   private editable(row: { archivedAt: Date | null }) {
     if (row.archivedAt) throw new ConflictException('Archived records are read-only.');
   }
-  private marker(s: ClientSession) {
-    return this.repository.markInitialized(this.clock.now(), s);
+  private marker(s: ClientSession, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    return this.repository.markInitialized(this.clock.now(), s, research);
   }
-  private async category(id: string, s: ClientSession) {
-    const row = await this.repository.category(this.id(id), s);
+  private async category(
+    id: string,
+    s: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    const row = await this.repository.category(this.id(id), s, research);
     if (!row) throw new NotFoundException('Skill category not found.');
     return row;
   }
-  private async skill(id: string, s: ClientSession) {
-    const row = await this.repository.skill(this.id(id), s);
+  private async skill(
+    id: string,
+    s: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    const row = await this.repository.skill(this.id(id), s, research);
     if (!row) throw new NotFoundException('Research skill not found.');
     this.editable(row);
-    this.editable(await this.category(row.categoryId, s));
+    this.editable(await this.category(row.categoryId, s, research));
     return row;
   }
   private present(
@@ -127,13 +152,19 @@ export class ResearchSkillsService {
       })),
     };
   }
-  private async tree(s: ClientSession): Promise<SkillTreeResponse> {
-    const state = await this.repository.initialization(s),
-      categories = await this.repository.listCategories(s),
-      skills = await this.repository.listSkills(s),
+  private async tree(
+    s: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<SkillTreeResponse> {
+    requireResearchScope(research);
+
+    const state = await this.repository.initialization(s, research),
+      categories = await this.repository.listCategories(s, research),
+      skills = await this.repository.listSkills(s, research),
       sources = await this.repository.sources(
         s,
         skills.flatMap((row) => row.associations),
+        research,
       );
     const bySkill = new Map(skills.map((row) => [row._id.toString(), row]));
     return {
@@ -142,37 +173,50 @@ export class ResearchSkillsService {
       skills: skills.map((row) => this.present(row, categories, bySkill, sources)),
     };
   }
-  list(): Promise<SkillTreeResponse> {
-    return this.read((s) => this.tree(s));
+  list(research: ResearchContext = missingResearchScope()): Promise<SkillTreeResponse> {
+    requireResearchScope(research);
+
+    return this.read((s) => this.tree(s, research), research);
   }
-  detail(id: string): Promise<SkillResponse> {
+  detail(id: string, research: ResearchContext = missingResearchScope()): Promise<SkillResponse> {
+    requireResearchScope(research);
+
     this.id(id);
     return this.read(async (s) => {
-      const row = await this.repository.skill(id, s);
+      const row = await this.repository.skill(id, s, research);
       if (!row) throw new NotFoundException('Research skill not found.');
-      const categories = await this.repository.categoriesByIds([row.categoryId], s),
-        prerequisites = await this.repository.prerequisites(row.prerequisiteIds, s),
-        sources = await this.repository.sources(s, row.associations);
+      const categories = await this.repository.categoriesByIds([row.categoryId], s, research),
+        prerequisites = await this.repository.prerequisites(row.prerequisiteIds, s, research),
+        sources = await this.repository.sources(s, row.associations, research);
       return this.present(
         row,
         categories,
         new Map(prerequisites.map((item) => [item._id.toString(), item])),
         sources,
       );
-    });
+    }, research);
   }
-  summary() {
-    return this.read(async (s) => ({
-      initialized: !!(await this.repository.initialization(s)),
-      ...(await this.repository.summary(s)),
-    }));
+  summary(research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    return this.read(
+      async (s) => ({
+        initialized: !!(await this.repository.initialization(s, research)),
+        ...(await this.repository.summary(s, research)),
+      }),
+      research,
+    );
   }
-  initialize() {
-    return applicationWrite(this.connection, async (s) => {
-      if (await this.repository.initialization(s)) return this.tree(s);
-      if (await this.repository.hasRecords(s)) {
-        await this.marker(s);
-        return this.tree(s);
+  initialize(research: ResearchContext = missingResearchScope()) {
+    researchMissionGate(3);
+
+    requireResearchScope(research);
+
+    return this.writes.run(research, [WorkspacePermission.SKILL_INITIALIZE], async (s) => {
+      if (await this.repository.initialization(s, research)) return this.tree(s, research);
+      if (await this.repository.hasRecords(s, research)) {
+        await this.marker(s, research);
+        return this.tree(s, research);
       }
       const icons: readonly SkillIcon[] = [
           'book',
@@ -187,6 +231,7 @@ export class ResearchSkillsService {
         const category = await this.repository.createCategory(
           { name, sortOrder: index, icon: icons[index], color: colors[index] },
           s,
+          research,
         );
         let previous: string | undefined;
         for (const [order, name] of names.entries()) {
@@ -198,36 +243,56 @@ export class ResearchSkillsService {
               prerequisiteIds: order === 3 && previous ? [previous] : [],
             },
             s,
+            research,
           );
           previous = skill._id.toString();
         }
       }
-      await this.marker(s);
-      return this.tree(s);
+      await this.marker(s, research);
+      return this.tree(s, research);
     });
   }
-  createCategory(input: CategoryDto) {
+  createCategory(input: CategoryDto, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     if (!input.name) throw new BadRequestException('Category name is required.');
-    return applicationWrite(this.connection, async (s) => {
-      await this.marker(s);
-      return recordResponse(await this.repository.createCategory(definedFields(input), s));
+    return this.writes.run(research, [WorkspacePermission.SKILL_UPDATE], async (s) => {
+      await this.marker(s, research);
+      return recordResponse(
+        await this.repository.createCategory(definedFields(input), s, research),
+      );
     });
   }
-  editCategory(id: string, input: CategoryDto, version?: string) {
-    return applicationWrite(this.connection, async (s) => {
-      const old = await this.category(id, s);
+  editCategory(
+    id: string,
+    input: CategoryDto,
+    version?: string,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    return this.writes.run(research, [WorkspacePermission.SKILL_UPDATE], async (s) => {
+      const old = await this.category(id, s, research);
       assertEditVersion(old, version);
       this.editable(old);
-      return recordResponse(await this.repository.updateCategory(old, definedFields(input), s));
+      return recordResponse(
+        await this.repository.updateCategory(old, definedFields(input), s, research),
+      );
     });
   }
-  archiveCategory(id: string, version?: string) {
-    return applicationWrite(this.connection, async (s) => {
-      const old = await this.category(id, s);
+  archiveCategory(
+    id: string,
+    version?: string,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    return this.writes.run(research, [WorkspacePermission.SKILL_UPDATE], async (s) => {
+      const old = await this.category(id, s, research);
       assertEditVersion(old, version);
       if (old.archivedAt) return recordResponse(old);
       return recordResponse(
-        await this.repository.updateCategory(old, { archivedAt: this.clock.now() }, s),
+        await this.repository.updateCategory(old, { archivedAt: this.clock.now() }, s, research),
       );
     });
   }
@@ -236,10 +301,13 @@ export class ResearchSkillsService {
     id: string,
     s: ClientSession,
     old?: SkillRecord,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<Association[] | undefined> {
-    if (input.categoryId) this.editable(await this.category(input.categoryId, s));
+    requireResearchScope(research);
+
+    if (input.categoryId) this.editable(await this.category(input.categoryId, s, research));
     if (input.prerequisiteIds !== undefined) {
-      const rows = await this.repository.listSkills(s),
+      const rows = await this.repository.listSkills(s, research),
         existing = new Set(rows.map((r) => r._id.toString()));
       for (const ref of input.prerequisiteIds)
         if (!existing.has(ref) && !old?.prerequisiteIds.includes(ref))
@@ -273,12 +341,12 @@ export class ResearchSkillsService {
       }
       if (prior?.checkpointIdentity === link.checkpointIdentity && link.checkpointIdentity)
         continue;
-      const identity = await this.repository.checkpointIdentity(link.sourceId, s);
+      const identity = await this.repository.checkpointIdentity(link.sourceId, s, research);
       if (link.checkpointIdentity && link.checkpointIdentity !== identity)
         throw new BadRequestException('The checkpoint was replaced. Reload before linking.');
       link.checkpointIdentity = identity;
     }
-    const sources = await this.repository.sources(s, links);
+    const sources = await this.repository.sources(s, links, research);
     for (const link of links)
       if (
         !sources.has(sourceKey(link)) &&
@@ -287,48 +355,75 @@ export class ResearchSkillsService {
         throw new BadRequestException('New linked activities must exist.');
     return links;
   }
-  create(input: SkillDto) {
+  create(input: SkillDto, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     if (!input.name || !input.categoryId)
       throw new BadRequestException('Skill name and category are required.');
-    return applicationWrite(this.connection, async (s) => {
+    return this.writes.run(research, [WorkspacePermission.SKILL_UPDATE], async (s) => {
       const id = new Types.ObjectId(),
-        associations = await this.references(input, id.toString(), s);
-      await this.marker(s);
+        associations = await this.references(input, id.toString(), s, undefined, research);
+      await this.marker(s, research);
       return recordResponse(
         await this.repository.createSkill(
           { ...definedFields(input), _id: id, associations: associations ?? [] },
           s,
+          research,
         ),
       );
     });
   }
-  edit(id: string, input: SkillDto, version?: string) {
-    return applicationWrite(this.connection, async (s) => {
-      const old = await this.skill(id, s);
+  edit(
+    id: string,
+    input: SkillDto,
+    version?: string,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    return this.writes.run(research, [WorkspacePermission.SKILL_UPDATE], async (s) => {
+      const old = await this.skill(id, s, research);
       assertEditVersion(old, version);
-      const associations = await this.references(input, id, s, old);
+      const associations = await this.references(input, id, s, old, research);
       const { associations: _, ...fields } = definedFields(input);
       return recordResponse(
         await this.repository.updateSkill(
           old,
           { ...fields, ...(associations ? { associations } : {}) },
           s,
+          undefined,
+          research,
         ),
       );
     });
   }
-  archive(id: string, version?: string) {
-    return applicationWrite(this.connection, async (s) => {
-      const old = await this.repository.skill(this.id(id), s);
+  archive(id: string, version?: string, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    return this.writes.run(research, [WorkspacePermission.SKILL_UPDATE], async (s) => {
+      const old = await this.repository.skill(this.id(id), s, research);
       if (!old) throw new NotFoundException('Research skill not found.');
       assertEditVersion(old, version);
       if (old.archivedAt) return recordResponse(old);
       return recordResponse(
-        await this.repository.updateSkill(old, { archivedAt: this.clock.now() }, s),
+        await this.repository.updateSkill(
+          old,
+          { archivedAt: this.clock.now() },
+          s,
+          undefined,
+          research,
+        ),
       );
     });
   }
-  proficiency(id: string, input: ProficiencyDto, version?: string) {
+  proficiency(
+    id: string,
+    input: ProficiencyDto,
+    version?: string,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     if (
       input.confirm !== true ||
       !Number.isInteger(input.level) ||
@@ -338,8 +433,8 @@ export class ResearchSkillsService {
       throw new BadRequestException(
         'Explicit confirmation and proficiency level 0-4 are required.',
       );
-    return applicationWrite(this.connection, async (s) => {
-      const old = await this.skill(id, s);
+    return this.writes.run(research, [WorkspacePermission.SKILL_UPDATE], async (s) => {
+      const old = await this.skill(id, s, research);
       assertEditVersion(old, version);
       if (old.proficiency === input.level) return recordResponse(old);
       if (old.proficiencyHistory.length >= 10000)
@@ -352,7 +447,7 @@ export class ResearchSkillsService {
         justification: input.justification ?? '',
       };
       return recordResponse(
-        await this.repository.updateSkill(old, { proficiency: input.level }, s, change),
+        await this.repository.updateSkill(old, { proficiency: input.level }, s, change, research),
       );
     });
   }
@@ -362,10 +457,13 @@ export class ResearchSkillsService {
     input: EvidenceDto,
     remove = false,
     version?: string,
+    research: ResearchContext = missingResearchScope(),
   ) {
+    requireResearchScope(research);
+
     if (evidenceId) this.id(evidenceId);
-    return applicationWrite(this.connection, async (s) => {
-      const skill = await this.skill(id, s);
+    return this.writes.run(research, [WorkspacePermission.SKILL_UPDATE], async (s) => {
+      const skill = await this.skill(id, s, research);
       assertEditVersion(skill, version);
       const old = evidenceId ? skill.evidence.find((e) => e.id === evidenceId) : undefined;
       if (evidenceId && !old) throw new NotFoundException('Evidence not found.');
@@ -391,7 +489,9 @@ export class ResearchSkillsService {
           ? skill.evidence.map((e) => (e.id === evidenceId ? record : e))
           : [...skill.evidence, record];
       }
-      return recordResponse(await this.repository.updateSkill(skill, { evidence }, s));
+      return recordResponse(
+        await this.repository.updateSkill(skill, { evidence }, s, undefined, research),
+      );
     });
   }
 }

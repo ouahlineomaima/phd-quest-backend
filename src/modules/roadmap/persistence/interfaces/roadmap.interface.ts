@@ -1,4 +1,5 @@
-import { RoadmapStatus } from '../enums/roadmap.enums';
+import type { Types } from 'mongoose';
+import type { RoadmapStatus } from '../enums/roadmap.enums';
 export interface Checkpoint {
   checkpointIdentity?: string;
   goalIds?: string[];
@@ -12,6 +13,9 @@ export interface Checkpoint {
   evidence: string;
 }
 export interface RoadmapLevel {
+  // Projections may be unpersisted; the storage schema requires this immutable field.
+  workspaceId?: Types.ObjectId;
+
   yearTitle?: string;
   levelNumber: number;
   year: number | null;

@@ -1,3 +1,13 @@
+import { researchMissionGate } from '../../../../database/research-scope';
+import { Optional } from '@nestjs/common';
+import { ResearchWriteService } from '../../../../database/research-write.service';
+import { WorkspacePermission } from '../../../workspaces/business/permissions';
+import {
+  missingResearchScope,
+  requireResearchScope,
+  deferredResearchOperation,
+} from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import {
   BadRequestException,
   ConflictException,
@@ -8,7 +18,7 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection, Types } from 'mongoose';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
-import { applicationRevision, applicationWrite } from '../../../../database/application-write';
+import { applicationRevision } from '../../../../database/application-write';
 import { ApplicationClock } from '../../../../common/application-clock';
 import { AchievementsService } from '../../../achievements/business/services/achievements.service';
 import { GoalsService } from '../../../goals/business/services/goals.service';
@@ -82,20 +92,28 @@ export class WeeklyPlanningService {
     private readonly references: PlanningReferencesRepository,
     private readonly goals: GoalsService,
     private readonly clock: ApplicationClock,
-    private readonly achievements: AchievementsService,
+    @Optional() private readonly achievements: AchievementsService,
     private readonly planningGoals: PlanningGoalsService,
+    private readonly writes: ResearchWriteService,
   ) {}
 
-  async context(date: string) {
+  async context(date: string, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     const period = weeklyPeriod(date);
     return this.connection.transaction(
       async (session) => {
-        const plan = await this.repository.recordByWeek(period.weekId, session);
+        const plan = await this.repository.recordByWeek(period.weekId, session, research);
         return {
           ...period,
           defaultCapacityMinutes: DEFAULT_WEEKLY_CAPACITY,
           plan: plan ? this.repository.toResponse(plan) : null,
-          goals: await this.goals.list({ scope: GoalType.Weekly, weekId: period.weekId }, session),
+          goals: await this.goals.list(
+            { scope: GoalType.Weekly, weekId: period.weekId },
+            session,
+            undefined,
+            research,
+          ),
         };
       },
       { readConcern: { level: 'snapshot' } },
@@ -189,12 +207,28 @@ export class WeeklyPlanningService {
     return JSON.parse(JSON.stringify(dto)) as PlanningCommandDto;
   }
 
-  async preview(input: PlanningCommandDto) {
+  async preview(input: PlanningCommandDto, research: ResearchContext = missingResearchScope()) {
+    if (
+      (input.kind === 'edit-task' && input.task?.xpReward !== undefined) ||
+      [
+        'import',
+        'move-task',
+        'delete-task',
+        'delete-plan',
+        'validate-objective',
+        'reopen-objective',
+        'delete-objective',
+      ].includes(input.kind)
+    )
+      deferredResearchOperation();
+
+    requireResearchScope(research);
+
     const command = this.checked(input);
     return this.connection.transaction(
       async (session) => {
-        const revision = await applicationRevision(this.connection, session);
-        const projection = await this.project(command, session);
+        const revision = await applicationRevision(this.connection, session, research);
+        const projection = await this.project(command, session, research);
         return {
           command,
           revision,
@@ -218,7 +252,11 @@ export class WeeklyPlanningService {
     );
   }
 
-  async confirm(input: ConfirmPlanningDto) {
+  async confirm(input: ConfirmPlanningDto, research: ResearchContext = missingResearchScope()) {
+    researchMissionGate(2);
+
+    requireResearchScope(research);
+
     const command = this.checked(input.command);
     if (
       !Number.isSafeInteger(input.revision) ||
@@ -229,14 +267,14 @@ export class WeeklyPlanningService {
         code: 'STALE_PREVIEW',
         message: 'The planning draft changed. Review a fresh preview.',
       });
-    return applicationWrite(this.connection, async (session) => {
-      if ((await applicationRevision(this.connection, session)) !== input.revision + 1)
+    return this.writes.run(research, [WorkspacePermission.PLAN_UPDATE], async (session) => {
+      if ((await applicationRevision(this.connection, session, research)) !== input.revision + 1)
         throw new ConflictException({
           code: 'STALE_PREVIEW',
           message:
             'The workspace changed after this preview. Your draft is retained. Review the latest state before confirming again.',
         });
-      const projection = await this.project(command, session);
+      const projection = await this.project(command, session, research);
       if (projection.issues.length)
         throw new ConflictException({
           code: projection.issues[0].code,
@@ -244,20 +282,21 @@ export class WeeklyPlanningService {
           details: projection.issues,
         });
       for (const plan of projection.plans.values())
-        await this.repository.savePlanning(plan, session);
+        await this.repository.savePlanning(plan, session, research);
       for (const move of projection.moves)
-        await this.references.migrate(move.oldRef, move.newRef, session);
-      for (const id of projection.deleted) await this.repository.removePlanning(id, session);
-      await this.planningGoals.persist(projection.goalProjection!, command, session);
+        await this.references.migrate(move.oldRef, move.newRef, session, research);
+      for (const id of projection.deleted)
+        await this.repository.removePlanning(id, session, research);
+      await this.planningGoals.persist(projection.goalProjection!, command, session, research);
       await this.achievements.evaluateCurrent(session);
       const plans = [];
       for (const plan of projection.plans.values()) {
-        const saved = await this.repository.recordById(plan._id.toString(), session);
+        const saved = await this.repository.recordById(plan._id.toString(), session, research);
         plans.push(this.repository.toResponse(saved!));
       }
       return {
         plans,
-        goals: await this.goals.list({}, session),
+        goals: await this.goals.list({}, session, undefined, research),
         deletedPlanIds: projection.deleted,
         selectedWeekId: projection.selectedWeekId,
         changes: projection.changes,
@@ -265,7 +304,13 @@ export class WeeklyPlanningService {
     });
   }
 
-  private async project(command: PlanningCommandDto, session: ClientSession): Promise<Projection> {
+  private async project(
+    command: PlanningCommandDto,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<Projection> {
+    requireResearchScope(research);
+
     const result: Projection = {
       plans: new Map(),
       originals: new Map(),
@@ -295,7 +340,7 @@ export class WeeklyPlanningService {
     const week = async (date: string, fields: PlanningPlanDto = {}) => {
       const period = weeklyPeriod(date);
       if (result.plans.has(period.weekId)) return result.plans.get(period.weekId)!;
-      const saved = await this.repository.recordByWeek(period.weekId, session);
+      const saved = await this.repository.recordByWeek(period.weekId, session, research);
       if (saved) return remember(saved);
       const plan: WeeklyPlanRecord = {
         _id: new Types.ObjectId(),
@@ -324,7 +369,7 @@ export class WeeklyPlanningService {
     };
     let source: WeeklyPlanRecord | undefined;
     if (command.planId) {
-      const record = await this.repository.recordById(command.planId, session);
+      const record = await this.repository.recordById(command.planId, session, research);
       if (!record) throw new NotFoundException('Weekly plan not found.');
       assertPlanVersion(record, command.editVersion);
       source = remember(record);
@@ -347,7 +392,7 @@ export class WeeklyPlanningService {
         throw new ConflictException(
           'This task identity already exists or was retired. Start a new creation draft.',
         );
-      const task = this.task(input, id, input.date ?? command.date);
+      const task = this.task(input, id, input.date ?? command.date, research);
       plan.tasks.push(task);
       if (input.goalIds)
         result.taskGoals.push({ plan, taskId: id, goalIds: input.goalIds, replace: false });
@@ -393,7 +438,7 @@ export class WeeklyPlanningService {
       case 'create-plan': {
         const date = requiredDate(command.date),
           period = weeklyPeriod(date);
-        const exists = await this.repository.recordByWeek(period.weekId, session);
+        const exists = await this.repository.recordByWeek(period.weekId, session, research);
         if (exists)
           throw new ConflictException({
             code: 'WEEK_EXISTS',
@@ -457,13 +502,13 @@ export class WeeklyPlanningService {
         if (
           input.xpReward !== undefined &&
           input.xpReward !== old.xpReward &&
-          (await this.references.rewarded(source!.weekId + ':' + old.id, session))
+          (await this.references.rewarded(source!.weekId + ':' + old.id, session, research))
         )
           throw new ConflictException({
             code: 'PROTECTED_XP',
             message: 'This task has historical XP. Its reward is immutable even after reopening.',
           });
-        Object.assign(old, this.task({ ...old, ...input }, old.id, old.date), {
+        Object.assign(old, this.task({ ...old, ...input }, old.id, old.date, research), {
           actualMinutes: old.actualMinutes,
           status: old.status,
           completedAt: old.completedAt,
@@ -481,7 +526,7 @@ export class WeeklyPlanningService {
       }
       case 'move-task': {
         const task = sourceTask();
-        await this.unstarted(source!, [task], session, true);
+        await this.unstarted(source!, [task], session, true, research);
         const date = requiredDate(command.date);
         const destination = await week(date, command.plan);
         const crossWeek = destination.weekId !== source!.weekId;
@@ -518,7 +563,7 @@ export class WeeklyPlanningService {
       case 'delete-task': {
         const task = sourceTask();
         this.confirmation(command, 'DELETE TASK');
-        await this.unstarted(source!, [task], session);
+        await this.unstarted(source!, [task], session, undefined, research);
         source!.tasks = source!.tasks.filter((item) => item.id !== task.id);
         source!.retiredTaskIds = [...new Set([...(source!.retiredTaskIds ?? []), task.id])];
         result.changes.push('Delete unstarted task: ' + task.title);
@@ -559,12 +604,12 @@ export class WeeklyPlanningService {
       case 'delete-plan': {
         const plan = requiredSource();
         this.confirmation(command, 'DELETE PLAN');
-        await this.unstarted(plan, plan.tasks, session);
+        await this.unstarted(plan, plan.tasks, session, undefined, research);
         if (
           plan.objectiveDetails!.some(
             (item) => item.goalId || item.validatedAt || item.firstValidatedAt,
           ) ||
-          (await this.references.relatedWeek(plan.weekId, session))
+          (await this.references.relatedWeek(plan.weekId, session, research))
         )
           throw new ConflictException(
             'This weekly plan has Research Goal references or objective history. Preserve it or explicitly resolve eligible links first.',
@@ -597,6 +642,8 @@ export class WeeklyPlanningService {
         const existingWeeklyGoals = await this.goals.list(
           { scope: GoalType.Weekly, weekId: plan.weekId },
           session,
+          undefined,
+          research,
         );
         if (command.importMode !== 'metadata') {
           for (const input of imported.tasks) {
@@ -629,12 +676,22 @@ export class WeeklyPlanningService {
                   input.date !== existing.date)) ||
               (input.xpReward !== existing.xpReward &&
                 (!!existing.firstCompletedAt ||
-                  (await this.references.rewarded(plan.weekId + ':' + existing.id, session)))) ||
+                  (await this.references.rewarded(
+                    plan.weekId + ':' + existing.id,
+                    session,
+                    research,
+                  )))) ||
               (input.date !== existing.date &&
                 (existing.actualMinutes > 0 ||
                   !!existing.firstCompletedAt ||
-                  (await this.references.blockers([plan.weekId + ':' + existing.id], session, true))
-                    .length > 0));
+                  (
+                    await this.references.blockers(
+                      [plan.weekId + ':' + existing.id],
+                      session,
+                      true,
+                      research,
+                    )
+                  ).length > 0));
             if (protectedChange) {
               const id = 'task:' + input.id;
               if (
@@ -741,7 +798,7 @@ export class WeeklyPlanningService {
       const plan =
         result.plans.get(adjustment.weekId) ??
         remember(
-          (await this.repository.recordByWeek(adjustment.weekId, session)) ??
+          (await this.repository.recordByWeek(adjustment.weekId, session, research)) ??
             (() => {
               throw new NotFoundException('Workload adjustment week not found.');
             })(),
@@ -824,11 +881,24 @@ export class WeeklyPlanningService {
             ' minutes. Increase capacity or adjust eligible pending task estimates before confirming.',
         });
     }
-    result.goalProjection = await this.planningGoals.project(command, result, session, now);
+    result.goalProjection = await this.planningGoals.project(
+      command,
+      result,
+      session,
+      now,
+      research,
+    );
     return result;
   }
 
-  private task(input: PlanningTaskDto, id: string, date?: string): StoredTask {
+  private task(
+    input: PlanningTaskDto,
+    id: string,
+    date?: string,
+    research: ResearchContext = missingResearchScope(),
+  ): StoredTask {
+    requireResearchScope(research);
+
     const value = {
       id,
       date,
@@ -887,7 +957,10 @@ export class WeeklyPlanningService {
     tasks: StoredTask[],
     session: ClientSession,
     historyOnly = false,
+    research: ResearchContext = missingResearchScope(),
   ) {
+    requireResearchScope(research);
+
     const reasons = tasks.some(
       (task) =>
         task.status !== TaskStatus.Pending ||
@@ -902,6 +975,7 @@ export class WeeklyPlanningService {
         tasks.map((task) => plan.weekId + ':' + task.id),
         session,
         historyOnly,
+        research,
       )),
     );
     if (reasons.length)

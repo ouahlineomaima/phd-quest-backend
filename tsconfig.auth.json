@@ -7,7 +7,14 @@
     "src/modules/auth/**/*.ts",
     "src/modules/users/**/*.ts",
     "src/modules/email/**/*.ts",
-    "src/modules/workspaces/**/*.ts"
+    "src/modules/workspaces/**/*.ts",
+    "src/database/research-*.ts",
+    "src/modules/weekly-plans/api/controllers/weekly-plans.controller.ts",
+    "src/modules/weekly-plans/api/controllers/weekly-planning.controller.ts",
+    "src/modules/goals/api/controllers/goals.controller.ts",
+    "src/modules/roadmap/api/controllers/roadmap.controller.ts",
+    "src/modules/research-skills/api/controllers/research-skills.controller.ts",
+    "src/modules/supervisor-meetings/api/controllers/meetings.controller.ts"
   ],
   "exclude": ["node_modules", "dist", "dist-auth"]
 }

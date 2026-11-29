@@ -1,6 +1,7 @@
+import { workspaceOwnership } from '../../../../database/research-scope';
 import { randomUUID } from 'node:crypto';
 import { Schema } from 'mongoose';
-import { CategoryRecord, SkillRecord, StateRecord } from '../interfaces/skill.interface';
+import type { CategoryRecord, SkillRecord, StateRecord } from '../interfaces/skill.interface';
 import {
   SKILL_ICONS,
   SKILL_COLORS,
@@ -15,6 +16,7 @@ export const SKILL_CATEGORY_MODEL = 'SkillCategory',
 const options = { timestamps: true, autoCreate: false, autoIndex: false };
 export const skillCategorySchema = new Schema<CategoryRecord>(
   {
+    workspaceId: workspaceOwnership,
     editVersion: { type: String, default: randomUUID },
     name: { type: String, required: true, trim: true, maxlength: 160 },
     description: { type: String, default: '', maxlength: 5000 },
@@ -58,6 +60,7 @@ const history = new Schema(
 );
 export const researchSkillSchema = new Schema<SkillRecord>(
   {
+    workspaceId: workspaceOwnership,
     editVersion: { type: String, default: randomUUID },
     categoryId: { type: String, required: true },
     name: { type: String, required: true, trim: true, maxlength: 160 },
@@ -73,6 +76,6 @@ export const researchSkillSchema = new Schema<SkillRecord>(
   { ...options, collection: 'research_skills' },
 );
 export const skillTreeStateSchema = new Schema<StateRecord>(
-  { initializedAt: { type: Date, required: true } },
+  { workspaceId: workspaceOwnership, initializedAt: { type: Date, required: true } },
   { ...options, collection: 'skill_tree_state' },
 );

@@ -40,7 +40,9 @@
     "test:auth:unit": "node --test test/auth/unit.test.cjs",
     "test:auth:integration": "node --test test/auth/integration.test.cjs",
     "test:workspaces:unit": "node --test test/workspaces/unit.test.cjs",
-    "test:workspaces:integration": "node --test test/workspaces/integration.test.cjs"
+    "test:workspaces:integration": "node --test test/workspaces/integration.test.cjs",
+    "test:research-isolation:unit": "node --test test/research-isolation/unit.test.cjs",
+    "test:research-isolation:integration": "node --test test/research-isolation/{integration,concurrency}.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",

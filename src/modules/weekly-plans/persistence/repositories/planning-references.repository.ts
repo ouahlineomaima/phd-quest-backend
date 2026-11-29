@@ -1,3 +1,11 @@
+import { requireResearchTransaction } from '../../../../database/research-scope';
+import {
+  missingResearchScope,
+  requireResearchScope,
+  researchFilter,
+  researchActivityFilter,
+} from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection } from 'mongoose';
@@ -6,18 +14,37 @@ import { randomUUID } from 'node:crypto';
 @Injectable()
 export class PlanningReferencesRepository {
   constructor(@InjectConnection() private readonly connection: Connection) {}
-  async rewarded(ref: string, session: ClientSession) {
+  async rewarded(
+    ref: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     return !!(await this.connection
       .collection('xp_transactions')
-      .findOne({ sourceId: ref }, { session, projection: { _id: 1 } }));
+      .findOne(researchActivityFilter(research, { sourceId: ref }), {
+        session,
+        projection: { _id: 1 },
+      }));
   }
-  async blockers(refs: string[], session: ClientSession, historyOnly = false): Promise<string[]> {
+  async blockers(
+    refs: string[],
+    session: ClientSession,
+    historyOnly = false,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<string[]> {
+    requireResearchScope(research);
+
     const reasons: string[] = [];
     // Sequential operations share one MongoDB transaction/session.
     if (
       await this.connection
         .collection('focus_sessions')
-        .findOne({ taskRef: { $in: refs } }, { session, projection: { _id: 1 } })
+        .findOne(researchActivityFilter(research, { taskRef: { $in: refs } }), {
+          session,
+          projection: { _id: 1 },
+        })
     )
       reasons.push(
         'A task has an active or historical Focus session. Preserve its original week and timer history.',
@@ -25,27 +52,36 @@ export class PlanningReferencesRepository {
     if (
       await this.connection
         .collection('xp_transactions')
-        .findOne({ sourceId: { $in: refs } }, { session, projection: { _id: 1 } })
+        .findOne(researchActivityFilter(research, { sourceId: { $in: refs } }), {
+          session,
+          projection: { _id: 1 },
+        })
     )
       reasons.push('A task has XP ledger history. Its original weekly identity must be preserved.');
     if (
       await this.connection
         .collection('daily_activity')
-        .findOne({ 'events.sourceId': { $in: refs } }, { session, projection: { _id: 1 } })
+        .findOne(researchActivityFilter(research, { 'events.sourceId': { $in: refs } }), {
+          session,
+          projection: { _id: 1 },
+        })
     )
       reasons.push('A task has historical daily activity.');
     if (!historyOnly) {
       if (
         await this.connection
           .collection('goals')
-          .findOne({ linkedTaskIds: { $in: refs } }, { session, projection: { _id: 1 } })
+          .findOne(researchFilter(research, { linkedTaskIds: { $in: refs } }), {
+            session,
+            projection: { _id: 1 },
+          })
       )
         reasons.push('A Research Goal references this task. Remove the link explicitly first.');
       if (
         await this.connection.collection('research_skills').findOne(
-          {
+          researchFilter(research, {
             associations: { $elemMatch: { sourceType: 'weekly_task', sourceId: { $in: refs } } },
-          },
+          }),
           { session, projection: { _id: 1 } },
         )
       )
@@ -55,21 +91,41 @@ export class PlanningReferencesRepository {
       if (
         await this.connection
           .collection('supervisor_meetings')
-          .findOne({ 'actions.linkedTaskIds': { $in: refs } }, { session, projection: { _id: 1 } })
+          .findOne(researchFilter(research, { 'actions.linkedTaskIds': { $in: refs } }), {
+            session,
+            projection: { _id: 1 },
+          })
       )
         reasons.push('A meeting action references this task. Remove its link explicitly first.');
     }
     return reasons;
   }
-  relatedWeek(weekId: string, session: ClientSession) {
+  relatedWeek(
+    weekId: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     return this.connection
       .collection('goals')
-      .findOne({ relatedWeekId: weekId }, { session, projection: { _id: 1 } });
+      .findOne(researchFilter(research, { relatedWeekId: weekId }), {
+        session,
+        projection: { _id: 1 },
+      });
   }
-  async migrate(oldRef: string, newRef: string, session: ClientSession) {
+  async migrate(
+    oldRef: string,
+    newRef: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     const now = new Date();
     await this.connection.collection('goals').updateMany(
-      { linkedTaskIds: oldRef },
+      researchFilter(research, { linkedTaskIds: oldRef }),
       [
         {
           $set: {
@@ -87,7 +143,9 @@ export class PlanningReferencesRepository {
       { session },
     );
     await this.connection.collection('research_skills').updateMany(
-      { associations: { $elemMatch: { sourceType: 'weekly_task', sourceId: oldRef } } },
+      researchFilter(research, {
+        associations: { $elemMatch: { sourceType: 'weekly_task', sourceId: oldRef } },
+      }),
       {
         $set: {
           'associations.$[link].sourceId': newRef,
@@ -98,7 +156,7 @@ export class PlanningReferencesRepository {
       { session, arrayFilters: [{ 'link.sourceType': 'weekly_task', 'link.sourceId': oldRef }] },
     );
     await this.connection.collection('supervisor_meetings').updateMany(
-      { 'actions.linkedTaskIds': oldRef },
+      researchFilter(research, { 'actions.linkedTaskIds': oldRef }),
       [
         {
           $set: {

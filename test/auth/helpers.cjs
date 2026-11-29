@@ -41,7 +41,7 @@ class TestClock extends AuthClock {
     this.instant += ms;
   }
 }
-async function harness(extra = {}) {
+async function harness(extra = {}, testImports = []) {
   const seed = new URL(process.env.AUTH_TEST_MONGODB_URI ?? '');
   assert.equal(
     seed.pathname,
@@ -56,7 +56,7 @@ async function harness(extra = {}) {
   let app;
   try {
     const env = environment({ ...extra, AUTH_MONGODB_URI: uri, AUTH_TEST_OWNER: owner });
-    app = await createAuthApplication(env, clock, false);
+    app = await createAuthApplication(env, clock, false, testImports);
     await app.listen(0, '127.0.0.1');
     const base = await app.getUrl();
     return {

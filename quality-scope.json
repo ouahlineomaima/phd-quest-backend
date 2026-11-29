@@ -14,7 +14,15 @@
     "src/modules/backup/business/services/backup.service.ts",
     "src/auth/**/*.ts",
     "src/auth-main.ts",
-    "src/modules/{auth,users,email,workspaces}/**/*.ts"
+    "src/modules/{auth,users,email,workspaces}/**/*.ts",
+    "src/database/{application-write,research-*}.ts",
+    "src/modules/{roadmap,research-skills,supervisor-meetings}/api/controllers/*.ts",
+    "src/modules/{roadmap,research-skills,supervisor-meetings}/persistence/**/*.ts",
+    "src/modules/roadmap/business/services/roadmap.service.ts",
+    "src/modules/weekly-plans/api/controllers/weekly-plans.controller.ts",
+    "src/main.ts",
+    "src/common/record-fields.ts",
+    "src/modules/weekly-plans/persistence/**/*.ts"
   ],
   "templates": [],
   "javascript": [
@@ -33,7 +41,8 @@
     "test/plans/planning*.cjs",
     "test/plans/unified-goals*.cjs",
     "test/auth/*.cjs",
-    "test/workspaces/*.cjs"
+    "test/workspaces/*.cjs",
+    "test/research-isolation/*.cjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",

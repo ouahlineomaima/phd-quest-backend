@@ -1,8 +1,13 @@
+import { researchMissionGate } from '../../../../database/research-scope';
+import { ResearchWriteService } from '../../../../database/research-write.service';
+import { WorkspacePermission } from '../../../workspaces/business/permissions';
+import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { randomUUID } from 'node:crypto';
 import { WeeklyPlanningService } from './weekly-planning.service';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
-import { applicationWrite } from '../../../../database/application-write';
+
 import {
   BadRequestException,
   ConflictException,
@@ -22,23 +27,32 @@ export class WeeklyPlansService {
     private readonly repository: WeeklyPlansRepository,
     @InjectConnection() private readonly connection: Connection,
     private readonly planner: WeeklyPlanningService,
+    private readonly writes: ResearchWriteService,
   ) {}
 
-  list() {
-    return this.repository.list();
+  list(research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    return this.repository.list(research);
   }
-  async detail(id: string) {
+  async detail(id: string, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     if (!isObjectIdOrHexString(id))
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
         message: 'Invalid weekly plan ID',
         details: [{ field: 'id', message: 'Use a valid saved plan ID.' }],
       });
-    const plan = await this.repository.findById(id);
+    const plan = await this.repository.findById(id, research);
     if (!plan) throw new NotFoundException();
     return plan;
   }
-  async confirm(input: WeeklyPlanInput) {
+  async confirm(input: WeeklyPlanInput, research: ResearchContext = missingResearchScope()) {
+    researchMissionGate(2);
+
+    requireResearchScope(research);
+
     const plan = validatePlan(input);
     if (plan.tasks.reduce((sum, task) => sum + task.estimatedMinutes, 0) > DEFAULT_WEEKLY_CAPACITY)
       throw new ConflictException({
@@ -46,21 +60,34 @@ export class WeeklyPlansService {
         message:
           'This import exceeds the default 360-minute capacity. Use the import merge preview to explicitly adjust capacity or pending estimates.',
       });
-    const preview = await this.planner.preview({
-      requestId: randomUUID(),
-      kind: 'import',
-      importedPlan: plan,
-      requireNewWeek: true,
-    });
-    const result = await this.planner.confirm({
-      command: preview.command,
-      revision: preview.revision,
-      digest: preview.digest,
-    });
+    const preview = await this.planner.preview(
+      {
+        requestId: randomUUID(),
+        kind: 'import',
+        importedPlan: plan,
+        requireNewWeek: true,
+      },
+      research,
+    );
+    const result = await this.planner.confirm(
+      {
+        command: preview.command,
+        revision: preview.revision,
+        digest: preview.digest,
+      },
+      research,
+    );
     return result.plans.find((record) => record.weekId === plan.weekId)!;
   }
 
-  async updateDescription(id: string, taskId: string, description: string) {
+  async updateDescription(
+    id: string,
+    taskId: string,
+    description: string,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     if (
       !isObjectIdOrHexString(id) ||
       !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(taskId) ||
@@ -70,16 +97,29 @@ export class WeeklyPlansService {
       throw new BadRequestException(
         'Use valid plan/task identifiers and up to 2,000 description characters.',
       );
-    return applicationWrite(this.connection, async (session) => {
-      const plan = await this.repository.updateDescription(id, taskId, description.trim(), session);
+    return this.writes.run(research, [WorkspacePermission.TASK_UPDATE], async (session) => {
+      const plan = await this.repository.updateDescription(
+        id,
+        taskId,
+        description.trim(),
+        session,
+        research,
+      );
       if (!plan) throw new NotFoundException('Weekly plan or task not found.');
       return this.repository.toResponse(plan);
     });
   }
 
-  async preview(input: WeeklyPlanInput): Promise<ImportPreviewDto> {
+  async preview(
+    input: WeeklyPlanInput,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<ImportPreviewDto> {
+    researchMissionGate(2);
+
+    requireResearchScope(research);
+
     const plan = validatePlan(input);
-    const exists = await this.repository.exists(plan.weekId);
+    const exists = await this.repository.exists(plan.weekId, research);
     const total = (tasks: WeeklyPlanInput['tasks']) => ({
       taskCount: tasks.length,
       estimatedMinutes: tasks.reduce((sum, task) => sum + task.estimatedMinutes, 0),

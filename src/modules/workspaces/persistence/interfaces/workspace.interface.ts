@@ -13,6 +13,7 @@ export interface WorkspaceRecord {
   updatedAt: Date;
 }
 export interface MembershipRecord {
+  authorizationFence?: number;
   _id: Types.ObjectId;
   workspaceId: Types.ObjectId;
   userId: Types.ObjectId;

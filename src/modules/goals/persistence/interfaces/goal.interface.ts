@@ -2,6 +2,9 @@ import type { TaskStatus } from '../../../weekly-plans/persistence/enums/task.en
 import type { GoalStatus, GoalType } from '../enums/goal.enums';
 import type { Types } from 'mongoose';
 export interface GoalRecord {
+  // Projections may be unpersisted; the storage schema requires this immutable field.
+  workspaceId?: Types.ObjectId;
+
   /** Missing explicit scope on legacy goals means unrestricted Research scope. */
   scope?: GoalType;
   weekId?: string | null;

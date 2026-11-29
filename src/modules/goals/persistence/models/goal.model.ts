@@ -1,9 +1,11 @@
+import { workspaceOwnership } from '../../../../database/research-scope';
 import { GoalStatus, GoalType } from '../enums/goal.enums';
 import { Schema } from 'mongoose';
 import type { GoalRecord } from '../interfaces/goal.interface';
 export const GOAL_MODEL = 'Goal';
 export const goalSchema = new Schema<GoalRecord>(
   {
+    workspaceId: workspaceOwnership,
     linkedTaskIds: { type: [String], default: undefined },
     scope: { type: String, enum: Object.values(GoalType) },
     legacyValidationOnly: Boolean,

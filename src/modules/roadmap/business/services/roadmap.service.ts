@@ -1,10 +1,16 @@
+import { researchMissionGate } from '../../../../database/research-scope';
+import { Optional } from '@nestjs/common';
+import { ResearchWriteService } from '../../../../database/research-write.service';
+import { WorkspacePermission } from '../../../workspaces/business/permissions';
+import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { RoadmapStatus } from '../../persistence/enums/roadmap.enums';
 import { AchievementsService } from '../../../achievements/business/services/achievements.service';
 import type { RoadmapResponse } from '../../api/dtos/roadmap-response.dto';
 import { GoalsService } from '../../../goals/business/services/goals.service';
 import { goalContribution } from '../../../goals/business/services/goal-progress';
 import { RoadmapLevel } from '../../persistence/interfaces/roadmap.interface';
-import { applicationWrite } from '../../../../database/application-write';
+
 import {
   BadRequestException,
   ConflictException,
@@ -23,26 +29,43 @@ export class RoadmapService {
     private readonly clock: ApplicationClock,
     @InjectConnection() private readonly connection: Connection,
     private readonly goals: GoalsService,
-    private readonly achievements: AchievementsService,
+    @Optional() private readonly achievements: AchievementsService,
+    private readonly writes: ResearchWriteService,
   ) {}
-  async list(session?: ClientSession): Promise<RoadmapResponse[]> {
+  async list(
+    session?: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<RoadmapResponse[]> {
+    requireResearchScope(research);
+
     if (!session)
-      return this.connection.transaction((tx) => this.list(tx), {
+      return this.connection.transaction((tx) => this.list(tx, research), {
         readConcern: { level: 'snapshot' },
       });
-    return this.withProgress(await this.repository.list(session), session);
+    return this.withProgress(await this.repository.list(session, research), session, research);
   }
-  async detail(number: number, session?: ClientSession): Promise<RoadmapResponse> {
+  async detail(
+    number: number,
+    session?: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<RoadmapResponse> {
+    requireResearchScope(research);
+
     if (!session)
-      return this.connection.transaction((tx) => this.detail(number, tx), {
+      return this.connection.transaction((tx) => this.detail(number, tx, research), {
         readConcern: { level: 'snapshot' },
       });
-    return (await this.withProgress([await this.record(number, session)], session))[0];
+    return (
+      await this.withProgress([await this.record(number, session, research)], session, research)
+    )[0];
   }
   private async withProgress(
     levels: RoadmapLevel[],
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<RoadmapResponse[]> {
+    requireResearchScope(research);
+
     const ids = [
       ...new Set(
         levels.flatMap((level) =>
@@ -50,7 +73,7 @@ export class RoadmapService {
         ),
       ),
     ];
-    const goals = ids.length ? await this.goals.byIds(ids, session) : [],
+    const goals = ids.length ? await this.goals.byIds(ids, session, research) : [],
       byId = new Map(goals.map((goal) => [goal.id, goal]));
     return levels.map((level) => ({
       ...level,
@@ -90,16 +113,32 @@ export class RoadmapService {
       }),
     }));
   }
-  private async record(number: number, session?: ClientSession) {
-    const level = await this.repository.find(number, session);
+  private async record(
+    number: number,
+    session?: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    const level = await this.repository.find(number, session, research);
     if (!level) throw new NotFoundException('Research level not found.');
     return level;
   }
-  checkpoint(number: number, id: string, input: CheckpointUpdateDto) {
-    return applicationWrite(
-      this.connection,
+  checkpoint(
+    number: number,
+    id: string,
+    input: CheckpointUpdateDto,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    researchMissionGate(2);
+
+    requireResearchScope(research);
+
+    return this.writes.run(
+      research,
+      [WorkspacePermission.CHECKPOINT_VALIDATE],
       async (session) => {
-        const level = await this.record(number, session);
+        const level = await this.record(number, session, research);
         if (level.status !== RoadmapStatus.Current)
           throw new ConflictException(
             'Only the current research level can be corrected or validated. Completed levels are immutable.',
@@ -119,16 +158,23 @@ export class RoadmapService {
         };
         if (input.evidence !== undefined)
           fields[`checkpoints.${index}.evidence`] = input.evidence.trim();
-        await this.repository.update(number, fields, session);
+        await this.repository.update(number, fields, session, research);
         await this.achievements.evaluateCurrent(session);
-        return this.detail(number, session);
+        return this.detail(number, session, research);
       },
       { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
     );
   }
-  linkGoals(number: number, id: string, goalIds: string[]) {
-    return applicationWrite(this.connection, async (session) => {
-      const level = await this.record(number, session);
+  linkGoals(
+    number: number,
+    id: string,
+    goalIds: string[],
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    return this.writes.run(research, [WorkspacePermission.ROADMAP_UPDATE], async (session) => {
+      const level = await this.record(number, session, research);
       if (level.status !== RoadmapStatus.Current)
         throw new ConflictException(
           'Only the current research chapter can change checkpoint links.',
@@ -142,27 +188,45 @@ export class RoadmapService {
         goalIds.some((goal) => typeof goal !== 'string' || !/^[a-f0-9]{24}$/.test(goal))
       )
         throw new BadRequestException('Use up to 100 unique goal IDs.');
-      if ((await this.goals.byIds(goalIds, session)).length !== goalIds.length)
+      if ((await this.goals.byIds(goalIds, session, research)).length !== goalIds.length)
         throw new BadRequestException('Every linked goal must exist.');
-      await this.repository.update(number, { [`checkpoints.${index}.goalIds`]: goalIds }, session);
-      return this.detail(number, session);
+      await this.repository.update(
+        number,
+        { [`checkpoints.${index}.goalIds`]: goalIds },
+        session,
+        research,
+      );
+      return this.detail(number, session, research);
     });
   }
-  async editYearTitle(year: number, title: string) {
+  async editYearTitle(
+    year: number,
+    title: string,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     if (!Number.isInteger(year) || year < 1 || year > 3)
       throw new BadRequestException('Choose research year 1, 2 or 3.');
-    return applicationWrite(this.connection, async (session) => {
+    return this.writes.run(research, [WorkspacePermission.ROADMAP_UPDATE], async (session) => {
       const anchor = (year - 1) * 4 + 1;
-      await this.record(anchor, session);
-      await this.repository.update(anchor, { yearTitle: title.trim() }, session);
-      return this.list(session);
+      await this.record(anchor, session, research);
+      await this.repository.update(anchor, { yearTitle: title.trim() }, session, research);
+      return this.list(session, research);
     });
   }
-  async edit(number: number, description?: string, title?: string) {
+  async edit(
+    number: number,
+    description?: string,
+    title?: string,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     if (description === undefined && title === undefined)
       throw new BadRequestException('Provide a level title or description to update.');
-    return applicationWrite(this.connection, async (session) => {
-      await this.record(number, session);
+    return this.writes.run(research, [WorkspacePermission.ROADMAP_UPDATE], async (session) => {
+      await this.record(number, session, research);
       await this.repository.update(
         number,
         {
@@ -170,16 +234,22 @@ export class RoadmapService {
           ...(title !== undefined ? { title: title.trim() } : {}),
         },
         session,
+        research,
       );
-      return this.detail(number, session);
+      return this.detail(number, session, research);
     });
   }
-  complete(number: number) {
-    return applicationWrite(
-      this.connection,
+  complete(number: number, research: ResearchContext = missingResearchScope()) {
+    researchMissionGate(2);
+
+    requireResearchScope(research);
+
+    return this.writes.run(
+      research,
+      [WorkspacePermission.ROADMAP_UPDATE],
       async (session) => {
-        const level = await this.record(number, session);
-        if (level.status === RoadmapStatus.Completed) return this.detail(number, session);
+        const level = await this.record(number, session, research);
+        if (level.status === RoadmapStatus.Completed) return this.detail(number, session, research);
         if (
           level.status !== RoadmapStatus.Current ||
           !level.checkpoints.filter((c) => c.mandatory).every((c) => c.completed)
@@ -191,26 +261,28 @@ export class RoadmapService {
           number,
           { status: RoadmapStatus.Completed, completedAt: this.clock.now() },
           session,
+          research,
         );
         await this.achievements.evaluateCurrent(session);
         if (number < 12) {
           // Older workspaces may already contain completed research chapters; preserve them.
           const next =
             number === 0
-              ? (await this.repository.list(session)).find(
+              ? (await this.repository.list(session, research)).find(
                   (record) => record.levelNumber > 0 && record.status !== RoadmapStatus.Completed,
                 )
-              : await this.record(number + 1, session);
-          if (!next) return this.detail(number, session);
+              : await this.record(number + 1, session, research);
+          if (!next) return this.detail(number, session, research);
           if (next.status !== RoadmapStatus.Locked)
             throw new ConflictException('The next research level is not locked.');
           await this.repository.update(
             next.levelNumber,
             { status: RoadmapStatus.Current },
             session,
+            research,
           );
         }
-        return this.detail(number, session);
+        return this.detail(number, session, research);
       },
       { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
     );

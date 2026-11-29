@@ -1,24 +1,33 @@
+import { requireResearchTransaction } from '../../../../database/research-scope';
+import {
+  missingResearchScope,
+  requireResearchScope,
+  researchFilter,
+  researchFields,
+  researchChanges,
+} from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { GoalStatus } from '../enums/goal.enums';
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model } from 'mongoose';
 import { GOAL_MODEL } from '../models/goal.model';
 import { GoalRecord, LinkedTaskState } from '../interfaces/goal.interface';
 @Injectable()
-export class GoalsRepository implements OnModuleInit {
+export class GoalsRepository {
   constructor(
     @InjectModel(GOAL_MODEL) private readonly model: Model<GoalRecord>,
     @InjectConnection() private readonly connection: Connection,
   ) {}
-  async onModuleInit() {
-    await this.model.createCollection();
-    await this.model.collection.createIndex({ status: 1, type: 1, targetDate: 1 });
-  }
+
   async list(
     filter: { type?: string; status?: string; scope?: string; weekId?: string; month?: string },
     session?: ClientSession,
     limit = 0,
+    research: ResearchContext = missingResearchScope(),
   ) {
+    requireResearchScope(research);
+
     const { scope, ...rest } = filter;
     const query: Record<string, unknown> = Object.fromEntries(
       Object.entries(rest).filter(([, value]) => value !== undefined),
@@ -26,27 +35,40 @@ export class GoalsRepository implements OnModuleInit {
     if (scope === 'research') query.$or = [{ scope: 'research' }, { scope: { $exists: false } }];
     else if (scope) query.scope = scope;
     const records = await this.model
-      .find(query)
+      .find(researchFilter(research, query))
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .session(session ?? null)
       .lean();
     return records.map((record) => this.response(record));
   }
-  async byIds(ids: string[], session: ClientSession) {
+  async byIds(
+    ids: string[],
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     const rows = await this.model
-      .find({ _id: { $in: ids } })
+      .find(researchFilter(research, { _id: { $in: ids } }))
       .session(session)
       .lean();
     return rows.map((row) => this.response(row));
   }
-  async taskStates(sources: string[], session: ClientSession): Promise<LinkedTaskState[]> {
+  async taskStates(
+    sources: string[],
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<LinkedTaskState[]> {
+    requireResearchScope(research);
+
     if (!sources.length) return [];
     const weeks = [...new Set(sources.map((source) => source.split(':')[0]))];
     return this.connection
       .collection('weekly_plans')
       .aggregate<LinkedTaskState>(
         [
+          { $match: researchFilter(research) },
           { $match: { weekId: { $in: weeks } } },
           { $unwind: '$tasks' },
           {
@@ -66,43 +88,100 @@ export class GoalsRepository implements OnModuleInit {
       )
       .toArray();
   }
-  activeCount(session: ClientSession) {
-    return this.model.countDocuments({ status: GoalStatus.Active }).session(session);
+  activeCount(session: ClientSession, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    return this.model
+      .countDocuments(researchFilter(research, { status: GoalStatus.Active }))
+      .session(session);
   }
-  async saveProjection(record: GoalRecord, session: ClientSession) {
-    const document = new this.model(record);
+  async saveProjection(
+    record: GoalRecord,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
+    const document = new this.model(researchFields(research, record));
     const invalid = document.validateSync();
     if (invalid) throw invalid;
-    await this.model.collection.replaceOne({ _id: record._id }, document.toObject(), {
-      upsert: true,
-      session,
-    });
+    await this.model.collection.replaceOne(
+      researchFilter(research, { _id: record._id }),
+      document.toObject(),
+      {
+        upsert: true,
+        session,
+      },
+    );
   }
-  find(id: string, session: ClientSession) {
-    return this.model.findById(id).session(session).lean().exec();
+  find(id: string, session: ClientSession, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    return this.model
+      .findOne(researchFilter(research, { _id: id }))
+      .session(session)
+      .lean()
+      .exec();
   }
-  async insert(input: Record<string, unknown>, session: ClientSession) {
-    const [record] = await this.model.create([input], { session });
+  async insert(
+    input: Record<string, unknown>,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
+    const [record] = await this.model.create([researchFields(research, input)], { session });
     return this.response(record.toObject());
   }
-  async update(id: string, fields: Record<string, unknown>, session: ClientSession) {
+  async update(
+    id: string,
+    fields: Record<string, unknown>,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     const record = await this.model
-      .findByIdAndUpdate(id, { $set: fields }, { session, new: true, runValidators: true })
+      .findOneAndUpdate(
+        researchFilter(research, { _id: id }),
+        { $set: researchChanges(fields) },
+        { session, new: true, runValidators: true },
+      )
       .lean();
     return this.response(record!);
   }
-  weekExists(weekId: string, session: ClientSession) {
+  weekExists(
+    weekId: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     return this.connection
       .collection('weekly_plans')
-      .findOne({ weekId }, { session, projection: { _id: 1 } });
+      .findOne(researchFilter(research, { weekId }), { session, projection: { _id: 1 } });
   }
-  levelExists(levelNumber: number, session: ClientSession) {
+  levelExists(
+    levelNumber: number,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     return this.connection
       .collection('roadmap_levels')
-      .findOne({ levelNumber }, { session, projection: { _id: 1 } });
+      .findOne(researchFilter(research, { levelNumber }), { session, projection: { _id: 1 } });
   }
   response(record: GoalRecord) {
-    const { _id, __v, ...fields } = record as GoalRecord & { __v?: number };
+    const {
+      _id,
+      __v,
+      workspaceId: _workspaceId,
+      ...fields
+    } = record as GoalRecord & { __v?: number };
     return { id: _id.toString(), ...fields };
   }
 }

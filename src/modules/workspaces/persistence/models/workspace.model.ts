@@ -15,6 +15,7 @@ export const workspaceSchema = new Schema<WorkspaceRecord>(
 );
 export const membershipSchema = new Schema<MembershipRecord>(
   {
+    authorizationFence: { type: Number, default: 0, select: false },
     workspaceId: { type: Schema.Types.ObjectId, required: true, immutable: true },
     userId: { type: Schema.Types.ObjectId, required: true, immutable: true },
     role: { type: String, enum: Object.values(WorkspaceRole), required: true },

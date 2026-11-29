@@ -1,34 +1,57 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { UseGuards } from '@nestjs/common';
+import { AuthGuard } from '../../../auth/api/guards/auth.guard';
+import { AuthPolicy } from '../../../auth/api/decorators/auth-policy';
+import { WorkspaceGuard } from '../../../workspaces/api/guards/workspace.guard';
+import { WorkspacePermissionsGuard } from '../../../workspaces/api/guards/workspace-permissions.guard';
+import {
+  RequirePermissions,
+  CurrentWorkspace,
+} from '../../../workspaces/api/decorators/workspace.decorator';
+import { WorkspacePermission } from '../../../workspaces/business/permissions';
+import { missingResearchScope } from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
+import { Body, Controller, Get, HttpCode, Param, Patch } from '@nestjs/common';
 import { WeeklyPlansService } from '../../business/services/weekly-plans.service';
 import { ImportPlanDto } from '../dtos/import-plan.dto';
 import { TaskDescriptionDto } from '../dtos/task-description.dto';
 
+@UseGuards(AuthGuard, WorkspaceGuard, WorkspacePermissionsGuard)
 @Controller('weekly-plans')
 export class WeeklyPlansController {
   constructor(private readonly plans: WeeklyPlansService) {}
-  @Post('import/preview')
+  /* Route deferred: dependency chain is not available in Mission 1. */
   @HttpCode(200)
   preview(@Body() input: ImportPlanDto) {
     return this.plans.preview(input);
   }
-  @Post('import/confirm')
+  /* Route deferred: dependency chain is not available in Mission 1. */
   confirm(@Body() input: ImportPlanDto) {
     return this.plans.confirm(input);
   }
+  @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
+  @RequirePermissions(WorkspacePermission.PLAN_READ)
   @Get()
-  list() {
-    return this.plans.list();
+  list(@CurrentWorkspace() research: ResearchContext = missingResearchScope()) {
+    return this.plans.list(research);
   }
+  @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
+  @RequirePermissions(WorkspacePermission.PLAN_READ)
   @Get(':id')
-  detail(@Param('id') id: string) {
-    return this.plans.detail(id);
+  detail(
+    @Param('id') id: string,
+    @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
+  ) {
+    return this.plans.detail(id, research);
   }
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.TASK_UPDATE)
   @Patch(':id/tasks/:taskId/description')
   updateDescription(
     @Param('id') id: string,
     @Param('taskId') taskId: string,
     @Body() input: TaskDescriptionDto,
+    @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
   ) {
-    return this.plans.updateDescription(id, taskId, input.description);
+    return this.plans.updateDescription(id, taskId, input.description, research);
   }
 }

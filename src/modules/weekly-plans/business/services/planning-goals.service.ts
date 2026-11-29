@@ -1,3 +1,5 @@
+import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import {
   BadRequestException,
   ConflictException,
@@ -40,7 +42,7 @@ export interface GoalProjection {
   migration: ReturnType<typeof migrateObjectives>['report'];
 }
 export function goalRecord(goal: Goal): GoalRecord {
-  const { id, ...fields } = goal;
+  const { id, workspaceId: _ownership, ...fields } = goal;
   return {
     ...fields,
     _id: new Types.ObjectId(id),
@@ -63,7 +65,10 @@ export class PlanningGoalsService {
     context: PlanningGoalsContext,
     session: ClientSession,
     now: Date,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<GoalProjection> {
+    requireResearchScope(research);
+
     if (
       command.kind !== 'import' &&
       [...context.originals.values()].some(
@@ -75,7 +80,7 @@ export class PlanningGoalsService {
         message:
           'This plan still contains legacy outcomes. Preview and confirm the verified objective-to-goal migration before editing it.',
       });
-    const records = await this.service.records(session);
+    const records = await this.service.records(session, research);
     const originals = JSON.parse(JSON.stringify(records)) as Goal[];
     const plans = [...context.plans.values()].map(
       ({ _id, ...fields }) =>
@@ -100,10 +105,12 @@ export class PlanningGoalsService {
     const goals = migration.goals,
       aliases = new Map<string, string>();
     const create = (input: PlanningGoalDto, index: number, defaultWeek?: string) => {
-      const id = planningDigest(['planning-goal', command.requestId, input.draftId ?? index]).slice(
-        0,
-        24,
-      );
+      const id = planningDigest([
+        research.workspaceId,
+        'planning-goal',
+        command.requestId,
+        input.draftId ?? index,
+      ]).slice(0, 24);
       if (goals.some((goal) => goal.id === id))
         throw new ConflictException('This goal creation was already saved. Start a fresh draft.');
       const scope = input.scope ?? (defaultWeek ? GoalType.Weekly : GoalType.Research);
@@ -196,6 +203,7 @@ export class PlanningGoalsService {
     const states = await this.service.taskStates(
       [...new Set(goals.flatMap((goal) => goal.linkedTaskIds ?? []))],
       session,
+      research,
     );
     const byRef = new Map(states.map((task) => [task.sourceId, task]));
     for (const original of context.originals.values())
@@ -305,7 +313,7 @@ export class PlanningGoalsService {
     }
     for (const goal of goals) {
       validateGoalPeriod(goal);
-      await this.service.validateMetadata(goal, session);
+      await this.service.validateMetadata(goal, session, research);
       const refs = goal.linkedTaskIds ?? [];
       if (
         refs.length > 200 ||
@@ -342,9 +350,17 @@ export class PlanningGoalsService {
         goal.updatedAt = now.toISOString();
     return { goals, changed, migration: migration.report };
   }
-  async persist(projection: GoalProjection, command: PlanningCommandDto, session: ClientSession) {
-    for (const goal of projection.changed) await this.service.persist(goalRecord(goal), session);
+  async persist(
+    projection: GoalProjection,
+    command: PlanningCommandDto,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    for (const goal of projection.changed)
+      await this.service.persist(goalRecord(goal), session, research);
     if (command.kind === 'goal-action')
-      await this.service.transition(command.goalId!, command.goalAction!, session);
+      await this.service.transition(command.goalId!, command.goalAction!, session, research);
   }
 }

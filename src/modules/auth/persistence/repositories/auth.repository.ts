@@ -5,6 +5,7 @@ import { AuthSettings, AuthClock } from '../../../../auth/auth-settings';
 import { UsersRepository } from '../../../users/persistence/repositories/users.repository';
 import { WorkspacesRepository } from '../../../workspaces/persistence/repositories/workspaces.repository';
 import { WORKSPACE_COLLECTIONS } from '../../../workspaces/persistence/models/workspace.model';
+import { CORE_COLLECTIONS } from '../../../../database/research-scope';
 import { IDENTITY_MODEL, SESSION_MODEL, TOKEN_MODEL, RATE_MODEL } from '../models/auth.model';
 import { IdentityProvider, TokenPurpose } from '../enums/auth.enums';
 import type {
@@ -47,6 +48,7 @@ export class AuthRepository implements OnModuleInit {
             [
               ...AUTH_COLLECTIONS,
               ...WORKSPACE_COLLECTIONS,
+              ...(cfg.mode === 'auth-test' ? CORE_COLLECTIONS : []),
               '_auth_development',
               '_test_owner',
             ] as string[]

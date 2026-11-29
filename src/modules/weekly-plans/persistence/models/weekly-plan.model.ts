@@ -1,3 +1,4 @@
+import { workspaceOwnership } from '../../../../database/research-scope';
 import { Schema } from 'mongoose';
 import { Priority, TaskStatus } from '../enums/task.enums';
 import type {
@@ -46,6 +47,7 @@ const objectiveSchema = new Schema<WeeklyObjective>(
 
 export const weeklyPlanSchema = new Schema<WeeklyPlanRecord>(
   {
+    workspaceId: workspaceOwnership,
     schemaVersion: { type: Number, required: true, enum: [1] },
     weekId: { type: String, required: true },
     startDate: { type: String, required: true },
@@ -74,4 +76,3 @@ export const weeklyPlanSchema = new Schema<WeeklyPlanRecord>(
     autoIndex: false,
   },
 );
-weeklyPlanSchema.index({ weekId: 1 }, { unique: true, name: 'weekly_plan_week_unique' });

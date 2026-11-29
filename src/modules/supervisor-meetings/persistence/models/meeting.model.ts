@@ -1,6 +1,7 @@
+import { workspaceOwnership } from '../../../../database/research-scope';
 import { randomUUID } from 'node:crypto';
 import { Schema } from 'mongoose';
-import { MeetingRecord, SupervisorRecord } from '../interfaces/meeting.interface';
+import type { MeetingRecord, SupervisorRecord } from '../interfaces/meeting.interface';
 import {
   ACTION_PHASES,
   ACTION_STATUSES,
@@ -16,6 +17,7 @@ export const MEETING_MODEL = 'SupervisorMeeting';
 const options = { timestamps: true, autoIndex: false, autoCreate: false };
 export const supervisorSchema = new Schema<SupervisorRecord>(
   {
+    workspaceId: workspaceOwnership,
     editVersion: { type: String, default: randomUUID },
     name: { type: String, required: true, trim: true, maxlength: 160 },
     role: { type: String, required: true, enum: SUPERVISOR_ROLES },
@@ -51,6 +53,7 @@ const notes = new Schema(
 );
 export const meetingSchema = new Schema<MeetingRecord>(
   {
+    workspaceId: workspaceOwnership,
     editVersion: { type: String, default: randomUUID },
     title: { type: String, required: true, trim: true, maxlength: 160 },
     scheduledAt: { type: Date, required: true },

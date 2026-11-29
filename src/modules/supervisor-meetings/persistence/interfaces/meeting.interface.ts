@@ -1,12 +1,15 @@
-import {
+import type {
   SupervisorRole,
   MeetingType,
   MeetingStatus,
   MeetingActionPhase,
   MeetingActionStatus,
 } from '../enums/meeting.enums';
-import { Types } from 'mongoose';
+import type { Types } from 'mongoose';
 export interface SupervisorRecord {
+  // Projections may be unpersisted; the storage schema requires this immutable field.
+  workspaceId?: Types.ObjectId;
+
   editVersion?: string;
   _id: Types.ObjectId;
   name: string;
@@ -35,6 +38,9 @@ export interface MeetingAction {
   updatedAt: Date;
 }
 export interface MeetingRecord {
+  // Projections may be unpersisted; the storage schema requires this immutable field.
+  workspaceId?: Types.ObjectId;
+
   editVersion?: string;
   _id: Types.ObjectId;
   title: string;

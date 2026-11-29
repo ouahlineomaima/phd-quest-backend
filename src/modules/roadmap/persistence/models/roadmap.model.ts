@@ -1,6 +1,7 @@
+import { workspaceOwnership } from '../../../../database/research-scope';
 import { RoadmapStatus } from '../enums/roadmap.enums';
 import { Schema } from 'mongoose';
-import { RoadmapLevel } from '../interfaces/roadmap.interface';
+import type { RoadmapLevel } from '../interfaces/roadmap.interface';
 export const ROADMAP_MODEL = 'RoadmapLevel';
 const checkpoint = new Schema(
   {
@@ -19,6 +20,7 @@ const checkpoint = new Schema(
 );
 export const roadmapSchema = new Schema<RoadmapLevel>(
   {
+    workspaceId: workspaceOwnership,
     levelNumber: { type: Number, required: true, min: 0, max: 12 },
     year: { type: Number, default: null },
     title: String,

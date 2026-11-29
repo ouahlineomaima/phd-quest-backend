@@ -1,7 +1,16 @@
+import { requireResearchTransaction } from '../../../../database/research-scope';
+import {
+  missingResearchScope,
+  requireResearchScope,
+  researchFilter,
+  researchFields,
+  researchChanges,
+} from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { MeetingStatus, MeetingActionStatus, MeetingActionPhase } from '../enums/meeting.enums';
-import { Injectable, OnModuleInit, ConflictException } from '@nestjs/common';
+import { Injectable, ConflictException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Connection, Model, mongo, FilterQuery, Types } from 'mongoose';
+import { ClientSession, Connection, Model, FilterQuery, Types } from 'mongoose';
 import { MEETING_MODEL, SUPERVISOR_MODEL } from '../models/meeting.model';
 import { MeetingRecord, SupervisorRecord } from '../interfaces/meeting.interface';
 import { GoalRecord } from '../../../goals/persistence/interfaces/goal.interface';
@@ -36,42 +45,71 @@ function updated<T>(row: T | null): T {
   return row;
 }
 @Injectable()
-export class MeetingsRepository implements OnModuleInit {
+export class MeetingsRepository {
   constructor(
     @InjectModel(SUPERVISOR_MODEL) private readonly supervisors: Model<SupervisorRecord>,
     @InjectModel(MEETING_MODEL) private readonly meetings: Model<MeetingRecord>,
     @InjectConnection() private readonly connection: Connection,
   ) {}
-  async onModuleInit() {
-    await this.supervisors.createCollection();
-    await this.meetings.createCollection();
-    await this.supervisors.collection.createIndex({ archivedAt: 1, name: 1 });
-    const indexes: mongo.IndexSpecification[] = [
-      { archivedAt: 1, scheduledAt: 1 },
-      { status: 1, scheduledAt: 1 },
-      { supervisorIds: 1, scheduledAt: 1 },
-      { 'actions.status': 1, 'actions.dueDate': 1 },
-      { 'actions.phase': 1 },
-    ];
-    for (const index of indexes) await this.meetings.collection.createIndex(index);
-  }
-  listSupervisors(archived = 'active'): Promise<SupervisorRecord[]> {
-    return this.supervisors.find(archiveFilter(archived)).sort({ name: 1, _id: 1 }).lean().exec();
-  }
-  supervisorsByIds(ids: string[], session: ClientSession): Promise<SupervisorRecord[]> {
+
+  listSupervisors(
+    archived = 'active',
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<SupervisorRecord[]> {
+    requireResearchScope(research);
+
     return this.supervisors
-      .find({ _id: { $in: ids } })
+      .find(researchFilter(research, archiveFilter(archived)))
+      .sort({ name: 1, _id: 1 })
+      .lean()
+      .exec();
+  }
+  supervisorsByIds(
+    ids: string[],
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<SupervisorRecord[]> {
+    requireResearchScope(research);
+
+    return this.supervisors
+      .find(researchFilter(research, { _id: { $in: ids } }))
       .session(session)
       .lean()
       .exec();
   }
-  supervisor(id: string, session: ClientSession): Promise<SupervisorRecord | null> {
-    return this.supervisors.findById(id).session(session).lean().exec();
+  supervisor(
+    id: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<SupervisorRecord | null> {
+    requireResearchScope(research);
+
+    return this.supervisors
+      .findOne(researchFilter(research, { _id: id }))
+      .session(session)
+      .lean()
+      .exec();
   }
-  meeting(id: string, session: ClientSession): Promise<MeetingRecord | null> {
-    return this.meetings.findById(id).session(session).lean().exec();
+  meeting(
+    id: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<MeetingRecord | null> {
+    requireResearchScope(research);
+
+    return this.meetings
+      .findOne(researchFilter(research, { _id: id }))
+      .session(session)
+      .lean()
+      .exec();
   }
-  selectMeetings(selection: MeetingSelection, session: ClientSession): Promise<MeetingRecord[]> {
+  selectMeetings(
+    selection: MeetingSelection,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<MeetingRecord[]> {
+    requireResearchScope(research);
+
     const filter: FilterQuery<MeetingRecord> = {
       ...archiveFilter(selection.archived),
       ...(selection.status ? { status: selection.status } : {}),
@@ -79,7 +117,7 @@ export class MeetingsRepository implements OnModuleInit {
       ...(selection.meetingId ? { _id: selection.meetingId } : {}),
     };
     return this.meetings
-      .find(filter)
+      .find(researchFilter(research, filter))
       .sort({ scheduledAt: 1, _id: 1 })
       .session(session)
       .lean()
@@ -96,7 +134,10 @@ export class MeetingsRepository implements OnModuleInit {
     },
     today: string,
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<MeetingActionsRecord[]> {
+    requireResearchScope(research);
+
     const conditions: Record<string, unknown>[] = [],
       expressions: unknown[] = [];
     if (filter.phase) {
@@ -137,6 +178,7 @@ export class MeetingsRepository implements OnModuleInit {
     }
     return this.meetings
       .aggregate<MeetingActionsRecord>([
+        { $match: researchFilter(research) },
         {
           $match: {
             ...archiveFilter(filter.archived),
@@ -163,7 +205,14 @@ export class MeetingsRepository implements OnModuleInit {
       .session(session)
       .exec();
   }
-  async summary(now: Date, today: string, session: ClientSession) {
+  async summary(
+    now: Date,
+    today: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     const countActions = (conditions: unknown[]) => ({
       $size: { $filter: { input: '$actions', as: 'action', cond: { $and: conditions } } },
     });
@@ -180,6 +229,7 @@ export class MeetingsRepository implements OnModuleInit {
         }[];
         next: Pick<MeetingRecord, '_id' | 'title' | 'scheduledAt'>[];
       }>([
+        { $match: researchFilter(research) },
         { $match: { archivedAt: null } },
         {
           $facet: {
@@ -253,26 +303,45 @@ export class MeetingsRepository implements OnModuleInit {
   async createSupervisor(
     fields: SupervisorChanges,
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<SupervisorRecord> {
-    const [row] = await this.supervisors.create([fields], { session });
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
+    const [row] = await this.supervisors.create([researchFields(research, fields)], { session });
     return row.toObject();
   }
-  async createMeeting(fields: MeetingChanges, session: ClientSession): Promise<MeetingRecord> {
-    const [row] = await this.meetings.create([fields], { session });
+  async createMeeting(
+    fields: MeetingChanges,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<MeetingRecord> {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
+    const [row] = await this.meetings.create([researchFields(research, fields)], { session });
     return row.toObject();
   }
   async updateSupervisor(
     old: SupervisorRecord,
     fields: SupervisorChanges,
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<SupervisorRecord> {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     return updated(
       await this.supervisors
-        .findOneAndUpdate(editFilter(old), editUpdate({ $set: fields }), {
-          session,
-          new: true,
-          runValidators: true,
-        })
+        .findOneAndUpdate(
+          researchFilter(research, editFilter(old)),
+          editUpdate({ $set: researchChanges(fields) }),
+          {
+            session,
+            new: true,
+            runValidators: true,
+          },
+        )
         .lean(),
     );
   }
@@ -280,26 +349,48 @@ export class MeetingsRepository implements OnModuleInit {
     old: MeetingRecord,
     fields: MeetingChanges,
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<MeetingRecord> {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     return updated(
       await this.meetings
-        .findOneAndUpdate(editFilter(old), editUpdate({ $set: fields }), {
-          session,
-          new: true,
-          runValidators: true,
-        })
+        .findOneAndUpdate(
+          researchFilter(research, editFilter(old)),
+          editUpdate({ $set: researchChanges(fields) }),
+          {
+            session,
+            new: true,
+            runValidators: true,
+          },
+        )
         .lean(),
     );
   }
-  checkpointIdentity(level: number, id: string, session: ClientSession): Promise<string> {
-    return captureCheckpointIdentity(this.connection, level, id, session);
+  checkpointIdentity(
+    level: number,
+    id: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<string> {
+    requireResearchScope(research);
+
+    return captureCheckpointIdentity(this.connection, level, id, session, research);
   }
-  async taskStates(sources: string[], session: ClientSession): Promise<LinkedTaskState[]> {
+  async taskStates(
+    sources: string[],
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<LinkedTaskState[]> {
+    requireResearchScope(research);
+
     if (!sources.length) return [];
     return this.connection
       .collection('weekly_plans')
       .aggregate<LinkedTaskState>(
         [
+          { $match: researchFilter(research) },
           { $match: { weekId: { $in: [...new Set(sources.map((s) => s.split(':')[0]))] } } },
           { $unwind: '$tasks' },
           {
@@ -322,11 +413,16 @@ export class MeetingsRepository implements OnModuleInit {
   goals(
     ids: string[],
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<Pick<GoalRecord, '_id' | 'title' | 'status'>[]> {
+    requireResearchScope(research);
+
     return this.connection
       .collection<GoalRecord>('goals')
       .find(
-        { _id: { $in: ids.map((id) => new this.connection.base.Types.ObjectId(id)) } },
+        researchFilter(research, {
+          _id: { $in: ids.map((id) => new this.connection.base.Types.ObjectId(id)) },
+        }),
         { session, projection: { title: 1, status: 1 } },
       )
       .toArray();
@@ -334,13 +430,16 @@ export class MeetingsRepository implements OnModuleInit {
   levels(
     numbers: number[],
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<Pick<RoadmapLevel, 'levelNumber' | 'title' | 'checkpoints'>[]> {
+    requireResearchScope(research);
+
     return this.connection
       .collection<RoadmapLevel>('roadmap_levels')
-      .find(
-        { levelNumber: { $in: numbers } },
-        { session, projection: { levelNumber: 1, title: 1, checkpoints: 1 } },
-      )
+      .find(researchFilter(research, { levelNumber: { $in: numbers } }), {
+        session,
+        projection: { levelNumber: 1, title: 1, checkpoints: 1 },
+      })
       .toArray();
   }
 }

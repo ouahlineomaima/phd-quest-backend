@@ -1,4 +1,4 @@
-import {
+import type {
   SkillLevel,
   SkillSourceType,
   TargetSkillLevel,
@@ -6,7 +6,7 @@ import {
   SkillIcon,
   SkillColor,
 } from '../enums/skill.enums';
-import { Types } from 'mongoose';
+import type { Types } from 'mongoose';
 export interface Association {
   sourceType: SkillSourceType;
   sourceId: string;
@@ -30,6 +30,9 @@ export interface ProficiencyChange {
   justification: string;
 }
 export interface CategoryRecord {
+  // Projections may be unpersisted; the storage schema requires this immutable field.
+  workspaceId?: Types.ObjectId;
+
   editVersion?: string;
   _id: Types.ObjectId;
   name: string;
@@ -42,6 +45,9 @@ export interface CategoryRecord {
   updatedAt: Date;
 }
 export interface SkillRecord {
+  // Projections may be unpersisted; the storage schema requires this immutable field.
+  workspaceId?: Types.ObjectId;
+
   editVersion?: string;
   _id: Types.ObjectId;
   categoryId: string;
@@ -58,6 +64,9 @@ export interface SkillRecord {
   updatedAt: Date;
 }
 export interface StateRecord {
+  // Projections may be unpersisted; the storage schema requires this immutable field.
+  workspaceId?: Types.ObjectId;
+
   _id: Types.ObjectId;
   initializedAt: Date;
   createdAt: Date;

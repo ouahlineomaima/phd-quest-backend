@@ -1,6 +1,16 @@
-import { applicationWrite } from '../../../../database/application-write';
+import { requireResearchTransaction } from '../../../../database/research-scope';
+import {
+  missingResearchScope,
+  requireResearchScope,
+  researchFilter,
+  researchFields,
+  deferredResearchOperation,
+  researchActivityFilter,
+} from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
+
 import { randomUUID } from 'node:crypto';
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model } from 'mongoose';
 import { WEEKLY_PLAN_MODEL } from '../models/weekly-plan.model';
@@ -10,32 +20,40 @@ import { WeeklyPlanResponseDto, WeekSummaryDto } from '../../api/dtos/weekly-pla
 import { objectiveDetails, planVersion, workload } from '../../business/services/planning-rules';
 
 @Injectable()
-export class WeeklyPlansRepository implements OnModuleInit {
+export class WeeklyPlansRepository {
   constructor(@InjectModel(WEEKLY_PLAN_MODEL) private readonly model: Model<WeeklyPlanRecord>) {}
 
-  async onModuleInit() {
-    // Enforce uniqueness before HTTP startup, including when global autoIndex is disabled.
-    await this.model.createCollection();
-    await this.model.collection.createIndex(
-      { weekId: 1 },
-      { unique: true, name: 'weekly_plan_week_unique' },
-    );
+  async exists(weekId: string, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    return !!(await this.model.exists(researchFilter(research, { weekId })));
   }
-  async exists(weekId: string) {
-    return !!(await this.model.exists({ weekId }));
-  }
-  async insert(input: WeeklyPlanInput, session?: ClientSession): Promise<WeeklyPlanResponseDto> {
+  async insert(
+    input: WeeklyPlanInput,
+    session?: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<WeeklyPlanResponseDto> {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     const work = async (session: ClientSession) => {
-      const [record] = await this.model.create([input], { session });
+      const [record] = await this.model.create([researchFields(research, input)], { session });
       return this.toResponse(record.toObject());
     };
-    return session ? work(session) : applicationWrite(this.model.db, work);
+    return session ? work(session) : deferredResearchOperation();
   }
-  async findById(id: string) {
-    const record = await this.model.findById(id).lean().exec();
+  async findById(id: string, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    const record = await this.model
+      .findOne(researchFilter(research, { _id: id }))
+      .lean()
+      .exec();
     return record ? this.toResponse(record) : null;
   }
-  async list(): Promise<WeekSummaryDto[]> {
+  async list(research: ResearchContext = missingResearchScope()): Promise<WeekSummaryDto[]> {
+    requireResearchScope(research);
+
     const records = await this.model
       .aggregate<{
         _id: WeeklyPlanRecord['_id'];
@@ -49,6 +67,7 @@ export class WeeklyPlansRepository implements OnModuleInit {
         createdAt: Date;
         updatedAt: Date;
       }>([
+        { $match: researchFilter(research) },
         { $sort: { startDate: -1 } },
         {
           $project: {
@@ -72,35 +91,83 @@ export class WeeklyPlansRepository implements OnModuleInit {
       updatedAt: updatedAt.toISOString(),
     }));
   }
-  recordById(id: string, session: ClientSession) {
-    return this.model.findById(id).session(session).lean().exec();
+  recordById(
+    id: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    return this.model
+      .findOne(researchFilter(research, { _id: id }))
+      .session(session)
+      .lean()
+      .exec();
   }
-  recordByWeek(weekId: string, session: ClientSession) {
-    return this.model.findOne({ weekId }).session(session).lean().exec();
+  recordByWeek(
+    weekId: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    return this.model.findOne(researchFilter(research, { weekId })).session(session).lean().exec();
   }
-  async focusTaskIds(plan: WeeklyPlanRecord, session: ClientSession): Promise<Set<string>> {
+  async focusTaskIds(
+    plan: WeeklyPlanRecord,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<Set<string>> {
+    requireResearchScope(research);
+
     if (!plan.tasks.length) return new Set();
     const refs = plan.tasks.map((task) => plan.weekId + ':' + task.id);
     const rows = await this.model.db
       .collection<{ taskRef: string }>('focus_sessions')
-      .find({ taskRef: { $in: refs } }, { session, projection: { _id: 0, taskRef: 1 } })
+      .find(researchActivityFilter(research, { taskRef: { $in: refs } }), {
+        session,
+        projection: { _id: 0, taskRef: 1 },
+      })
       .toArray();
     return new Set(rows.map((row) => row.taskRef.split(':')[1]));
   }
-  async savePlanning(record: WeeklyPlanRecord, session: ClientSession) {
+  async savePlanning(
+    record: WeeklyPlanRecord,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     await this.model.replaceOne(
-      { _id: record._id },
-      { ...record, editVersion: randomUUID() },
+      researchFilter(research, { _id: record._id }),
+      researchFields(research, { ...record, editVersion: randomUUID() }),
       { session, upsert: true, runValidators: true },
     );
   }
-  async removePlanning(id: string, session: ClientSession) {
-    await this.model.deleteOne({ _id: id }, { session });
+  async removePlanning(
+    id: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
+    await this.model.deleteOne(researchFilter(research, { _id: id }), { session });
   }
-  updateDescription(id: string, taskId: string, description: string, session: ClientSession) {
+  updateDescription(
+    id: string,
+    taskId: string,
+    description: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     return this.model
       .findOneAndUpdate(
-        { _id: id, 'tasks.id': taskId },
+        researchFilter(research, { _id: id, 'tasks.id': taskId }),
         description
           ? { $set: { 'tasks.$.description': description } }
           : { $unset: { 'tasks.$.description': '' } },
@@ -117,13 +184,17 @@ export class WeeklyPlansRepository implements OnModuleInit {
       Pick<StoredTask, 'status' | 'actualMinutes' | 'completedAt' | 'firstCompletedAt'>
     >,
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     const update = Object.fromEntries(
       Object.entries(fields).map(([key, value]) => [`tasks.$.${key}`, value]),
     );
     return this.model
       .findOneAndUpdate(
-        { _id: id, tasks: { $elemMatch: { id: taskId, status: from } } },
+        researchFilter(research, { _id: id, tasks: { $elemMatch: { id: taskId, status: from } } }),
         { $set: update },
         { session, new: true, runValidators: true },
       )

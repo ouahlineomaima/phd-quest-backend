@@ -6,6 +6,13 @@ import { WorkspaceType, WorkspaceRole, WorkspaceMembershipStatus } from '../enum
 import type { WorkspaceRecord, MembershipRecord } from '../interfaces/workspace.interface';
 @Injectable()
 export class WorkspacesRepository {
+  fenceAuthorization(workspaceId: string, userId: string, session: ClientSession) {
+    return this.memberships.updateOne(
+      { workspaceId, userId, role: WorkspaceRole.OWNER, status: WorkspaceMembershipStatus.ACTIVE },
+      { $inc: { authorizationFence: 1 } },
+      { session },
+    );
+  }
   constructor(
     @InjectModel(WORKSPACE_MODEL) readonly workspaces: Model<WorkspaceRecord>,
     @InjectModel(MEMBERSHIP_MODEL) readonly memberships: Model<MembershipRecord>,

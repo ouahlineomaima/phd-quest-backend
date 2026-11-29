@@ -1,6 +1,15 @@
+import { requireResearchTransaction } from '../../../../database/research-scope';
+import {
+  missingResearchScope,
+  requireResearchScope,
+  researchFilter,
+  researchFields,
+  researchChanges,
+} from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { TaskStatus } from '../../../weekly-plans/persistence/enums/task.enums';
 import { GoalStatus } from '../../../goals/persistence/enums/goal.enums';
-import { Injectable, OnModuleInit, ConflictException } from '@nestjs/common';
+import { Injectable, ConflictException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types } from 'mongoose';
 import {
@@ -15,7 +24,7 @@ import {
   ProficiencyChange,
   Association,
 } from '../interfaces/skill.interface';
-import { SkillSourceType, SkillLevel, SKILL_STATE_ID } from '../enums/skill.enums';
+import { SkillSourceType, SkillLevel } from '../enums/skill.enums';
 import { GoalRecord } from '../../../goals/persistence/interfaces/goal.interface';
 import { RoadmapLevel } from '../../../roadmap/persistence/interfaces/roadmap.interface';
 import { captureCheckpointIdentity } from '../../../roadmap/persistence/repositories/checkpoint-references';
@@ -39,58 +48,116 @@ function updated<T>(row: T | null): T {
   return row;
 }
 @Injectable()
-export class SkillsRepository implements OnModuleInit {
+export class SkillsRepository {
   constructor(
     @InjectModel(SKILL_CATEGORY_MODEL) private readonly categories: Model<CategoryRecord>,
     @InjectModel(RESEARCH_SKILL_MODEL) private readonly skills: Model<SkillRecord>,
     @InjectModel(SKILL_TREE_STATE_MODEL) private readonly state: Model<StateRecord>,
     @InjectConnection() private readonly connection: Connection,
   ) {}
-  async onModuleInit() {
-    await this.categories.createCollection();
-    await this.skills.createCollection();
-    await this.state.createCollection();
-    await this.categories.collection.createIndex({ archivedAt: 1, sortOrder: 1 });
-    await this.skills.collection.createIndex({ categoryId: 1, archivedAt: 1, sortOrder: 1 });
+
+  initialization(
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<StateRecord | null> {
+    requireResearchScope(research);
+
+    return this.state.findOne(researchFilter(research, {})).session(session).lean().exec();
   }
-  initialization(session: ClientSession): Promise<StateRecord | null> {
-    return this.state.findById(SKILL_STATE_ID).session(session).lean().exec();
-  }
-  async markInitialized(at: Date, session: ClientSession): Promise<void> {
-    if (!(await this.initialization(session)))
+  async markInitialized(
+    at: Date,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<void> {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
+    if (!(await this.initialization(session, research)))
       await this.state.create(
         [
-          {
-            _id: new Types.ObjectId(SKILL_STATE_ID),
+          researchFields(research, {
             initializedAt: at,
             createdAt: at,
             updatedAt: at,
-          },
+          }),
         ],
         { session },
       );
   }
-  async hasRecords(session: ClientSession): Promise<boolean> {
+  async hasRecords(
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<boolean> {
+    requireResearchScope(research);
+
     return (
-      !!(await this.categories.exists({}).session(session)) ||
-      !!(await this.skills.exists({}).session(session))
+      !!(await this.categories.exists(researchFilter(research, {})).session(session)) ||
+      !!(await this.skills.exists(researchFilter(research, {})).session(session))
     );
   }
-  listCategories(session: ClientSession): Promise<CategoryRecord[]> {
-    return this.categories.find().sort({ sortOrder: 1, _id: 1 }).session(session).lean().exec();
-  }
-  listSkills(session: ClientSession): Promise<SkillRecord[]> {
-    return this.skills.find().sort({ sortOrder: 1, _id: 1 }).session(session).lean().exec();
-  }
-  category(id: string, session: ClientSession): Promise<CategoryRecord | null> {
-    return this.categories.findById(id).session(session).lean().exec();
-  }
-  skill(id: string, session: ClientSession): Promise<SkillRecord | null> {
-    return this.skills.findById(id).session(session).lean().exec();
-  }
-  categoriesByIds(ids: string[], session: ClientSession): Promise<CategoryRecord[]> {
+  listCategories(
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<CategoryRecord[]> {
+    requireResearchScope(research);
+
     return this.categories
-      .find({ _id: { $in: ids.filter((id) => Types.ObjectId.isValid(id)) } })
+      .find(researchFilter(research))
+      .sort({ sortOrder: 1, _id: 1 })
+      .session(session)
+      .lean()
+      .exec();
+  }
+  listSkills(
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<SkillRecord[]> {
+    requireResearchScope(research);
+
+    return this.skills
+      .find(researchFilter(research))
+      .sort({ sortOrder: 1, _id: 1 })
+      .session(session)
+      .lean()
+      .exec();
+  }
+  category(
+    id: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<CategoryRecord | null> {
+    requireResearchScope(research);
+
+    return this.categories
+      .findOne(researchFilter(research, { _id: id }))
+      .session(session)
+      .lean()
+      .exec();
+  }
+  skill(
+    id: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<SkillRecord | null> {
+    requireResearchScope(research);
+
+    return this.skills
+      .findOne(researchFilter(research, { _id: id }))
+      .session(session)
+      .lean()
+      .exec();
+  }
+  categoriesByIds(
+    ids: string[],
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<CategoryRecord[]> {
+    requireResearchScope(research);
+
+    return this.categories
+      .find(
+        researchFilter(research, { _id: { $in: ids.filter((id) => Types.ObjectId.isValid(id)) } }),
+      )
       .session(session)
       .lean()
       .exec();
@@ -98,22 +165,28 @@ export class SkillsRepository implements OnModuleInit {
   prerequisites(
     ids: string[],
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<Pick<SkillRecord, '_id' | 'name' | 'proficiency' | 'archivedAt'>[]> {
+    requireResearchScope(research);
+
     return this.skills
       .find(
-        { _id: { $in: ids.filter((id) => Types.ObjectId.isValid(id)) } },
+        researchFilter(research, { _id: { $in: ids.filter((id) => Types.ObjectId.isValid(id)) } }),
         { name: 1, proficiency: 1, archivedAt: 1 },
       )
       .session(session)
       .lean()
       .exec();
   }
-  async summary(session: ClientSession) {
+  async summary(session: ClientSession, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     const [result] = await this.skills
       .aggregate<{
         counts: { totalActive: number; inDevelopment: number; advanced: number }[];
         recentlyImproved: { id: string; name: string; proficiency: SkillLevel; at: Date }[];
       }>([
+        { $match: researchFilter(research) },
         { $match: { archivedAt: null } },
         {
           $project: {
@@ -142,7 +215,7 @@ export class SkillsRepository implements OnModuleInit {
             from: 'skill_categories',
             localField: 'categoryObjectId',
             foreignField: '_id',
-            pipeline: [{ $project: { archivedAt: 1 } }],
+            pipeline: [{ $match: researchFilter(research) }, { $project: { archivedAt: 1 } }],
             as: 'category',
           },
         },
@@ -202,29 +275,48 @@ export class SkillsRepository implements OnModuleInit {
       recentlyImproved: result?.recentlyImproved ?? [],
     };
   }
-  async createCategory(input: CategoryChanges, session: ClientSession): Promise<CategoryRecord> {
-    const [row] = await this.categories.create([input], { session });
+  async createCategory(
+    input: CategoryChanges,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<CategoryRecord> {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
+    const [row] = await this.categories.create([researchFields(research, input)], { session });
     return row.toObject();
   }
   async createSkill(
     input: SkillChanges & { _id?: Types.ObjectId },
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<SkillRecord> {
-    const [row] = await this.skills.create([input], { session });
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
+    const [row] = await this.skills.create([researchFields(research, input)], { session });
     return row.toObject();
   }
   async updateCategory(
     old: CategoryRecord,
     fields: CategoryChanges,
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<CategoryRecord> {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     return updated(
       await this.categories
-        .findOneAndUpdate(editFilter(old), editUpdate({ $set: fields }), {
-          session,
-          new: true,
-          runValidators: true,
-        })
+        .findOneAndUpdate(
+          researchFilter(research, editFilter(old)),
+          editUpdate({ $set: researchChanges(fields) }),
+          {
+            session,
+            new: true,
+            runValidators: true,
+          },
+        )
         .lean(),
     );
   }
@@ -233,13 +325,17 @@ export class SkillsRepository implements OnModuleInit {
     fields: SkillChanges,
     session: ClientSession,
     history?: ProficiencyChange,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<SkillRecord> {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     return updated(
       await this.skills
         .findOneAndUpdate(
-          editFilter(old),
+          researchFilter(research, editFilter(old)),
           editUpdate({
-            $set: fields,
+            $set: researchChanges(fields),
             ...(history ? { $push: { proficiencyHistory: history } } : {}),
           }),
           { session, new: true, runValidators: true },
@@ -247,14 +343,23 @@ export class SkillsRepository implements OnModuleInit {
         .lean(),
     );
   }
-  checkpointIdentity(sourceId: string, session: ClientSession): Promise<string> {
+  checkpointIdentity(
+    sourceId: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<string> {
+    requireResearchScope(research);
+
     const [number, id] = sourceId.split(':');
-    return captureCheckpointIdentity(this.connection, Number(number), id, session);
+    return captureCheckpointIdentity(this.connection, Number(number), id, session, research);
   }
   async sources(
     session: ClientSession,
     links: Association[],
+    research: ResearchContext = missingResearchScope(),
   ): Promise<Map<string, ActivitySource>> {
+    requireResearchScope(research);
+
     const taskIds = [
       ...new Set(
         links.filter((a) => a.sourceType === SkillSourceType.WeeklyTask).map((a) => a.sourceId),
@@ -278,6 +383,7 @@ export class SkillsRepository implements OnModuleInit {
           .collection('weekly_plans')
           .aggregate<{ sourceId: string; title: string; completed: boolean }>(
             [
+              { $match: researchFilter(research) },
               { $match: { weekId: { $in: [...new Set(taskIds.map((id) => id.split(':')[0]))] } } },
               {
                 $project: {
@@ -309,7 +415,7 @@ export class SkillsRepository implements OnModuleInit {
       ? await this.connection
           .collection<GoalRecord>('goals')
           .find(
-            { _id: { $in: goalIds.map((id) => new Types.ObjectId(id)) } },
+            researchFilter(research, { _id: { $in: goalIds.map((id) => new Types.ObjectId(id)) } }),
             { session, projection: { title: 1, status: 1, completedAt: 1 } },
           )
           .toArray()
@@ -318,11 +424,11 @@ export class SkillsRepository implements OnModuleInit {
       ? await this.connection
           .collection<RoadmapLevel>('roadmap_levels')
           .find(
-            {
+            researchFilter(research, {
               levelNumber: {
                 $in: [...new Set(refs.map((ref) => Number(ref.sourceId.split(':')[0])))],
               },
-            },
+            }),
             {
               session,
               projection: {

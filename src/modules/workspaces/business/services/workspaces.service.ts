@@ -93,6 +93,7 @@ export class WorkspacesService {
     if (!workspace) workspaceDenied();
     const membership = await this.authorized(workspace, user._id, session);
     return Object.freeze({
+      identity,
       userId: user._id.toString(),
       workspaceId: workspace._id.toString(),
       role: membership.role,
