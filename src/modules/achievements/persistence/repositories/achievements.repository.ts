@@ -24,6 +24,29 @@ export class AchievementsRepository {
     private readonly writes: ResearchWriteService,
   ) {}
 
+  initialize(at: Date, session: ClientSession, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+    return this.model.bulkWrite(
+      ACHIEVEMENT_DEFINITIONS.map((definition) => ({
+        updateOne: {
+          filter: researchActivityFilter(research, { code: definition.code }),
+          update: {
+            $setOnInsert: researchActivityFields(research, {
+              ...definition,
+              unlockedAt: null,
+              createdAt: at,
+              updatedAt: at,
+            }),
+          },
+          upsert: true,
+          timestamps: false,
+        },
+      })),
+      { session },
+    );
+  }
+
   async evidence(session: ClientSession, research: ResearchContext = missingResearchScope()) {
     requireResearchScope(research);
 

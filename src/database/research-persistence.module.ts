@@ -32,6 +32,8 @@ import { GoalMigrationService } from '../modules/goals/business/services/goal-mi
 import { RoadmapImportService } from '../modules/roadmap/business/services/roadmap-import.service';
 import { TaskProgressService } from '../modules/weekly-plans/business/services/task-progress.service';
 import { ResearchPreviewService } from './research-preview.service';
+import { ResearchInitializationRepository } from '../modules/research-initialization/persistence/repositories/research-initialization.repository';
+import { ResearchInitializationService } from '../modules/research-initialization/business/services/research-initialization.service';
 import { ACTIVITY_COLLECTIONS } from './research-scope';
 import { Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
@@ -129,7 +131,21 @@ export const ACTIVITY_INDEXES = [
   },
 ] as const;
 const controlSchema = new Schema(
-  { workspaceId: workspaceOwnership, revision: { type: Number, required: true, min: 0 } },
+  {
+    workspaceId: workspaceOwnership,
+    revision: { type: Number, required: true, min: 0 },
+    journeyInitialization: {
+      type: new Schema(
+        {
+          templateVersion: { type: Number, enum: [1], required: true },
+          source: { type: String, enum: ['explicit', 'restore'], required: true },
+          initializedAt: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      required: false,
+    },
+  },
   { collection: '_application_control', strict: 'throw', autoCreate: false, autoIndex: false },
 );
 export const CORE_INDEXES = [
@@ -207,16 +223,23 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
   ) {}
   async onModuleInit() {
     const c = this.settings.value;
-    // Mission 1 activates research DDL only in explicitly owned disposable test DBs.
-    if (
-      c.mode !== 'auth-test' ||
-      this.connection.name !== c.database ||
-      !/^phd_quest_auth_test_[a-f0-9]{32}$/.test(c.database) ||
-      !(await this.connection
+    if (this.connection.name !== c.database) throw new Error('Research database boundary refused.');
+    const test =
+      c.mode === 'auth-test' &&
+      /^phd_quest_auth_test_[a-f0-9]{32}$/.test(c.database) &&
+      !!(await this.connection
         .db!.collection<{ _id: string }>('_test_owner')
-        .findOne({ _id: c.testOwner! }))
-    )
-      throw new Error('Research initialization requires an owned isolated test database.');
+        .findOne({ _id: c.testOwner! }));
+    const development =
+      c.mode === 'auth-dev' &&
+      c.database === 'phd_quest_auth_dev' &&
+      !!(await this.connection
+        .db!.collection<{ _id: string; application: string; version: number }>('_auth_development')
+        .findOne({ _id: 'auth-dev', application: 'phd-quest-auth', version: 1 }));
+    if (!test && !development)
+      throw new Error(
+        'Research persistence requires an authorized isolated database and owner marker.',
+      );
     const allowed = new Set<string>([
       ...CORE_COLLECTIONS,
       ...ACTIVITY_COLLECTIONS,
@@ -228,6 +251,7 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
       'workspaces',
       'workspace_memberships',
       '_test_owner',
+      '_auth_development',
     ]);
     if (
       (await this.connection.db!.listCollections().toArray()).some((row) => !allowed.has(row.name))
@@ -275,6 +299,8 @@ const services = [
   GoalMigrationService,
   RoadmapImportService,
   TaskProgressService,
+  ResearchInitializationRepository,
+  ResearchInitializationService,
 ];
 @Module({
   imports: [

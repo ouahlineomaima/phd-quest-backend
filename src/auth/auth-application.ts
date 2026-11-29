@@ -45,6 +45,7 @@ import {
 import { AuthEmailService } from '../modules/email/business/services/auth-email';
 import { ApiExceptionFilter } from '../common/api-exception.filter';
 import { createValidationPipe } from '../common/validation';
+import { AuthenticatedResearchModule } from './research-application.module';
 
 @Global()
 @Module({})
@@ -90,6 +91,7 @@ export class AuthApplicationModule {
         }),
         UsersModule,
         WorkspacesModule,
+        AuthenticatedResearchModule,
         ...testImports,
         MongooseModule.forFeature([
           { name: IDENTITY_MODEL, schema: identitySchema },
@@ -140,9 +142,9 @@ export async function createAuthApplication(
   const authJson = json({ limit: 8192, strict: true });
   const researchJson = json({ limit: 20 * 1024 * 1024 + 65536, strict: true });
   app.use((request: Request, response: Response, next: NextFunction) =>
-    testImports.length && !request.path.startsWith('/api/auth/')
-      ? researchJson(request, response, next)
-      : authJson(request, response, next),
+    request.path === '/api/auth' || request.path.startsWith('/api/auth/')
+      ? authJson(request, response, next)
+      : researchJson(request, response, next),
   );
   app.use((error: unknown, _request: Request, _response: Response, next: NextFunction) => {
     if (error && typeof error === 'object' && 'type' in error) {
@@ -159,13 +161,8 @@ export async function createAuthApplication(
   app.enableCors({
     origin: options.origins.slice(),
     credentials: true,
-    allowedHeaders: [
-      'Content-Type',
-      'X-PhDQ-Auth',
-      'X-CSRF-Token',
-      ...(testImports.length ? ['If-Match'] : []),
-    ],
-    methods: ['GET', 'POST', 'OPTIONS', ...(testImports.length ? ['PATCH', 'DELETE'] : [])],
+    allowedHeaders: ['Content-Type', 'X-PhDQ-Auth', 'X-CSRF-Token', 'If-Match'],
+    methods: ['GET', 'POST', 'OPTIONS', 'PATCH', 'DELETE'],
   });
   return app;
 }

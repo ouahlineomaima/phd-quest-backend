@@ -48,7 +48,8 @@ export class AuthRepository implements OnModuleInit {
             [
               ...AUTH_COLLECTIONS,
               ...WORKSPACE_COLLECTIONS,
-              ...(cfg.mode === 'auth-test' ? [...CORE_COLLECTIONS, ...ACTIVITY_COLLECTIONS] : []),
+              ...CORE_COLLECTIONS,
+              ...ACTIVITY_COLLECTIONS,
               '_auth_development',
               '_test_owner',
             ] as string[]

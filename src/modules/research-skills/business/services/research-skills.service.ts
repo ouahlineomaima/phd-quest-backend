@@ -1,4 +1,4 @@
-import { researchMissionGate } from '../../../../database/research-scope';
+import { requireResearchTransaction } from '../../../../database/research-scope';
 import { ResearchWriteService } from '../../../../database/research-write.service';
 import { WorkspacePermission } from '../../../workspaces/business/permissions';
 import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
@@ -208,49 +208,44 @@ export class ResearchSkillsService {
     );
   }
   initialize(research: ResearchContext = missingResearchScope()) {
-    researchMissionGate(3);
-
     requireResearchScope(research);
-
-    return this.writes.run(research, [WorkspacePermission.SKILL_INITIALIZE], async (s) => {
-      if (await this.repository.initialization(s, research)) return this.tree(s, research);
-      if (await this.repository.hasRecords(s, research)) {
-        await this.marker(s, research);
-        return this.tree(s, research);
-      }
-      const icons: readonly SkillIcon[] = [
-          'book',
-          'target',
-          'sparkles',
-          'book',
-          'trophy',
-          'roadmap',
-        ],
-        colors: readonly SkillColor[] = ['purple', 'cyan', 'gold', 'green', 'purple', 'cyan'];
-      for (const [index, [name, names]] of SKILL_TEMPLATE.entries()) {
-        const category = await this.repository.createCategory(
-          { name, sortOrder: index, icon: icons[index], color: colors[index] },
+    return this.writes.run(research, [WorkspacePermission.SKILL_INITIALIZE], (s) =>
+      this.initializeInside(s, research),
+    );
+  }
+  async initializeInside(s: ClientSession, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+    requireResearchTransaction(s);
+    if (await this.repository.initialization(s, research)) return this.tree(s, research);
+    if (await this.repository.hasRecords(s, research)) {
+      await this.marker(s, research);
+      return this.tree(s, research);
+    }
+    const icons: readonly SkillIcon[] = ['book', 'target', 'sparkles', 'book', 'trophy', 'roadmap'],
+      colors: readonly SkillColor[] = ['purple', 'cyan', 'gold', 'green', 'purple', 'cyan'];
+    for (const [index, [name, names]] of SKILL_TEMPLATE.entries()) {
+      const category = await this.repository.createCategory(
+        { name, sortOrder: index, icon: icons[index], color: colors[index] },
+        s,
+        research,
+      );
+      let previous: string | undefined;
+      for (const [order, name] of names.entries()) {
+        const skill = await this.repository.createSkill(
+          {
+            categoryId: category._id.toString(),
+            name,
+            sortOrder: order,
+            prerequisiteIds: order === 3 && previous ? [previous] : [],
+          },
           s,
           research,
         );
-        let previous: string | undefined;
-        for (const [order, name] of names.entries()) {
-          const skill = await this.repository.createSkill(
-            {
-              categoryId: category._id.toString(),
-              name,
-              sortOrder: order,
-              prerequisiteIds: order === 3 && previous ? [previous] : [],
-            },
-            s,
-            research,
-          );
-          previous = skill._id.toString();
-        }
+        previous = skill._id.toString();
       }
-      await this.marker(s, research);
-      return this.tree(s, research);
-    });
+    }
+    await this.marker(s, research);
+    return this.tree(s, research);
   }
   createCategory(input: CategoryDto, research: ResearchContext = missingResearchScope()) {
     requireResearchScope(research);

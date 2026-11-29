@@ -1,4 +1,5 @@
 import { remapBackup } from './backup-remapping';
+import { ResearchInitializationRepository } from '../../../research-initialization/persistence/repositories/research-initialization.repository';
 import { ResearchPreviewService } from '../../../../database/research-preview.service';
 import { ResearchWriteService } from '../../../../database/research-write.service';
 import { WorkspacePermission } from '../../../workspaces/business/permissions';
@@ -31,6 +32,7 @@ export class BackupService {
     @InjectConnection() private readonly connection: Connection,
     private readonly writes: ResearchWriteService,
     private readonly previews: ResearchPreviewService,
+    private readonly initialization: ResearchInitializationRepository,
   ) {}
   private validate(
     input: unknown,
@@ -128,6 +130,7 @@ export class BackupService {
             'Application data changed after preview, or this restore already ran. Reload and preview again before replacing data.',
           );
         await this.repository.replace(prepared, session, research);
+        await this.initialization.mark(this.clock.now(), 'restore', session, research);
         return {
           restored: true,
           restoredAt: this.clock.now().toISOString(),

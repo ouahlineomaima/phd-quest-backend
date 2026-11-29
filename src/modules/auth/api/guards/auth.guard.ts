@@ -26,7 +26,8 @@ export class AuthGuard implements CanActivate {
     const mutation = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
     if (
       mutation &&
-      (!this.settings.value.origins.includes(request.headers.origin ?? '') ||
+      (request.headers['sec-fetch-site'] === 'cross-site' ||
+        !this.settings.value.origins.includes(request.headers.origin ?? '') ||
         !/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] ?? '') ||
         request.headers['x-phdq-auth'] !== '1')
     )

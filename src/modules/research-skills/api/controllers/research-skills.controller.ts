@@ -30,10 +30,14 @@ export class ResearchSkillsController {
   summary(@CurrentWorkspace() research: ResearchContext = missingResearchScope()) {
     return this.service.summary(research);
   }
-  /* Route deferred: dependency chain is not available in Mission 1. */ initialize(
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.SKILL_INITIALIZE)
+  @Post('initialize')
+  initialize(
     @Body(new EmptyReopenBodyPipe()) _body: unknown,
+    @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
   ) {
-    return this.service.initialize();
+    return this.service.initialize(research);
   }
   @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
   @RequirePermissions(WorkspacePermission.SKILL_UPDATE)
