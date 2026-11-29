@@ -1,0 +1,82 @@
+# Research-domain impact and concurrency
+
+All changes below are future work. The existing module layout, approved planning UX, manual progress semantics and historical safeguards remain constraints. Each module must accept trusted scope and propagate it through nested calls; a scoped controller alone is insufficient.
+
+## Planning, tasks and unified goals
+
+Evidence: [WeeklyPlanningService.context/preview/confirm, lines 89–266](../../../src/modules/weekly-plans/business/services/weekly-planning.service.ts#L89), [project, lines 268–829](../../../src/modules/weekly-plans/business/services/weekly-planning.service.ts#L268), [PlanningGoalsService.project/persist, lines 61–350](../../../src/modules/weekly-plans/business/services/planning-goals.service.ts#L61), [goal period functions, lines 13–65](../../../src/modules/goals/business/services/goal-periods.ts#L13), [PlanningReferencesRepository, lines 8–134](../../../src/modules/weekly-plans/persistence/repositories/planning-references.repository.ts#L8).
+
+| Path / invariant                                        | Required ownership change                                                                                                                                                                                                                         |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Empty/manual plan and automatic plan on task scheduling | Find/upsert by workspace + canonical week; create in authorized destination only. Goal-only creation still creates no hidden plan                                                                                                                 |
+| Embedded task identity                                  | Preserve slug and `weekId:taskId` public transport, with workspace as the mandatory trusted namespace at every lookup                                                                                                                             |
+| Goal periods                                            | Weekly Sunday–Saturday and Monthly actual task-date checks run over same-workspace persisted/projected tasks; Research remains unrestricted by date. Missing legacy scope stays Research                                                          |
+| Goal linking/promotion                                  | Load original goal, all contributions and final task states inside the same authorized workspace; retain goal identity, validation and history; explicitly approve eligible promotion                                                             |
+| Move/duplicate                                          | Resolve both weeks in the same workspace; never accept another workspace's plan ID as destination. Atomically migrate goal/skill/meeting task references. Duplicate only explicitly selected compatible contributions; never duplicate XP/history |
+| Workload                                                | Capacity and pending estimate adjustments affect authorized source/destination plans only; preserve non-pending rewards/estimates and historical overload access                                                                                  |
+| Delete                                                  | History/blocker queries must use the same workspace and correct personal activity scope. Never allow a foreign reference to disclose data or bypass protection; no silent unlink                                                                  |
+| Legacy JSON                                             | Same v1 `objectives` transport and stable import identities, resolved only within destination workspace; no cross-workspace title/date matching                                                                                                   |
+| Legacy objective migration                              | Explicit scoped operator/owned-workspace conversion; maintain plan-qualified provenance, original broader goals and validation-only achievement exclusion. No startup migration or unowned-data fallback                                          |
+| Manual validation                                       | Completion/reopening/archiving remains separate from task percentage. Contextual `relatedWeekId`/level references do not become checkpoint-generation links                                                                                       |
+
+Goal list, task picker, Weekly Goals and collapsed broader-contributor reads must be batched and workspace scoped; no N+1 authorization request per card. The frontend keeps one contributing-goal control and existing review/cancel behavior.
+
+## XP, activity, streaks and achievements
+
+Evidence: [TaskProgressService.change, lines 68–167](../../../src/modules/weekly-plans/business/services/task-progress.service.ts#L68), [GamificationRepository.award/total, lines 20–71](../../../src/modules/gamification/persistence/repositories/gamification.repository.ts#L20), [DailyActivityRepository.record/history, lines 18–42](../../../src/modules/daily-activity/persistence/repositories/daily-activity.repository.ts#L18), [AchievementsRepository.evidence/unlock, lines 47–96](../../../src/modules/achievements/persistence/repositories/achievements.repository.ts#L47).
+
+Keep task transition, immutable reward receipt, activity event and eligible achievement evaluation in one scoped transaction. First-completion markers include zero-XP/grandfathered tasks; repeated completion gives no new event/reward, reopening preserves award history and explicit recompletion preserves existing streak rules. Do not change reward amounts, source identity or historical unlock dates during ownership migration.
+
+XP, completion-event history, streaks and unlocks query by authenticated user + workspace. Source-defined level thresholds and achievement descriptions are global. Persisted unlocks are not global definitions. Achievement evidence currently reads plan/goal/checkpoint/level state across the database; it must instead use the current personal workspace plus that beneficiary's activity. Source migrated goal validation must not become a new native completion reward.
+
+In the first release, the only actor is the personal workspace owner. Reserve explicit actor/beneficiary fields and completion attribution for future sharing. Do not enable shared achievement evaluation, personal rewards for another member's task completion, or per-user repeat XP on the same task without a later product policy. Preserve workspace/task reward idempotency in the meantime.
+
+## Focus and integrated task timer
+
+Evidence: [FocusLifecycleService.current/start/command, lines 36–177](../../../src/modules/focus-sessions/business/services/focus-lifecycle.service.ts#L36), [measuredMilliseconds/sessionView](../../../src/modules/focus-sessions/business/services/focus-lifecycle.ts#L1), [FocusSessionsRepository, lines 17–194](../../../src/modules/focus-sessions/persistence/repositories/focus-sessions.repository.ts#L17), [FocusSessionsService application methods](../../../src/modules/focus-sessions/business/services/focus-sessions.service.ts#L87).
+
+The existing timer is server anchored and manual: navigation, backgrounding, tab closure, network interruption, lease expiry or auth expiry must not pause it. GET current is a view, not a reconciliation write. Pause/resume/stop/correction/application are explicit commands. Task time application remains additive, previewed, version protected and exactly once; it does not complete the task, award XP or change activity itself.
+
+Every history/current/session/application/heartbeat/claim query needs authenticated user and authorized originating workspace. Client `ownerId` is a tab UUID and `ownerToken` is concurrency metadata; neither proves account ownership. Recommend a database partial unique active-timer index per user across workspaces, preserving one-active-timer experience while letting unrelated users run timers simultaneously. Do not auto-stop or move the prior timer on a future workspace switch. A user's active timer in another workspace must not expose task data unless membership to its origin remains valid; shared workspace types remain disabled in v1.
+
+Logout/session expiration clears the frontend snapshot and stops polling, not the persisted clock. Login from another device refetches the same user's timer; current versions arbitrate commands. An account switch must not send a queued operation captured for the previous account. Actual-time writes verify both session ownership and task workspace inside the transaction. Historical missing references retain current explicit unavailable behavior rather than finding another workspace's same-looking task.
+
+## Roadmap and Skill Tree
+
+Evidence: [RoadmapRepository startup/replace, lines 17–71](../../../src/modules/roadmap/persistence/repositories/roadmap.repository.ts#L17), [RoadmapService checkpoint/link/complete, lines 98–219](../../../src/modules/roadmap/business/services/roadmap.service.ts#L98), [captureCheckpointIdentity, lines 6–25](../../../src/modules/roadmap/persistence/repositories/checkpoint-references.ts#L6), [SkillsRepository initialization/summary, lines 56–205](../../../src/modules/research-skills/persistence/repositories/skills.repository.ts#L56), [ResearchSkillsService.initialize, lines 170–208](../../../src/modules/research-skills/business/services/research-skills.service.ts#L170).
+
+Default roadmap and starter skills are source templates. Actual chapters, checkpoint evidence, linked goals, categories, prerequisites, proficiency and proficiency history are workspace instances. New accounts receive clean chapters and manual skill defaults, not current-user progress. Each workspace needs its own initialization marker and chapter-number uniqueness. No ordinary GET should seed or repair records.
+
+Scope both sides of skill/category `$lookup` and every raw task/goal/checkpoint resolver. Prerequisite graph validation cannot traverse foreign skills. Checkpoint identity capture must include workspace in both find and positional update. Preserve immutable UUID generations on adoption; replacement creates new generations and invalidates old checkpoint links without silently relinking them. Identity-less legacy references remain unverified under the already approved conservative policy. Progress never automatically validates checkpoints, unlocks chapters or advances manual proficiency.
+
+Existing skill proficiency is a workspace's personal research tree in v1. A future shared tree may need a separate personal proficiency overlay; this is a deferred collaboration decision, not authorization to expose evidence/history to every member or redesign current schemas now.
+
+## Meetings, dashboard and remaining state
+
+Evidence: [MeetingsRepository selection/aggregation, lines 58–247](../../../src/modules/supervisor-meetings/persistence/repositories/meetings.repository.ts#L58), [reference resolvers, lines 294–345](../../../src/modules/supervisor-meetings/persistence/repositories/meetings.repository.ts#L294), [DashboardRepository, lines 8–39](../../../src/modules/dashboard/persistence/repositories/dashboard.repository.ts#L8), [ApplicationClock, lines 17–31](../../../src/common/application-clock.ts#L17).
+
+Meeting notes, feedback, decisions, document URLs, supervisor contacts and action histories are confidential workspace research. Supervisor records do not become platform identities. Same-workspace validation is mandatory for supervisor IDs, goal IDs, action task links and checkpoint generations. Scope summary facets and action projections before aggregating; no count/title leakage from another workspace. Future shared-note visibility requires a separate permission policy; deny shared mode until it exists.
+
+Dashboard combines workspace plan/roadmap/goals with the authenticated user's personal XP/activity/achievements/Focus data. Scope every nested service/repository, including recent events and optional summaries; a scoped final DTO cannot repair an unscoped source aggregate. Source-only Help and planning prompts remain global. Browser theme can remain a pre-login device preference with an optional user preference after login; no theme collection currently exists.
+
+Replace global APP_TIMEZONE consumption with an explicit calendar policy: workspace calendar timezone for research scheduling, user/workspace activity timezone for personal date buckets, account timezone for display preference. On migration copy the legacy timezone without rebucketing historical daily activity, XP or timer dates. Changing an account display timezone must not rewrite streak history. A later activity-timezone change needs a deliberate policy; do not infer it from browser locale.
+
+## Workspace-scoped transactions and revisions
+
+Current evidence: [applicationWrite/revision, lines 6–43](../../../src/database/application-write.ts#L6), [planning confirm, lines 221–266](../../../src/modules/weekly-plans/business/services/weekly-planning.service.ts#L221), [backup restore, lines 86–121](../../../src/modules/backup/business/services/backup.service.ts#L86), [roadmap import confirmation](../../../src/modules/roadmap/business/services/roadmap-import.service.ts#L56). The shared control document currently serializes unrelated researchers and makes every other mutation invalidate a preview.
+
+Propose `workspaceWrite(scope, work)` with the existing snapshot/majority transaction semantics, authorization fences from [03](03-authentication-and-authorization-design.md), and a per-workspace monotonic revision plus restore epoch. Planning/import/restore preview proofs bind user, workspace, operation, payload digest, relevant record versions, epoch and workspace revision. Confirmation recomputes them from trusted scope; client-supplied ownership is not a proof. Restore advances revision/epoch rather than importing either from a file. Reads remain read-only.
+
+| Atomic operation                  | Research records coordinated in one authorized workspace                                                 |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Complete/reopen task              | Plan/task state; one XP source receipt when eligible; user's activity; user's achievement evaluation     |
+| Goal promotion + task association | Goal final scope and all contributions; authoritative task dates; manual history unchanged               |
+| Move task + workload              | Both plans/capacities, goal/skill/meeting references and record versions                                 |
+| Plan creation / JSON merge        | Selected week, explicit goals/contributions, task IDs/import provenance and workload                     |
+| Focus application                 | User's Focus receipt/correction/version and same-workspace task actual minutes                           |
+| Roadmap replacement               | Only this workspace's levels/generations; preserve goals/XP/history outside replaced map                 |
+| Workspace restore                 | Only selected workspace's research plus owner's personal activity; auth/account/session records excluded |
+
+Two unrelated workspaces must not share a business revision or invalidate one another's previews. User-level coordination is justified for identity uniqueness, account/session revocation, personal workspace provisioning and the per-user active timer invariant. Keep authentication coordination distinct from research revision numbers. Future cross-workspace move/copy/ownership transfer is denied until an explicit protocol defines both permissions, deterministic lock order, reference remapping and personal-history semantics. No cross-workspace operation is implemented or silently legalized by this design.
+
+Atlas replica-set transactions are structurally compatible with the required multi-document operations, as documented by [MongoDB transaction considerations](https://www.mongodb.com/docs/manual/core/transactions-production-consideration/). Exact selected-tier transaction, timeout, failure-retry and backup behavior still requires isolated Feature 3.12 verification; local rs0 success is not a cloud deployment proof.
