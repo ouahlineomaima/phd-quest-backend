@@ -1,16 +1,16 @@
+const { legacyHarness, ownedFetch } = require('../research-isolation/legacy.cjs');
 const { test } = require('node:test'),
   assert = require('node:assert/strict'),
   { randomUUID } = require('node:crypto');
 const mongoose = require('mongoose');
-const { isolated } = require('../safety/isolated.cjs');
-const load = (file, name) => require('../../dist/' + file)[name];
+const load = (file, name) => require('../../dist-auth/' + file)[name];
 test('integrated task timer lifecycle, security, application and backup invariants', async (t) => {
   let own, restored;
   const originalNow = mongoose.now;
   try {
     const uri = new URL(process.env.MONGODB_URI);
     uri.pathname = '/phd_quest_stage4_' + randomUUID().replaceAll('-', '');
-    own = await isolated(uri.toString(), { CORS_ORIGINS: 'http://localhost:4200' });
+    own = await legacyHarness();
     const clock = own.app.get(load('common/application-clock', 'ApplicationClock'));
     let now = Date.now() - 8 * 3600000;
     clock.now = () => new Date(now);
@@ -44,7 +44,8 @@ test('integrated task timer lifecycle, security, application and backup invarian
     const xp = await own.connection.collection('xp_transactions').find().toArray();
     const ref = week.weekId + ':pending';
     const call = async (path, body, version, status = body === undefined ? 200 : 201, origin) => {
-      const response = await fetch(own.base + '/focus-sessions' + path, {
+      if (path.endsWith('/pause') && status !== 400) body = { ...body, ownerId: randomUUID() };
+      const response = await ownedFetch(own.base + '/focus-sessions' + path, {
         method: body === undefined ? 'GET' : 'POST',
         headers: {
           'content-type': 'application/json',
@@ -326,13 +327,13 @@ test('integrated task timer lifecycle, security, application and backup invarian
     );
     await t.test('trusted-origin JSON and If-Match boundaries remain enforced', async () => {
       await call('/start', startBody(), undefined, 403, 'https://untrusted.invalid');
-      active = await call('/start', startBody(), undefined, 201, 'http://localhost:4200');
+      active = await call('/start', startBody(), undefined, 201, 'http://localhost:3199');
       await call(
         '/' + active.sessionId + '/pause',
         {},
         active.editVersion,
         400,
-        'http://localhost:4200',
+        'http://localhost:3199',
       );
       assert.equal((await call('/current')).state, 'running');
       await call('/' + active.sessionId + '/pause', {}, undefined, 428);
@@ -459,7 +460,7 @@ test('integrated task timer lifecycle, security, application and backup invarian
       },
     );
     await t.test(
-      'v1 backups preserve manual running anchors, applied status and fresh tokens; old backups remain compatible',
+      'v1 backups pause restored active timers, preserve applied history and refresh identities; old backups remain compatible',
       async () => {
         active = await call('/start', startBody());
         now += 15000;
@@ -497,7 +498,9 @@ test('integrated task timer lifecycle, security, application and backup invarian
         }
         const uri2 = new URL(process.env.MONGODB_URI);
         uri2.pathname = '/phd_quest_stage4_' + randomUUID().replaceAll('-', '');
-        restored = await isolated(uri2.toString());
+        restored = await legacyHarness();
+        restored.app.get(load('common/application-clock', 'ApplicationClock')).now = () =>
+          new Date(now);
         const targetBackup = restored.app.get(
           load('modules/backup/business/services/backup.service', 'BackupService'),
         );
@@ -511,9 +514,13 @@ test('integrated task timer lifecycle, security, application and backup invarian
         const current = await restored.connection
           .collection('focus_sessions')
           .findOne({ activeSlot: 'workspace' });
-        assert.equal(current.state, 'running');
-        assert.equal(current.intervalStartedAt.toISOString(), active.intervalStartedAt);
-        assert.equal(current.confirmedMilliseconds, active.confirmedMilliseconds);
+        assert.equal(current.state, 'paused');
+        assert.equal(current.intervalStartedAt, null);
+        assert.equal(
+          current.confirmedMilliseconds,
+          active.confirmedMilliseconds +
+            Math.max(0, Date.parse(saved.exportedAt) - Date.parse(active.intervalStartedAt)),
+        );
         assert.equal(current.ownerToken, null);
         assert.notEqual(current.editVersion, active.editVersion);
         const lifecycle = restored.app.get(
@@ -524,8 +531,8 @@ test('integrated task timer lifecycle, security, application and backup invarian
         );
         await assert.rejects(
           lifecycle.command(
-            active.sessionId,
-            'pause',
+            current.sessionId,
+            'resume',
             '"' + active.editVersion + '"',
             randomUUID(),
           ),
@@ -575,25 +582,24 @@ test('integrated task timer lifecycle, security, application and backup invarian
             'FocusSessionsService',
           ),
         );
-        await focusService.apply(stopped.sessionId, 3, stopped.editVersion);
+        const restoredStopped =
+          roundtrip.data.focusSessions[
+            saved.data.focusSessions.findIndex((s) => s.sessionId === stopped.sessionId)
+          ];
+        await focusService.apply(restoredStopped.sessionId, 3, restoredStopped.editVersion);
         assert.equal(
           (await restored.connection.collection('weekly_plans').findOne({ weekId: week.weekId }))
             .tasks[0].actualMinutes,
           5,
         );
-        assert.equal(
-          roundtrip.data.focusSessions.find((s) => s.sessionId === stopped.sessionId)
-            .appliedMinutes,
-          3,
-        );
-        assert.equal(
-          roundtrip.data.focusSessions.find((s) => s.sessionId === stopped.sessionId)
-            .focusedSeconds,
-          stopped.focusedSeconds,
-        );
+        assert.equal(restoredStopped.appliedMinutes, 3);
+        assert.equal(restoredStopped.focusedSeconds, stopped.focusedSeconds);
         const heartbeatEra = structuredClone(saved);
         const oldActive = heartbeatEra.data.focusSessions.find((record) => record.activeSlot);
         delete oldActive.timerPolicy;
+        // Historical backups carried tab-control credentials; modern exports redact them.
+        oldActive.ownerId = randomUUID();
+        oldActive.ownerToken = randomUUID();
         oldActive.leaseUntil = new Date(
           Date.parse(oldActive.lastHeartbeatAt) + 45000,
         ).toISOString();
@@ -609,7 +615,14 @@ test('integrated task timer lifecycle, security, application and backup invarian
         });
         const oldRestored = await lifecycle.current();
         assert.equal(oldRestored.state, 'paused');
-        assert.equal(oldRestored.elapsedMilliseconds, oldActive.confirmedMilliseconds);
+        assert.equal(
+          oldRestored.elapsedMilliseconds,
+          oldActive.confirmedMilliseconds +
+            Math.max(
+              0,
+              Date.parse(heartbeatEra.exportedAt) - Date.parse(oldActive.intervalStartedAt),
+            ),
+        );
         const legacy = structuredClone(saved);
         legacy.data.focusSessions = [];
         legacy.counts.focusSessions = 0;

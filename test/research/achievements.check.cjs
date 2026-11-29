@@ -1,44 +1,24 @@
-const { reserveDatabase, releaseDatabase } = require('../safety/owned-database.cjs');
-const assert = require('node:assert/strict'),
-  { randomUUID } = require('node:crypto'),
-  mongoose = require('mongoose');
-const {
-  achievementSchema,
-} = require('../../dist/modules/achievements/persistence/models/achievement.model');
-const {
-  AchievementsRepository,
-} = require('../../dist/modules/achievements/persistence/repositories/achievements.repository');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { legacyHarness } = require('../research-isolation/legacy.cjs');
 const {
   AchievementsService,
-} = require('../../dist/modules/achievements/business/services/achievements.service');
-(async () => {
-  const namespace = 'phd_quest_phase6_validation_' + randomUUID().replaceAll('-', '');
-  const uri = new URL(process.env.MONGODB_URI);
-  uri.pathname = '/' + namespace;
-  const connection = await mongoose.createConnection(uri.toString()).asPromise();
-  let verified = false;
+} = require('../../dist-auth/modules/achievements/business/services/achievements.service');
+const { ApplicationClock } = require('../../dist-auth/common/application-clock');
+test('achievement evidence, scoped concurrent reconciliation and immutable unlock history', async () => {
+  const own = await legacyHarness();
+  const connection = own.connection,
+    service = own.app.get(AchievementsService);
+  let instant = new Date('2026-11-15T12:00:00Z');
+  own.app.get(ApplicationClock).now = () => new Date(instant);
   try {
-    assert.equal(connection.name, namespace);
-    assert.equal((await connection.db.listCollections().toArray()).length, 0);
-    await reserveDatabase(uri.toString());
-    verified = true;
-    const model = connection.model('Achievement', achievementSchema),
-      repository = new AchievementsRepository(model, connection);
-    await Promise.all([repository.onModuleInit(), repository.onModuleInit()]);
-    let summary = { totalXp: 0, longestStreak: 0 };
-    let instant = new Date('2026-11-15T12:00:00Z');
-    const service = new AchievementsService(
-      repository,
-      { summary: async () => summary },
-      { now: () => instant },
-      connection,
-    );
     assert.equal((await service.read()).filter((a) => a.unlockedAt).length, 0);
-    await connection.collection('weekly_plans').insertOne({ weekId: '2026-11-15' });
+    await connection.collection('weekly_plans').insertOne({ weekId: '2026-11-15', tasks: [] });
     await connection.collection('daily_activity').insertOne({
       date: '2026-11-15',
       events: Array.from({ length: 12 }, () => ({ sourceId: 'same-task' })),
     });
+    await connection.collection('roadmap_levels').deleteMany({});
     await connection.collection('roadmap_levels').insertOne({
       levelNumber: 1,
       status: 'current',
@@ -57,7 +37,23 @@ const {
     await connection
       .collection('roadmap_levels')
       .updateOne({ levelNumber: 1 }, { $set: { status: 'completed' } });
-    summary = { totalXp: 100, longestStreak: 7 };
+    await connection
+      .collection('xp_transactions')
+      .insertOne({ sourceType: 'task_completion', sourceId: 'synthetic-award', amount: 100 });
+    await connection
+      .collection('daily_activity')
+      .updateMany(
+        {},
+        { $set: { taskCompletionCount: 1, firstActivityAt: instant, lastActivityAt: instant } },
+      );
+    for (let day = 17; day <= 21; day++)
+      await connection
+        .collection('daily_activity')
+        .insertOne({ date: '2026-11-' + day, taskCompletionCount: 1, events: [] });
+    instant = new Date('2026-11-21T12:00:00Z');
+    await connection
+      .collection('daily_activity')
+      .updateMany({}, { $set: { firstActivityAt: instant, lastActivityAt: instant } });
     const [first, repeat] = await Promise.all([service.refresh(), service.refresh()]);
     assert.equal(first.filter((a) => a.unlockedAt).length, 8);
     assert.deepEqual(
@@ -65,25 +61,19 @@ const {
       repeat.map((a) => a.unlockedAt),
     );
     instant = new Date('2026-12-01T12:00:00Z');
-    summary = { totalXp: 100, longestStreak: 7 };
-    await repository.onModuleInit();
-    const after = await service.read();
+
+    await own.app.restart();
+    const after = await own.app.get(AchievementsService).read();
     assert.deepEqual(
       first.map((a) => a.unlockedAt),
       after.map((a) => a.unlockedAt),
     );
-    assert.equal(await model.countDocuments(), 8);
-    assert.equal(await connection.collection('xp_transactions').countDocuments(), 0);
+    assert.equal(await connection.model('Achievement').countDocuments(), 8);
+    assert.equal(await connection.collection('xp_transactions').countDocuments(), 1);
     console.log(
-      'PASS achievements: initial locked state, distinct task history, corrected checkpoint/reopened goal evidence, all eight conditions, concurrent reconciliation, preserved unlock dates, no XP.',
+      'PASS achievements: initial locked state, distinct task history, corrected checkpoint/reopened goal evidence, all eight conditions, concurrent reconciliation, preserved unlock dates, no additional XP.',
     );
   } finally {
-    assert.equal(connection.name, namespace);
-    assert.match(namespace, /^phd_quest_phase6_validation_[a-f0-9]{32}$/);
-    if (verified) await releaseDatabase(uri.toString());
-    await connection.close();
+    await own.cleanup();
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
 });

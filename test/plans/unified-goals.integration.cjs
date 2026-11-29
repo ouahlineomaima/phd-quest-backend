@@ -1,15 +1,15 @@
+const { legacyHarness, ownedFetch, portableData } = require('../research-isolation/legacy.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Types } = require('mongoose');
-const { isolated } = require('../safety/isolated.cjs');
 const fixture = require('./unified-goals.fixture.cjs');
 test('unified goal migration, scopes, explicit promotion and transactional planning in one owned database', async (t) => {
   const uri = new URL(process.env.MONGODB_URI);
   uri.pathname = '/phd_quest_stage4_' + randomUUID().replaceAll('-', '');
-  const own = await isolated(uri.toString());
+  const own = await legacyHarness();
   const call = async (endpoint, method = 'GET', body, status = 200, version) => {
-    const response = await fetch(own.base + endpoint, {
+    const response = await ownedFetch(own.base + endpoint, {
       method,
       headers: {
         'content-type': 'application/json',
@@ -135,10 +135,10 @@ test('unified goal migration, scopes, explicit promotion and transactional plann
       async () => {
         const {
           GoalMigrationService,
-        } = require('../../dist/modules/goals/business/services/goal-migration.service');
+        } = require('../../dist-auth/modules/goals/business/services/goal-migration.service');
         const {
           GoalMigrationRepository,
-        } = require('../../dist/modules/goals/persistence/repositories/goal-migration.repository');
+        } = require('../../dist-auth/modules/goals/persistence/repositories/goal-migration.repository');
         const service = own.app.get(GoalMigrationService),
           repository = own.app.get(GoalMigrationRepository),
           originalApply = repository.apply;
@@ -531,7 +531,7 @@ test('unified goal migration, scopes, explicit promotion and transactional plann
           });
         const results = await Promise.all(
           [a, b].map((p) =>
-            fetch(own.base + '/weekly-plans/planning/confirm', {
+            ownedFetch(own.base + '/weekly-plans/planning/confirm', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({ command: p.command, revision: p.revision, digest: p.digest }),
@@ -560,8 +560,11 @@ test('unified goal migration, scopes, explicit promotion and transactional plann
         );
         assert.equal(restored.restored, true);
         const after = await call('/backup/export');
-        assert.deepEqual(after.data.goals, exported.data.goals);
-        assert.deepEqual(after.data.weeklyPlans, exported.data.weeklyPlans);
+        assert.deepEqual(portableData(after.data).goals, portableData(exported.data).goals);
+        assert.deepEqual(
+          portableData(after.data).weeklyPlans,
+          portableData(exported.data).weeklyPlans,
+        );
         const old = legacyBackup;
         const legacy = await call('/backup/preview', 'POST', { backup: old }, 201);
         assert.equal(legacy.goalMigration.created, 2);
@@ -576,7 +579,7 @@ test('unified goal migration, scopes, explicit promotion and transactional plann
           },
           201,
         );
-        const once = (await allGoals()).map((goal) => goal.id).sort();
+        const once = portableData((await call('/backup/export')).data);
         const repeat = await call('/backup/preview', 'POST', { backup: old }, 201);
         await call(
           '/backup/import',
@@ -589,7 +592,7 @@ test('unified goal migration, scopes, explicit promotion and transactional plann
           },
           201,
         );
-        assert.deepEqual((await allGoals()).map((goal) => goal.id).sort(), once);
+        assert.deepEqual(portableData((await call('/backup/export')).data), once);
       },
     );
     await t.test(

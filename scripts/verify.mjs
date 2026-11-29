@@ -56,6 +56,9 @@ const env = {
 };
 if (writing) {
   const smoke = new URL(process.env.TEST_MONGODB_URI);
+  const authSeed = new URL(process.env.TEST_MONGODB_URI);
+  authSeed.pathname = '/phd_quest_auth_test';
+  env.AUTH_TEST_MONGODB_URI = process.env.AUTH_TEST_MONGODB_URI ?? authSeed.toString();
   smoke.pathname = '/phd_quest_smoke_' + randomUUID().replaceAll('-', '');
   env.SMOKE_MONGODB_URI = smoke.toString();
 }
@@ -84,6 +87,8 @@ const needsBuild =
   (groups.includes('build') ||
     (config.buildForTests && groups.some((group) => config.groups[group])));
 if (needsBuild) run('build', config.build);
+if (needsBuild && writing)
+  run('build:auth', ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.auth.json']);
 for (const group of groups) {
   if (group === 'build') continue;
   if (group === 'lint' || group === 'format') {

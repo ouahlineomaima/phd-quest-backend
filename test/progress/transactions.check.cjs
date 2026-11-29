@@ -1,69 +1,55 @@
-const { reserveDatabase, releaseDatabase } = require('../safety/owned-database.cjs');
+const { test } = require('node:test');
+const { legacyHarness } = require('../research-isolation/legacy.cjs');
+
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+
 const mongoose = require('mongoose');
+
 const {
-  weeklyPlanSchema,
-  WEEKLY_PLAN_MODEL,
-} = require('../../dist/modules/weekly-plans/persistence/models/weekly-plan.model');
-const {
-  xpTransactionSchema,
   XP_TRANSACTION_MODEL,
-} = require('../../dist/modules/gamification/persistence/models/xp-transaction.model');
+} = require('../../dist-auth/modules/gamification/persistence/models/xp-transaction.model');
 const {
-  dailyActivitySchema,
   DAILY_ACTIVITY_MODEL,
-} = require('../../dist/modules/daily-activity/persistence/models/daily-activity.model');
+} = require('../../dist-auth/modules/daily-activity/persistence/models/daily-activity.model');
 const {
   WeeklyPlansRepository,
-} = require('../../dist/modules/weekly-plans/persistence/repositories/weekly-plans.repository');
+} = require('../../dist-auth/modules/weekly-plans/persistence/repositories/weekly-plans.repository');
 const {
   GamificationRepository,
-} = require('../../dist/modules/gamification/persistence/repositories/gamification.repository');
+} = require('../../dist-auth/modules/gamification/persistence/repositories/gamification.repository');
 const {
   DailyActivityRepository,
-} = require('../../dist/modules/daily-activity/persistence/repositories/daily-activity.repository');
+} = require('../../dist-auth/modules/daily-activity/persistence/repositories/daily-activity.repository');
 const {
   DailyActivityService,
-} = require('../../dist/modules/daily-activity/business/services/daily-activity.service');
+} = require('../../dist-auth/modules/daily-activity/business/services/daily-activity.service');
 const {
   GamificationService,
-} = require('../../dist/modules/gamification/business/services/gamification.service');
+} = require('../../dist-auth/modules/gamification/business/services/gamification.service');
 const {
   TaskProgressService,
-} = require('../../dist/modules/weekly-plans/business/services/task-progress.service');
-const { localDateAt } = require('../../dist/common/application-clock');
+} = require('../../dist-auth/modules/weekly-plans/business/services/task-progress.service');
+
 const {
   weeklyProgress,
-} = require('../../dist/modules/weekly-plans/business/services/weekly-progress');
+} = require('../../dist-auth/modules/weekly-plans/business/services/weekly-progress');
 
-(async () => {
-  const namespace = 'phd_quest_phase5_validation_' + randomUUID().replaceAll('-', '');
-  const uri = new URL(process.env.MONGODB_URI);
-  uri.pathname = '/' + namespace;
-  const connection = await mongoose.createConnection(uri.toString()).asPromise();
+test('task completion transactional regression', async () => {
+  const own = await legacyHarness();
+  const connection = own.connection,
+    namespace = connection.name;
+  const plans = own.app.get(WeeklyPlansRepository),
+    ledgerModel = connection.model(XP_TRANSACTION_MODEL),
+    dailyModel = connection.model(DAILY_ACTIVITY_MODEL);
+  const _ledger = own.app.get(GamificationRepository),
+    _activityRepo = own.app.get(DailyActivityRepository),
+    daily = own.app.get(DailyActivityService),
+    gam = own.app.get(GamificationService),
+    service = own.app.get(TaskProgressService);
+  let instant = new Date('2026-11-15T12:00:00Z');
+  own.app.get(require('../../dist-auth/common/application-clock').ApplicationClock).now = () =>
+    new Date(instant);
   try {
-    assert.equal((await connection.db.listCollections().toArray()).length, 0);
-    await reserveDatabase(uri.toString());
-    const plans = new WeeklyPlansRepository(connection.model(WEEKLY_PLAN_MODEL, weeklyPlanSchema));
-    const ledgerModel = connection.model(XP_TRANSACTION_MODEL, xpTransactionSchema),
-      dailyModel = connection.model(DAILY_ACTIVITY_MODEL, dailyActivitySchema);
-    const ledger = new GamificationRepository(ledgerModel, connection),
-      activityRepo = new DailyActivityRepository(dailyModel);
-    await plans.onModuleInit();
-    await ledger.onModuleInit();
-    await activityRepo.onModuleInit();
-    let instant = new Date('2026-11-15T12:00:00Z');
-    const clock = {
-      timezone: 'Africa/Casablanca',
-      now: () => new Date(instant),
-      dateAt: (at) => localDateAt(at, 'Africa/Casablanca'),
-    };
-    const daily = new DailyActivityService(activityRepo, clock),
-      gam = new GamificationService(ledger, daily, clock, connection),
-      service = new TaskProgressService(plans, gam, daily, clock, connection, {
-        evaluateCurrent: async () => [],
-      });
     const input = require('../../docs/contracts/weekly-plan.v1.example.json');
     const fixture = structuredClone(input);
     fixture.title = 'Owned transaction test';
@@ -153,11 +139,7 @@ const {
     );
   } finally {
     assert.equal(connection.name, namespace);
-    assert.match(namespace, /^phd_quest_phase5_validation_[a-f0-9]{32}$/);
-    await releaseDatabase(uri.toString());
-    await connection.close();
+    assert.match(namespace, /^phd_quest_auth_test_[a-f0-9]{32}$/);
+    await own.cleanup();
   }
-})().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
 });

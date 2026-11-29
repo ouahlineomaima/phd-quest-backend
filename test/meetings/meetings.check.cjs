@@ -1,19 +1,13 @@
-const { reserveDatabase, releaseDatabase } = require('../safety/owned-database.cjs');
+const { legacyHarness, ownedFetch, portableData } = require('../research-isolation/legacy.cjs');
 // All writes, replacements and drops are confined to these two owned random databases.
 const { test } = require('node:test'),
   assert = require('node:assert/strict'),
   { randomUUID } = require('node:crypto'),
   mongoose = require('mongoose');
 require('reflect-metadata');
-const { NestFactory } = require('@nestjs/core'),
-  { Module } = require('@nestjs/common'),
-  { ConfigModule, ConfigService } = require('@nestjs/config'),
-  { getConnectionToken } = require('@nestjs/mongoose');
-const load = (file, name) => require('../../dist/' + file)[name];
-const DatabaseModule = load('database/database.module', 'DatabaseModule'),
-  BackupModule = load('modules/backup/backup.module', 'BackupModule'),
-  validateEnvironment = load('config/environment', 'validateEnvironment'),
-  configureApi = load('common/configure-api', 'configureApi');
+const { getConnectionToken } = require('@nestjs/mongoose');
+const load = (file, name) => require('../../dist-auth/' + file)[name];
+
 const Backup = load('modules/backup/business/services/backup.service', 'BackupService'),
   Repo = load('modules/backup/persistence/repositories/backup.repository', 'BackupRepository'),
   Plans = load('modules/weekly-plans/business/services/weekly-plans.service', 'WeeklyPlansService'),
@@ -31,63 +25,29 @@ const Backup = load('modules/backup/business/services/backup.service', 'BackupSe
     'modules/focus-sessions/business/services/focus-sessions.service',
     'FocusSessionsService',
   );
-const names = Array.from(
-  { length: 2 },
-  () => `phd_quest_meetings_validation_${randomUUID().replaceAll('-', '')}`,
-);
-const uris = names.map((name) => {
-  const uri = new URL(process.env.MONGODB_URI);
-  uri.pathname = '/' + name;
-  return uri.toString();
-});
-async function create(uri, index) {
-  await reserveDatabase(uri);
-  class Owned {}
-  Module({
-    imports: [
-      ConfigModule.forRoot({
-        isGlobal: true,
-        ignoreEnvFile: true,
-        ignoreEnvVars: true,
-        load: [
-          () =>
-            validateEnvironment({
-              ...process.env,
-              MONGODB_URI: uri,
-              NODE_ENV: 'test',
-              APP_TIMEZONE: 'Africa/Casablanca',
-            }),
-        ],
-      }),
-      DatabaseModule,
-      BackupModule,
-    ],
-  })(Owned);
-  const app = await NestFactory.create(Owned, { logger: false, bodyParser: false });
-  configureApi(app, app.get(ConfigService));
-  await app.listen(0, '127.0.0.1');
-  assert.equal(app.get(getConnectionToken()).name, names[index]);
-  return app;
+async function create() {
+  const own = await legacyHarness();
+  return own.app;
 }
 test('Supervisor Meeting Tracker: isolated API, relationships, history and atomic backups', async (t) => {
   let source, target;
   try {
-    source = await create(uris[0], 0);
-    target = await create(uris[1], 1);
+    source = await create();
+    target = await create();
     const base = `http://127.0.0.1:${source.getHttpServer().address().port}/api`,
       backup = source.get(Backup),
       targetBackup = target.get(Backup),
       plans = source.get(Plans),
       tasks = source.get(Tasks),
       goals = source.get(Goals),
-      service = source.get(Meetings),
+      _service = source.get(Meetings),
       connection = source.get(getConnectionToken()),
-      clock = source.get(Clock);
+      _clock = source.get(Clock);
     async function call(path, method = 'GET', body, status = 200) {
       let version;
       const parts = path.split('/').filter(Boolean);
       if (method !== 'GET' && parts[1] && (method !== 'POST' || parts[2] === 'actions')) {
-        const response = await fetch(
+        const response = await ownedFetch(
           base +
             (parts[0] === 'supervisors'
               ? '/supervisors?archived=all'
@@ -97,7 +57,7 @@ test('Supervisor Meeting Tracker: isolated API, relationships, history and atomi
         version = (Array.isArray(current) ? current.find((r) => r.id === parts[1]) : current)
           ?.editVersion;
       }
-      const res = await fetch(base + path, {
+      const res = await ownedFetch(base + path, {
         method,
         headers: {
           'content-type': 'application/json',
@@ -137,7 +97,7 @@ test('Supervisor Meeting Tracker: isolated API, relationships, history and atomi
       taskRef: null,
       completionType: 'target-reached',
     });
-    const before = (await backup.export()).data;
+    const _before = (await backup.export()).data;
     let a, b, meeting, other, pre, post;
     const future = new Date(Date.now() + 86400000).toISOString(),
       past = new Date(Date.now() - 86400000).toISOString();
@@ -372,7 +332,7 @@ test('Supervisor Meeting Tracker: isolated API, relationships, history and atomi
         const version = (await call('/supervisor-meetings/' + other.id)).editVersion;
         const results = await Promise.all(
           ['Concurrent A', 'Concurrent B'].map((title) =>
-            fetch(`${base}/supervisor-meetings/${other.id}/actions`, {
+            ownedFetch(`${base}/supervisor-meetings/${other.id}/actions`, {
               method: 'POST',
               headers: { 'content-type': 'application/json', 'if-match': JSON.stringify(version) },
               body: JSON.stringify({ title, phase: 'pre_meeting' }),
@@ -493,8 +453,14 @@ test('Supervisor Meeting Tracker: isolated API, relationships, history and atomi
       async () => {
         const preview = await targetBackup.preview(saved);
         await targetBackup.restore({ backup: saved, ...preview, confirmation: 'REPLACE ALL DATA' });
-        assert.deepEqual((await targetBackup.export()).data, saved.data);
-        const detail = await target.get(Meetings).detail(meeting.id);
+        assert.deepEqual(
+          portableData((await targetBackup.export()).data),
+          portableData(saved.data),
+        );
+        const restoredId = (await targetBackup.export()).data.supervisorMeetings[
+          saved.data.supervisorMeetings.findIndex((row) => row.id === meeting.id)
+        ].id;
+        const detail = await target.get(Meetings).detail(restoredId);
         assert.equal(detail.actions[0].progress.missing, 1);
         assert.equal(detail.supervisors[1].name, 'Co supervisor');
         assert.ok(detail.archivedAt);
@@ -558,22 +524,24 @@ test('Supervisor Meeting Tracker: isolated API, relationships, history and atomi
         let result = await targetBackup.export();
         assert.equal(result.counts.supervisors, 0);
         assert.equal(result.counts.supervisorMeetings, 0);
-        assert.deepEqual(result.data.focusSessions, saved.data.focusSessions);
+        assert.deepEqual(
+          portableData(result.data).focusSessions,
+          portableData(saved.data).focusSessions,
+        );
         delete old.data.focusSessions;
         delete old.counts.focusSessions;
         preview = await targetBackup.preview(old);
         await targetBackup.restore({ backup: old, ...preview, confirmation: 'REPLACE ALL DATA' });
         result = await targetBackup.export();
         assert.equal(result.counts.focusSessions, 0);
-        assert.deepEqual(result.data.weeklyPlans, saved.data.weeklyPlans);
+        assert.deepEqual(
+          portableData(result.data).weeklyPlans,
+          portableData(saved.data).weeklyPlans,
+        );
       },
     );
   } finally {
     if (source) await source.close();
     if (target) await target.close();
-    for (let i = 0; i < names.length; i++) {
-      assert.match(names[i], /^phd_quest_meetings_validation_[a-f0-9]{32}$/);
-      await releaseDatabase(uris[i]);
-    }
   }
 });

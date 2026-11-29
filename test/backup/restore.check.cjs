@@ -1,33 +1,9 @@
-const { reserveDatabase, releaseDatabase } = require('../safety/owned-database.cjs');
-// All destructive checks are restricted to the two random namespaces created here.
-const assert = require('node:assert/strict'),
-  { randomUUID } = require('node:crypto'),
-  mongoose = require('mongoose');
-require('reflect-metadata');
-const { NestFactory } = require('@nestjs/core'),
-  { Module } = require('@nestjs/common'),
-  { ConfigModule } = require('@nestjs/config');
-const { DatabaseModule } = require('../../dist/database/database.module'),
-  { BackupModule } = require('../../dist/modules/backup/backup.module'),
-  { validateEnvironment } = require('../../dist/config/environment');
-const createOwned = async (uri) => {
-  await reserveDatabase(uri);
-  class OwnedApplication {}
-  Module({
-    imports: [
-      ConfigModule.forRoot({
-        isGlobal: true,
-        ignoreEnvFile: true,
-        ignoreEnvVars: true,
-        load: [() => validateEnvironment({ ...process.env, MONGODB_URI: uri })],
-      }),
-      DatabaseModule,
-      BackupModule,
-    ],
-  })(OwnedApplication);
-  return NestFactory.createApplicationContext(OwnedApplication, { logger: false });
-};
-const load = (path, name) => require('../../dist/' + path)[name];
+const { test } = require('node:test');
+const { legacyHarness, portableData } = require('../research-isolation/legacy.cjs');
+const assert = require('node:assert/strict');
+const mongoose = require('mongoose');
+const createOwned = async () => (await legacyHarness()).app;
+const load = (path, name) => require('../../dist-auth/' + path)[name];
 const BackupService = load('modules/backup/business/services/backup.service', 'BackupService');
 const BackupRepository = load(
   'modules/backup/persistence/repositories/backup.repository',
@@ -52,21 +28,11 @@ const GamificationService = load(
   'GamificationService',
 );
 const ApplicationClock = load('common/application-clock', 'ApplicationClock');
-const { sundayWeek } = require('../../dist/modules/dashboard/business/services/sunday-week');
-const names = Array.from(
-  { length: 2 },
-  () => 'phd_quest_phase7_validation_' + randomUUID().replaceAll('-', ''),
-);
-const originalUri = process.env.MONGODB_URI;
-const uris = names.map((name) => {
-  const u = new URL(originalUri);
-  u.pathname = '/' + name;
-  return u.toString();
-});
-let source, target;
-(async () => {
+const { sundayWeek } = require('../../dist-auth/modules/dashboard/business/services/sunday-week');
+test('portable backup validation, history and atomic replacement regression', async () => {
+  let source, target;
   try {
-    source = await createOwned(uris[0]);
+    source = await createOwned();
     const plans = source.get(WeeklyPlansService),
       tasks = source.get(TaskProgressService),
       goals = source.get(GoalsService),
@@ -95,7 +61,7 @@ let source, target;
       xpReward: 10,
     }));
     const plan = await plans.confirm(input);
-    const sourceDb = await mongoose.createConnection(uris[0]).asPromise();
+    const sourceDb = source.get(require('@nestjs/mongoose').getConnectionToken());
     // Owned historical fixture: the plan existed before its seven days of task activity.
     const past = new Date(now);
     past.setUTCDate(past.getUTCDate() - 10);
@@ -105,7 +71,7 @@ let source, target;
     // Command-time awards now occur during the historical task transitions, so the
     // owned achievement definitions must also exist before that simulated history.
     await sourceDb.collection('achievements').updateMany({}, { $set: { createdAt: past } });
-    await sourceDb.close();
+
     const realNow = clock.now.bind(clock);
     for (let i = 0; i < 10; i++) {
       const at = new Date(now);
@@ -164,14 +130,14 @@ let source, target;
       await assert.rejects(backup.preview(bad), (e) => e.getStatus() === 400);
       assert.equal(JSON.stringify((await backup.export()).data), clean);
     }
-    target = await createOwned(uris[1]);
+    target = await createOwned();
     const destination = target.get(BackupService),
       destinationRepo = target.get(BackupRepository),
       targetGoals = target.get(GoalsService);
     assert.equal((await destination.export()).counts.weeklyPlans, 0);
     let p = await destination.preview(saved);
     await destination.restore({ backup: saved, ...p, confirmation: 'REPLACE ALL DATA' });
-    assert.deepEqual((await destination.export()).data, saved.data);
+    assert.deepEqual(portableData((await destination.export()).data), portableData(saved.data));
     const summary = await target.get(GamificationService).summary();
     const sourceSummary = await gam.summary();
     delete summary.asOf;
@@ -188,7 +154,10 @@ let source, target;
       (e) => e.getStatus() === 409,
     );
     p = await destination.preview(saved);
-    await targetGoals.edit(goal.id, { title: 'Original survives failures' });
+    await targetGoals.edit(
+      (await destination.export()).data.goals.find((g) => g.title === goal.title).id,
+      { title: 'Original survives failures' },
+    );
     const original = (await destination.export()).data;
     await assert.rejects(
       destination.restore({ backup: saved, ...p, confirmation: 'REPLACE ALL DATA' }),
@@ -220,7 +189,7 @@ let source, target;
     destinationRepo.replace = replace;
     assert.deepEqual((await destination.export()).data, original);
     await destination.restore({ backup: saved, ...p, confirmation: 'REPLACE ALL DATA' });
-    assert.deepEqual((await destination.export()).data, saved.data);
+    assert.deepEqual(portableData((await destination.export()).data), portableData(saved.data));
     const extra = {
       ...structuredClone(example),
       weekId: '2099-01-04',
@@ -255,24 +224,21 @@ let source, target;
     await restoring;
     destinationRepo.replace = replace;
     assert.equal((await linking).getStatus(), 400);
-    assert.deepEqual((await destination.export()).data, saved.data);
+    assert.deepEqual(portableData((await destination.export()).data), portableData(saved.data));
     const repeatTask = await target
       .get(TaskProgressService)
-      .change(plan.id, 'backup-0', 'complete');
+      .change(
+        (await destination.export()).data.weeklyPlans.find((p) => p.weekId === plan.weekId).id,
+        'backup-0',
+        'complete',
+      );
     assert.equal(repeatTask.xpAwarded, 0);
     assert.equal(repeatTask.gamification.totalXp, 100);
     console.log(
-      'PASS backup: complete export; 15 invalid-file cases; fresh-install restore; stable IDs/timestamps; XP, streak, checkpoint and unlock history; explicit confirmation; stale/repeated requests; replica-set preflight; injected rollback; concurrent reference safety; task XP after restore.',
+      'PASS backup: complete export; 15 invalid-file cases; fresh-install restore; remapped identities and preserved timestamps; XP, streak, checkpoint and unlock history; explicit confirmation; stale/repeated requests; replica-set preflight; injected rollback; concurrent reference safety; task XP after restore.',
     );
   } finally {
     if (source) await source.close();
     if (target) await target.close();
-    for (let i = 0; i < names.length; i++) {
-      assert.match(names[i], /^phd_quest_phase7_validation_[a-f0-9]{32}$/);
-      await releaseDatabase(uris[i]);
-    }
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
 });

@@ -1,31 +1,8 @@
-const { reserveDatabase, releaseDatabase } = require('../safety/owned-database.cjs');
-const assert = require('node:assert/strict'),
-  { randomUUID } = require('node:crypto');
-require('reflect-metadata');
-const { NestFactory } = require('@nestjs/core'),
-  { Module } = require('@nestjs/common'),
-  { ConfigModule } = require('@nestjs/config');
-const { DatabaseModule } = require('../../dist/database/database.module'),
-  { BackupModule } = require('../../dist/modules/backup/backup.module'),
-  { validateEnvironment } = require('../../dist/config/environment');
-const createOwned = async (uri) => {
-  await reserveDatabase(uri);
-  class Owned {}
-  Module({
-    imports: [
-      ConfigModule.forRoot({
-        isGlobal: true,
-        ignoreEnvFile: true,
-        ignoreEnvVars: true,
-        load: [() => validateEnvironment({ ...process.env, MONGODB_URI: uri })],
-      }),
-      DatabaseModule,
-      BackupModule,
-    ],
-  })(Owned);
-  return NestFactory.createApplicationContext(Owned, { logger: false });
-};
-const load = (file, name) => require('../../dist/' + file)[name],
+const { test } = require('node:test');
+const { legacyHarness, portableData } = require('../research-isolation/legacy.cjs');
+const assert = require('node:assert/strict');
+const createOwned = async () => (await legacyHarness()).app;
+const load = (file, name) => require('../../dist-auth/' + file)[name],
   Goal = load('modules/goals/business/services/goals.service', 'GoalsService'),
   Roadmap = load('modules/roadmap/business/services/roadmap.service', 'RoadmapService'),
   Plans = load('modules/weekly-plans/business/services/weekly-plans.service', 'WeeklyPlansService'),
@@ -39,19 +16,10 @@ const load = (file, name) => require('../../dist/' + file)[name],
     'RoadmapImportService',
   ),
   Gam = load('modules/gamification/business/services/gamification.service', 'GamificationService');
-const names = Array.from(
-    { length: 2 },
-    () => 'phd_quest_links_validation_' + randomUUID().replaceAll('-', ''),
-  ),
-  uris = names.map((name) => {
-    const uri = new URL(process.env.MONGODB_URI);
-    uri.pathname = '/' + name;
-    return uri.toString();
-  });
-let source, target;
-(async () => {
+test('connected task-goal-checkpoint progress and portable backup regression', async () => {
+  let source, target;
   try {
-    source = await createOwned(uris[0]);
+    source = await createOwned();
     const goals = source.get(Goal),
       roadmap = source.get(Roadmap),
       plans = source.get(Plans),
@@ -228,7 +196,7 @@ let source, target;
       mutate(bad);
       await assert.rejects(backup.preview(bad), (e) => e.getStatus() === 400);
     }
-    target = await createOwned(uris[1]);
+    target = await createOwned();
     const targetBackup = target.get(Backup);
     let preview = await targetBackup.preview(old);
     await targetBackup.restore({
@@ -237,7 +205,7 @@ let source, target;
       revision: preview.revision,
       confirmation: 'REPLACE ALL DATA',
     });
-    assert.deepEqual((await targetBackup.export()).data, old.data);
+    assert.deepEqual(portableData((await targetBackup.export()).data), portableData(old.data));
     assert.equal((await target.get(Goal).list({}))[0].progress.mode, 'manual');
     preview = await targetBackup.preview(linked);
     await targetBackup.restore({
@@ -246,7 +214,7 @@ let source, target;
       revision: preview.revision,
       confirmation: 'REPLACE ALL DATA',
     });
-    assert.deepEqual((await targetBackup.export()).data, linked.data);
+    assert.deepEqual(portableData((await targetBackup.export()).data), portableData(linked.data));
     assert.equal((await target.get(Roadmap).detail(1)).checkpoints[0].progress.percentage, 67);
     const file = require('../../docs/contracts/roadmap.v1.example.json');
     let importPreview = await importer.preview(file);
@@ -279,12 +247,5 @@ let source, target;
   } finally {
     if (source) await source.close();
     if (target) await target.close();
-    for (let i = 0; i < names.length; i++) {
-      assert.match(names[i], /^phd_quest_links_validation_[a-f0-9]{32}$/);
-      await releaseDatabase(uris[i]);
-    }
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
 });

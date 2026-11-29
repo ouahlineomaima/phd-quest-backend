@@ -1,15 +1,15 @@
+const { legacyHarness, ownedFetch, portableData } = require('../research-isolation/legacy.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { isolated } = require('../safety/isolated.cjs');
 const { Types } = require('mongoose');
 
 test('manual weekly planning, atomic workload and reference integrity in an owned database', async (t) => {
   const uri = new URL(process.env.MONGODB_URI);
   uri.pathname = '/phd_quest_stage4_' + randomUUID().replaceAll('-', '');
-  const own = await isolated(uri.toString());
+  const own = await legacyHarness();
   const call = async (endpoint, method = 'GET', body, expected = 200, version) => {
-    const response = await fetch(own.base + endpoint, {
+    const response = await ownedFetch(own.base + endpoint, {
       method,
       headers: {
         'content-type': 'application/json',
@@ -212,7 +212,7 @@ test('manual weekly planning, atomic workload and reference integrity in an owne
         ]);
         const responses = await Promise.all(
           [a, b].map((p) =>
-            fetch(own.base + '/weekly-plans/planning/confirm', {
+            ownedFetch(own.base + '/weekly-plans/planning/confirm', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({ command: p.command, revision: p.revision, digest: p.digest }),
@@ -624,17 +624,24 @@ test('manual weekly planning, atomic workload and reference integrity in an owne
       async () => {
         const {
           BackupService,
-        } = require('../../dist/modules/backup/business/services/backup.service');
+        } = require('../../dist-auth/modules/backup/business/services/backup.service');
         const goal = (await call('/goals')).find(
           (item) => item.title === 'Confirm research direction',
         );
         assert.ok(goal.linkedTaskIds.includes(withGoals.weekId + ':selected'));
-        const beforeDetails = (await fresh(withGoals)).objectiveDetails;
+
         const backup = own.app.get(BackupService),
           exported = await backup.export();
         const checked = await backup.preview(exported);
         await backup.restore({ backup: exported, ...checked, confirmation: 'REPLACE ALL DATA' });
-        assert.deepEqual((await fresh(withGoals)).objectiveDetails, beforeDetails);
+        const restoredData = (await backup.export()).data;
+        withGoals.id = restoredData.weeklyPlans.find((row) => row.weekId === withGoals.weekId).id;
+        assert.deepEqual(
+          portableData(restoredData).weeklyPlans.find((row) => row.weekId === withGoals.weekId)
+            .objectiveDetails,
+          portableData(exported.data).weeklyPlans.find((row) => row.weekId === withGoals.weekId)
+            .objectiveDetails,
+        );
         const broken = structuredClone(exported);
         broken.data.goals.find((item) => item.id === goal.id).linkedTaskIds = [
           '2027-07-04:missing-task',
@@ -654,6 +661,9 @@ test('manual weekly planning, atomic workload and reference integrity in an owne
         }
         const oldPreview = await backup.preview(old);
         await backup.restore({ backup: old, ...oldPreview, confirmation: 'REPLACE ALL DATA' });
+        withGoals.id = (await backup.export()).data.weeklyPlans.find(
+          (row) => row.weekId === withGoals.weekId,
+        ).id;
         assert.ok((await fresh(withGoals)).tasks.length);
       },
     );

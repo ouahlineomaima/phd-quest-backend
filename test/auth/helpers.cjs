@@ -114,7 +114,7 @@ class Client {
       else this.jar.delete(name);
     }
     const result = await response.json();
-    if (result.csrfToken) this.csrf = result.csrfToken;
+    if (result?.csrfToken) this.csrf = result.csrfToken;
     return { status: response.status, body: result, headers: response.headers };
   }
   flow() {

@@ -1,29 +1,20 @@
-const { reserveDatabase, releaseDatabase } = require('../safety/owned-database.cjs');
-const assert = require('node:assert/strict'),
-  { randomUUID } = require('node:crypto'),
-  mongoose = require('mongoose');
-const { goalSchema } = require('../../dist/modules/goals/persistence/models/goal.model');
+const { test } = require('node:test');
+const { legacyHarness } = require('../research-isolation/legacy.cjs');
+
+const assert = require('node:assert/strict');
+
 const {
   GoalsRepository,
-} = require('../../dist/modules/goals/persistence/repositories/goals.repository');
-const { GoalsService } = require('../../dist/modules/goals/business/services/goals.service');
-(async () => {
-  const namespace = 'phd_quest_phase6_validation_' + randomUUID().replaceAll('-', '');
-  const uri = new URL(process.env.MONGODB_URI);
-  uri.pathname = '/' + namespace;
-  const connection = await mongoose.createConnection(uri.toString()).asPromise();
-  let verified = false;
+} = require('../../dist-auth/modules/goals/persistence/repositories/goals.repository');
+const { GoalsService } = require('../../dist-auth/modules/goals/business/services/goals.service');
+test('manual goal lifecycle regression', async () => {
+  const own = await legacyHarness({ seed: false }),
+    connection = own.connection,
+    namespace = connection.name;
+  const _model = connection.model('Goal'),
+    _repository = own.app.get(GoalsRepository),
+    service = own.app.get(GoalsService);
   try {
-    assert.equal(connection.name, namespace);
-    assert.equal((await connection.db.listCollections().toArray()).length, 0);
-    await reserveDatabase(uri.toString());
-    verified = true;
-    const model = connection.model('Goal', goalSchema),
-      repository = new GoalsRepository(model, connection);
-    await repository.onModuleInit();
-    const service = new GoalsService(repository, { now: () => new Date() }, connection, {
-      evaluateCurrent: async () => [],
-    });
     await assert.rejects(
       service.create({ title: 'Invalid date', type: 'research', targetDate: '2026-02-30' }),
       (e) => e.getStatus() === 400,
@@ -64,11 +55,7 @@ const { GoalsService } = require('../../dist/modules/goals/business/services/goa
     );
   } finally {
     assert.equal(connection.name, namespace);
-    assert.match(namespace, /^phd_quest_phase6_validation_[a-f0-9]{32}$/);
-    if (verified) await releaseDatabase(uri.toString());
-    await connection.close();
+    assert.match(namespace, /^phd_quest_auth_test_[a-f0-9]{32}$/);
+    await own.cleanup();
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
 });

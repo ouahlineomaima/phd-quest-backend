@@ -22,7 +22,13 @@
     "src/modules/weekly-plans/api/controllers/weekly-plans.controller.ts",
     "src/main.ts",
     "src/common/record-fields.ts",
-    "src/modules/weekly-plans/persistence/**/*.ts"
+    "src/modules/weekly-plans/persistence/**/*.ts",
+    "src/modules/{gamification,daily-activity,achievements,focus-sessions,dashboard,backup}/**/*.ts",
+    "src/modules/goals/persistence/repositories/goal-migration.repository.ts",
+    "src/modules/roadmap/business/services/roadmap-import.service.ts",
+    "src/modules/weekly-plans/api/controllers/task-progress.controller.ts",
+    "src/modules/weekly-plans/business/services/task-progress.service.ts",
+    "src/modules/research-skills/business/services/skills-backup-validation.ts"
   ],
   "templates": [],
   "javascript": [
@@ -42,7 +48,15 @@
     "test/plans/unified-goals*.cjs",
     "test/auth/*.cjs",
     "test/workspaces/*.cjs",
-    "test/research-isolation/*.cjs"
+    "test/research-isolation/*.cjs",
+    "test/research/*.check.cjs",
+    "test/meetings/meetings.check.cjs",
+    "test/skills/skills.test.cjs",
+    "test/progress/transactions.check.cjs",
+    "test/backup/restore.check.cjs",
+    "test/focus/focus.check.cjs",
+    "test/plans/import.test.cjs",
+    "scripts/verify-research-isolation.mjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",

@@ -61,7 +61,7 @@ test('scope filters are conjunctive and payload ownership cannot replace trusted
     assert.throws(() => scope.researchChanges(input), { status: 400 });
   assert.throws(() => scope.researchFilter(undefined), { status: 403 });
 });
-test('activated natural keys and revision indexes start with workspace; activity activation is deferred', () => {
+test('core natural keys and revision indexes start with workspace and remain separate from activity contracts', () => {
   for (const index of CORE_INDEXES) assert.equal(Object.keys(index.key)[0], 'workspaceId');
   for (const collection of [
     'weekly_plans',
@@ -81,7 +81,7 @@ test('missing scope, permission and transaction fail closed', () => {
   assert.throws(() => scope.requireResearchTransaction(undefined), { status: 403 });
   assert.throws(() => scope.researchMissionGate(), { status: 503 });
 });
-test('deferred timer contract keeps the approved per-user active-session invariant across workspaces', () => {
+test('timer contract keeps the approved per-user active-session invariant across workspaces', () => {
   const {
     ACTIVITY_OWNERSHIP_CONTRACTS: contracts,
   } = require('../../dist-auth/database/research-activity-contracts');

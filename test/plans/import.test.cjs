@@ -10,6 +10,13 @@ const {
 const {
   WeeklyPlansService,
 } = require('../../dist/modules/weekly-plans/business/services/weekly-plans.service');
+const { Types } = require('mongoose');
+const userId = new Types.ObjectId().toString();
+const context = {
+  userId,
+  workspaceId: new Types.ObjectId().toString(),
+  identity: { userId, sessionId: new Types.ObjectId().toString() },
+};
 const example = require('../../docs/contracts/weekly-plan.v1.example.json');
 const copy = () => structuredClone(example);
 const decode = (value) =>
@@ -22,7 +29,7 @@ test('canonical example normalizes and previews without any write', async () => 
   const preview = await new WeeklyPlansService({
     exists: async () => false,
     insert: () => assert.fail('Preview wrote data'),
-  }).preview(dto);
+  }).preview(dto, context);
   assert.equal(preview.plan.title, example.title);
   assert.equal(preview.totals.estimatedMinutes, 75);
   assert.equal(preview.totals.potentialXp, 25);
@@ -32,6 +39,7 @@ test('canonical example normalizes and previews without any write', async () => 
 test('preview reports duplicate-week warnings without writing', async () => {
   const preview = await new WeeklyPlansService({ exists: async () => true }).preview(
     await decode(copy()),
+    context,
   );
   assert.equal(preview.canImport, false);
   assert.equal(preview.conflicts[0].code, 'WEEK_EXISTS');
@@ -114,9 +122,9 @@ test('confirmation revalidates without trusting preview and preserves existing w
   );
   const invalid = copy();
   invalid.tasks[1].id = invalid.tasks[0].id;
-  await assert.rejects(service.confirm(invalid), (error) => error.getStatus() === 400);
+  await assert.rejects(service.confirm(invalid, context), (error) => error.getStatus() === 400);
   await assert.rejects(
-    service.confirm(copy()),
+    service.confirm(copy(), context),
     (error) => error.getStatus() === 409 && error.getResponse().code === 'WEEK_EXISTS',
   );
   assert.equal(writes, 0);
@@ -136,7 +144,7 @@ test('legacy confirmation retains planner concurrency proof and propagates safe 
       },
     },
   );
-  await assert.rejects(service.confirm(copy()), (error) => {
+  await assert.rejects(service.confirm(copy(), context), (error) => {
     assert.equal(error.getStatus(), 409);
     assert.equal(error.getResponse().code, 'WEEK_EXISTS');
     assert.doesNotMatch(JSON.stringify(error.getResponse()), /private database detail/);

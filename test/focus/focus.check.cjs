@@ -1,17 +1,11 @@
-const { reserveDatabase, releaseDatabase } = require('../safety/owned-database.cjs');
-// All mutations and database drops are restricted to the two random namespaces owned here.
-const assert = require('node:assert/strict'),
-  { randomUUID } = require('node:crypto'),
-  mongoose = require('mongoose');
-require('reflect-metadata');
-const { NestFactory } = require('@nestjs/core'),
-  { Module } = require('@nestjs/common'),
-  { ConfigModule, ConfigService } = require('@nestjs/config');
-const { DatabaseModule } = require('../../dist/database/database.module'),
-  { BackupModule } = require('../../dist/modules/backup/backup.module'),
-  { validateEnvironment } = require('../../dist/config/environment'),
-  { configureApi } = require('../../dist/common/configure-api');
-const load = (file, name) => require('../../dist/' + file)[name],
+const { test } = require('node:test');
+const { legacyHarness, ownedFetch, portableData } = require('../research-isolation/legacy.cjs');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const mongoose = require('mongoose');
+const createOwned = async () => (await legacyHarness()).app;
+const create = createOwned;
+const load = (file, name) => require('../../dist-auth/' + file)[name],
   Backup = load('modules/backup/business/services/backup.service', 'BackupService'),
   Plans = load('modules/weekly-plans/business/services/weekly-plans.service', 'WeeklyPlansService'),
   Tasks = load(
@@ -27,46 +21,10 @@ const load = (file, name) => require('../../dist/' + file)[name],
     'modules/backup/persistence/repositories/backup.repository',
     'BackupRepository',
   );
-const names = Array.from(
-    { length: 2 },
-    () => 'phd_quest_focus_validation_' + randomUUID().replaceAll('-', ''),
-  ),
-  uris = names.map((name) => {
-    const uri = new URL(process.env.MONGODB_URI);
-    uri.pathname = '/' + name;
-    return uri.toString();
-  });
-let source, target;
-const create = async (uri) => {
-  await reserveDatabase(uri);
-  class Owned {}
-  Module({
-    imports: [
-      ConfigModule.forRoot({
-        isGlobal: true,
-        ignoreEnvFile: true,
-        ignoreEnvVars: true,
-        load: [
-          () =>
-            validateEnvironment({
-              ...process.env,
-              MONGODB_URI: uri,
-              APP_TIMEZONE: 'Africa/Casablanca',
-            }),
-        ],
-      }),
-      DatabaseModule,
-      BackupModule,
-    ],
-  })(Owned);
-  const app = await NestFactory.create(Owned, { logger: false, bodyParser: false });
-  configureApi(app, app.get(ConfigService));
-  await app.listen(0, '127.0.0.1');
-  return app;
-};
-(async () => {
+test('focus saved-session API and history regression', async () => {
+  let source, target;
   try {
-    source = await create(uris[0]);
+    source = await create();
     const base =
         'http://127.0.0.1:' + source.getHttpServer().address().port + '/api/focus-sessions',
       backup = source.get(Backup),
@@ -76,7 +34,7 @@ const create = async (uri) => {
       clock = source.get(Clock),
       connection = source.get(require('@nestjs/mongoose').getConnectionToken());
     const call = async (path = '', method = 'GET', body, status = 200) => {
-      const response = await fetch(base + path, {
+      const response = await ownedFetch(base + path, {
         method,
         headers: { 'content-type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -85,7 +43,7 @@ const create = async (uri) => {
       assert.equal(response.status, status, JSON.stringify(value));
       return value;
     };
-    assert.equal(connection.name, names[0]);
+
     const example = require('../../docs/contracts/weekly-plan.v1.example.json'),
       week = structuredClone(example);
     Object.assign(week, { weekId: '2026-11-15', startDate: '2026-11-15', endDate: '2026-11-21' });
@@ -232,7 +190,7 @@ const create = async (uri) => {
       historical.taskTitle,
     );
     // Midnight/Sunday attribution is by end date in the configured timezone, independently of browser locale.
-    const { localDateAt } = require('../../dist/common/application-clock');
+    const { localDateAt } = require('../../dist-auth/common/application-clock');
     let midnight = Date.parse('2026-11-07T12:00:00Z');
     while (localDateAt(new Date(midnight), 'Africa/Casablanca') !== '2026-11-08') midnight += 60000;
     const spanning = payload(60, null, 'stopwatch', new Date(midnight + 1800000).toISOString());
@@ -254,8 +212,8 @@ const create = async (uri) => {
     assert.equal(summary.sessionCount, 8);
     clock.now = actualNow;
     const saved = await backup.export();
-    target = await create(uris[1]);
-    assert.equal(target.get(require('@nestjs/mongoose').getConnectionToken()).name, names[1]);
+    target = await create();
+
     const targetBackup = target.get(Backup),
       targetFocus = target.get(Focus);
     let bp = await targetBackup.preview(saved);
@@ -265,9 +223,17 @@ const create = async (uri) => {
       revision: bp.revision,
       confirmation: 'REPLACE ALL DATA',
     });
-    assert.deepEqual((await targetBackup.export()).data, saved.data);
-    await targetFocus.apply(a.sessionId);
-    await targetFocus.apply(b.sessionId);
+    assert.deepEqual(portableData((await targetBackup.export()).data), portableData(saved.data));
+    await targetFocus.apply(
+      (await targetBackup.export()).data.focusSessions[
+        saved.data.focusSessions.findIndex((s) => s.sessionId === a.sessionId)
+      ].sessionId,
+    );
+    await targetFocus.apply(
+      (await targetBackup.export()).data.focusSessions[
+        saved.data.focusSessions.findIndex((s) => s.sessionId === b.sessionId)
+      ].sessionId,
+    );
     assert.deepEqual(await targetFocus.taskTimes(week.weekId), totals);
     for (const mutate of [
       (f) => (f.data.focusSessions[0].focusedSeconds = 0),
@@ -282,7 +248,7 @@ const create = async (uri) => {
       const bad = structuredClone(saved);
       mutate(bad);
       await assert.rejects(targetBackup.preview(bad), (e) => e.getStatus() === 400);
-      assert.deepEqual((await targetBackup.export()).data, saved.data);
+      assert.deepEqual(portableData((await targetBackup.export()).data), portableData(saved.data));
     }
     const legacy = structuredClone(before);
     delete legacy.data.focusSessions;
@@ -296,7 +262,10 @@ const create = async (uri) => {
     });
     assert.equal((await targetFocus.history()).total, 0);
     assert.deepEqual(await targetFocus.taskTimes(week.weekId), {});
-    assert.deepEqual((await targetBackup.export()).data.weeklyPlans, before.data.weeklyPlans);
+    assert.deepEqual(
+      portableData((await targetBackup.export()).data).weeklyPlans,
+      portableData(before.data).weeklyPlans,
+    );
     // Focus writes invalidate older restore previews through the same workspace revision guard.
     bp = await targetBackup.preview(saved);
     await targetFocus.save(payload(5));
@@ -335,12 +304,5 @@ const create = async (uri) => {
   } finally {
     if (source) await source.close();
     if (target) await target.close();
-    for (let index = 0; index < names.length; index++) {
-      assert.match(names[index], /^phd_quest_focus_validation_[a-f0-9]{32}$/);
-      await releaseDatabase(uris[index]);
-    }
   }
-})().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
 });

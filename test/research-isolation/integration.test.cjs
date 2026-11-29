@@ -60,26 +60,28 @@ test('owned replica-set core research isolation', { timeout: 180000 }, async (t)
       assert.equal(!!index.unique, !!expected.options.unique);
     }
   });
-  await t.test(
-    'no research seeding, anonymous denial and deferred routes unavailable',
-    async () => {
-      for (const name of ['weekly_plans', 'goals', 'roadmap_levels', 'skill_tree_state'])
-        assert.equal(await db.collection(name).countDocuments(), 0);
-      assert.equal((await h.client().request('/goals')).status, 401);
-      for (const path of [
-        '/goals/' + id() + '/complete',
-        '/weekly-plans/' + id() + '/tasks/same-task/complete',
-        '/roadmap/1/complete',
-        '/roadmap/import/confirm',
-        '/backup/restore',
-        '/focus-sessions',
-      ])
-        assert.equal((await a.client.request(path, {})).status, 404);
-      await a.client.request('/roadmap');
-      assert.equal(await revision(a), 0);
-      assert.equal(await db.collection('_application_control').countDocuments(), 0);
-    },
-  );
+  await t.test('no research seeding, anonymous denial and protected route validation', async () => {
+    for (const name of ['weekly_plans', 'goals', 'roadmap_levels', 'skill_tree_state'])
+      assert.equal(await db.collection(name).countDocuments(), 0);
+    assert.equal((await h.client().request('/goals')).status, 401);
+    for (const path of [
+      '/goals/' + id() + '/complete',
+      '/weekly-plans/' + id() + '/tasks/same-task/complete',
+      '/roadmap/1/complete',
+      '/roadmap/import/confirm',
+      '/backup/restore',
+      '/focus-sessions',
+    ])
+      assert.equal(
+        (await a.client.request(path, {})).status,
+        ['/roadmap/import/confirm', '/roadmap/1/complete', '/focus-sessions'].includes(path)
+          ? 400
+          : 404,
+      );
+    await a.client.request('/roadmap');
+    assert.equal(await revision(a), 0);
+    assert.equal(await db.collection('_application_control').countDocuments(), 0);
+  });
   await t.test(
     'same natural keys coexist across workspaces; duplicate within workspace rejected; missing ownership invisible',
     async () => {
@@ -445,7 +447,7 @@ test('owned replica-set core research isolation', { timeout: 180000 }, async (t)
             task: { xpReward: 20 },
           })
         ).status,
-        503,
+        400,
       );
     },
   );
@@ -504,7 +506,7 @@ test('owned replica-set core research isolation', { timeout: 180000 }, async (t)
     },
   );
   await t.test(
-    'all failed writes leave research records and revision unchanged; activity collections are never activated',
+    'all failed writes leave research records and revision unchanged; activity collections stay empty without activity mutations',
     async () => {
       const fingerprint = async () =>
         JSON.stringify(
@@ -537,8 +539,10 @@ test('owned replica-set core research isolation', { timeout: 180000 }, async (t)
       );
       assert.equal(await fingerprint(), before);
       const names = (await db.listCollections().toArray()).map((row) => row.name);
-      for (const name of ['focus_sessions', 'xp_transactions', 'daily_activity', 'achievements'])
-        assert.equal(names.includes(name), false);
+      for (const name of ['focus_sessions', 'xp_transactions', 'daily_activity', 'achievements']) {
+        assert.equal(names.includes(name), true);
+        assert.equal(await db.collection(name).countDocuments(), 0);
+      }
     },
   );
 });

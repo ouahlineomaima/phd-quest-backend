@@ -1,39 +1,16 @@
-const {
-  reserveDatabase,
-  releaseDatabase,
-  verifyOwnedDatabase,
-} = require('../safety/owned-database.cjs');
+const { test } = require('node:test');
+const { legacyHarness, portableData } = require('../research-isolation/legacy.cjs');
+const { releaseDatabase } = require('../safety/owned-database.cjs');
 // Destructive checks use only the two random databases created by this script.
 const assert = require('node:assert/strict'),
   { randomUUID } = require('node:crypto');
 require('reflect-metadata');
-const { NestFactory } = require('@nestjs/core'),
-  { Module } = require('@nestjs/common'),
-  { ConfigModule } = require('@nestjs/config');
-const { DatabaseModule } = require('../../dist/database/database.module'),
-  { BackupModule } = require('../../dist/modules/backup/backup.module'),
-  { validateEnvironment } = require('../../dist/config/environment');
-const createOwned = async (uri, restartAfter) => {
-  if (restartAfter) {
-    await restartAfter.close();
-    await verifyOwnedDatabase(uri);
-  } else await reserveDatabase(uri);
-  class OwnedApplication {}
-  Module({
-    imports: [
-      ConfigModule.forRoot({
-        isGlobal: true,
-        ignoreEnvFile: true,
-        ignoreEnvVars: true,
-        load: [() => validateEnvironment({ ...process.env, MONGODB_URI: uri })],
-      }),
-      DatabaseModule,
-      BackupModule,
-    ],
-  })(OwnedApplication);
-  return NestFactory.createApplicationContext(OwnedApplication, { logger: false });
+
+const createOwned = async (_uri, restartAfter) => {
+  if (restartAfter) return restartAfter.restart();
+  return (await legacyHarness()).app;
 };
-const load = (path, name) => require('../../dist/' + path)[name];
+const load = (path, name) => require('../../dist-auth/' + path)[name];
 const Importer = load(
     'modules/roadmap/business/services/roadmap-import.service',
     'RoadmapImportService',
@@ -71,7 +48,7 @@ const confirm = (roadmap, p) => ({
   revision: p.revision,
   confirmation: 'REPLACE ROADMAP',
 });
-(async () => {
+test('roadmap import portability and concurrency regression', async () => {
   try {
     source = await createOwned(uris[0]);
     let importer = source.get(Importer),
@@ -136,7 +113,7 @@ const confirm = (roadmap, p) => ({
     await roadmap.complete(0);
     const example = structuredClone(require('../../docs/contracts/weekly-plan.v1.example.json')),
       today = source.get(Clock).dateAt(new Date()),
-      { sundayWeek } = require('../../dist/modules/dashboard/business/services/sunday-week'),
+      { sundayWeek } = require('../../dist-auth/modules/dashboard/business/services/sunday-week'),
       week = sundayWeek(today);
     Object.assign(example, {
       weekId: week.weekId,
@@ -208,6 +185,7 @@ const confirm = (roadmap, p) => ({
     assert.deepEqual((await backup.export()).data, beforeFailure);
     assert.equal((await importer.preview(file)).revision, p.revision);
     const staleBackup = await backup.preview(oldBackup);
+    const beforeRoadmapReplacement = (await backup.export()).data;
     p = await importer.preview(file);
     const raced = await Promise.allSettled([
       importer.confirm(confirm(file, p)),
@@ -252,7 +230,11 @@ const confirm = (roadmap, p) => ({
       'goals',
       'achievements',
     ])
-      assert.deepEqual(newBackup.data[section], oldBackup.data[section], section + ' changed');
+      assert.deepEqual(
+        newBackup.data[section],
+        beforeRoadmapReplacement[section],
+        section + ' changed',
+      );
     assert.equal(newBackup.schemaVersion, 1);
     assert.equal(Object.hasOwn(newBackup.data.roadmapLevels[0], 'roadmapId'), false);
     assert.equal(
@@ -268,7 +250,10 @@ const confirm = (roadmap, p) => ({
       revision: targetPreview.revision,
       confirmation: 'REPLACE ALL DATA',
     });
-    assert.deepEqual((await targetBackup.export()).data, newBackup.data);
+    assert.deepEqual(
+      portableData((await targetBackup.export()).data),
+      portableData(newBackup.data),
+    );
     await target.get(Roadmap).checkpoint(0, 'research-environment-ready', { completed: true });
     await target.get(Roadmap).complete(0);
     await target.get(Roadmap).checkpoint(1, 'chapter-1-review', { completed: true });
@@ -282,7 +267,10 @@ const confirm = (roadmap, p) => ({
       revision: targetPreview.revision,
       confirmation: 'REPLACE ALL DATA',
     });
-    assert.deepEqual((await targetBackup.export()).data, oldBackup.data);
+    assert.deepEqual(
+      portableData((await targetBackup.export()).data),
+      portableData(oldBackup.data),
+    );
     source = await createOwned(uris[0], source);
     assert.deepEqual((await source.get(Backup).export()).data, newBackup.data);
     console.log(
@@ -296,7 +284,4 @@ const confirm = (roadmap, p) => ({
       await releaseDatabase(uris[i]);
     }
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
 });

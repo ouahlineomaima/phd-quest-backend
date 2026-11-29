@@ -8,6 +8,14 @@ const ResearchPersistenceModule = load(
   'ResearchPersistenceModule',
 );
 const controllers = [
+  ['weekly-plans/api/controllers/task-progress.controller', 'TaskProgressController'],
+  ['focus-sessions/api/controllers/focus-sessions.controller', 'FocusSessionsController'],
+  ['gamification/api/controllers/gamification.controller', 'GamificationController'],
+  ['achievements/api/controllers/achievements.controller', 'AchievementsController'],
+  ['dashboard/api/controllers/dashboard.controller', 'DashboardController'],
+  ['backup/api/controllers/backup.controller', 'BackupController'],
+  ['roadmap/api/controllers/roadmap-import.controller', 'RoadmapImportController'],
+  ['goals/api/controllers/goal-migration.controller', 'GoalMigrationController'],
   ['weekly-plans/api/controllers/weekly-plans.controller', 'WeeklyPlansController'],
   ['weekly-plans/api/controllers/weekly-planning.controller', 'WeeklyPlanningController'],
   ['goals/api/controllers/goals.controller', 'GoalsController'],
@@ -25,8 +33,21 @@ Module({
   controllers,
 })(CoreTestModule);
 async function coreHarness() {
-  const h = await harness({}, [{ module: CoreTestModule }]);
+  const h = await harness({ AUTH_RATE_SESSION_IP: '1000', AUTH_RATE_SESSION_ACCOUNT: '1000' }, [
+    { module: CoreTestModule },
+  ]);
   h.connection = h.app.get(getConnectionToken());
+  // Synthetic time must also govern model timestamps in this owned test process.
+  const previousNow = h.connection.base.now;
+  h.connection.base.now = () => h.clock.now();
+  const close = h.close;
+  h.close = async () => {
+    try {
+      await close();
+    } finally {
+      h.connection.base.now = previousNow;
+    }
+  };
   h.get = (path, name) => h.app.get(load(path, name));
   h.writer = h.get('database/research-write.service', 'ResearchWriteService');
   h.actor = async (email) => {
@@ -42,4 +63,4 @@ async function coreHarness() {
   };
   return h;
 }
-module.exports = { coreHarness, load, controllers };
+module.exports = { coreHarness, load, controllers, CoreTestModule };
