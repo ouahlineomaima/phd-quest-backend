@@ -41,7 +41,7 @@ class TestClock extends AuthClock {
     this.instant += ms;
   }
 }
-async function harness(extra = {}, testImports = []) {
+async function harness(extra = {}, testImports = [], targetUri, listenPort = 0) {
   const seed = new URL(process.env.AUTH_TEST_MONGODB_URI ?? '');
   assert.equal(
     seed.pathname,
@@ -50,14 +50,21 @@ async function harness(extra = {}, testImports = []) {
   );
   assert.ok(['127.0.0.1', 'localhost', 'mongodb'].includes(seed.hostname));
   seed.pathname = '/phd_quest_auth_test_' + randomBytes(16).toString('hex');
-  const uri = seed.href,
+  if (targetUri) {
+    const target = new URL(targetUri);
+    assert.equal(target.protocol, seed.protocol);
+    assert.equal(target.host, seed.host);
+    assert.match(target.pathname, /^\/phd_quest_auth_test_[a-f0-9]{32}$/);
+    assert.equal(target.searchParams.has('dbName'), false);
+  }
+  const uri = targetUri ?? seed.href,
     owner = await reserveDatabase(uri),
     clock = new TestClock();
   let app;
   try {
     const env = environment({ ...extra, AUTH_MONGODB_URI: uri, AUTH_TEST_OWNER: owner });
     app = await createAuthApplication(env, clock, false, testImports);
-    await app.listen(0, '127.0.0.1');
+    await app.listen(listenPort, '127.0.0.1');
     const base = await app.getUrl();
     return {
       app,

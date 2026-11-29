@@ -1,8 +1,10 @@
+const { test } = require('node:test');
+const { ownedFetch } = require('../research-isolation/legacy.cjs');
 const { isolated } = require('../safety/isolated.cjs');
 const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
-const { calendarDates } = require('../../dist/common/calendar');
-(async () => {
+const { calendarDates } = require('../../dist-auth/common/calendar');
+test('progress HTTP regression', async () => {
   const uri = new URL(process.env.MONGODB_URI);
   uri.pathname = '/phd_quest_stage4_' + randomUUID().replaceAll('-', '');
   const own = await isolated(uri.toString());
@@ -15,13 +17,13 @@ const { calendarDates } = require('../../dist/common/calendar');
       'Use an empty, owned test database',
     );
     const post = (url, data) =>
-      fetch(base + url, {
+      ownedFetch(base + url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(data),
       });
     const patch = (id, task, action, data = {}) =>
-      fetch(`${base}/weekly-plans/${id}/tasks/${task}/${action}`, {
+      ownedFetch(`${base}/weekly-plans/${id}/tasks/${task}/${action}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(data),
@@ -35,7 +37,7 @@ const { calendarDates } = require('../../dist/common/calendar');
     const imported = await post('/weekly-plans/import/confirm', fixture);
     assert.equal(imported.status, 201);
     const plan = await imported.json();
-    assert.equal((await (await fetch(base + '/gamification/summary')).json()).totalXp, 0);
+    assert.equal((await (await ownedFetch(base + '/gamification/summary')).json()).totalXp, 0);
     assert.equal(
       (await patch(plan.id, fixture.tasks[0].id, 'complete', { actualMinutes: -1 })).status,
       400,
@@ -91,7 +93,4 @@ const { calendarDates } = require('../../dist/common/calendar');
   } finally {
     await own.cleanup();
   }
-})().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
 });

@@ -1,4 +1,5 @@
-﻿const { test } = require('node:test'),
+const { ownedFetch, portableData } = require('../research-isolation/legacy.cjs');
+const { test } = require('node:test'),
   assert = require('node:assert/strict'),
   { randomUUID } = require('node:crypto'),
   { spawnSync } = require('node:child_process');
@@ -47,15 +48,15 @@ test('Stage 1: isolated concurrency, browser write boundary and atomic restore',
     own = await isolated(address);
     const { app, connection, base } = own;
     const Backup =
-        require('../../dist/modules/backup/business/services/backup.service').BackupService,
+        require('../../dist-auth/modules/backup/business/services/backup.service').BackupService,
       Repo =
-        require('../../dist/modules/backup/persistence/repositories/backup.repository').BackupRepository,
+        require('../../dist-auth/modules/backup/persistence/repositories/backup.repository').BackupRepository,
       backup = app.get(Backup);
     const revision = async () =>
       (await connection.collection('_application_control').findOne({ _id: 'writes' }))?.revision ??
       0;
     async function call(path, method = 'GET', body, version, status = 200) {
-      const response = await fetch(base + path, {
+      const response = await ownedFetch(base + path, {
         method,
         headers: headers(version),
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -73,16 +74,16 @@ test('Stage 1: isolated concurrency, browser write boundary and atomic restore',
       },
     );
     await t.test(
-      'trusted-origin and originless JSON creates; GET and DTO errors still work',
+      'authenticated trusted-origin JSON creates; GET and DTO errors still work',
       async () => {
-        const response = await fetch(base + '/supervisors', {
+        const response = await ownedFetch(base + '/supervisors', {
           method: 'POST',
-          headers: { ...headers(), origin: 'http://localhost:4200' },
+          headers: { ...headers(), origin: 'http://localhost:3199' },
           body: JSON.stringify({ name: 'Trusted supervisor' }),
         });
         assert.equal(response.status, 201);
         profile = await response.json();
-        assert.equal(response.headers.get('access-control-allow-origin'), 'http://localhost:4200');
+        assert.equal(response.headers.get('access-control-allow-origin'), 'http://localhost:3199');
         category = await call(
           '/research-skills/categories',
           'POST',
@@ -128,9 +129,9 @@ test('Stage 1: isolated concurrency, browser write boundary and atomic restore',
           'https://untrusted.example',
           'null',
           'not an origin',
-          'http://localhost:4200/',
-          'http://localhost:4200.evil.example',
-          'http://localhost:4200, https://evil.example',
+          'http://localhost:3199/',
+          'http://localhost:3199.evil.example',
+          'http://localhost:3199, https://evil.example',
         ]) {
           for (const [path, method, body] of [
             ['/supervisors', 'POST', { name: 'Forbidden' }],
@@ -141,13 +142,16 @@ test('Stage 1: isolated concurrency, browser write boundary and atomic restore',
             ['/anything', 'DELETE', {}],
             ['/anything', 'PROPPATCH', {}],
           ]) {
-            const r = await fetch(base + path, {
+            const r = await ownedFetch(base + path, {
               method,
               headers: { ...headers(), origin },
               body: JSON.stringify(body),
             });
-            assert.equal(r.status, 403);
-            assert.equal((await r.json()).code, 'UNTRUSTED_ORIGIN');
+            assert.equal(r.status, path === '/anything' ? 404 : 403);
+            assert.equal(
+              (await r.json()).code,
+              path === '/anything' ? 'NOT_FOUND' : 'UNTRUSTED_AUTH_REQUEST',
+            );
           }
         }
         assert.equal(await revision(), rev);
@@ -165,14 +169,14 @@ test('Stage 1: isolated concurrency, browser write boundary and atomic restore',
           { 'content-type': 'multipart/form-data; boundary=owned' },
           {},
         ]) {
-          const r = await fetch(base + '/supervisors', {
+          const r = await ownedFetch(base + '/supervisors', {
             method: 'POST',
             headers: extra,
             body: 'name=Forbidden',
           });
-          assert.equal(r.status, 415);
+          assert.equal(r.status, 403);
         }
-        const r = await fetch(base + '/research-skills/initialize', {
+        const r = await ownedFetch(base + '/research-skills/initialize', {
           method: 'POST',
           headers: { ...headers(), 'sec-fetch-site': 'cross-site' },
           body: '{}',
@@ -186,7 +190,7 @@ test('Stage 1: isolated concurrency, browser write boundary and atomic restore',
       const before = (await backup.export()).data,
         rev = await revision();
       await call('/research-skills/' + skill.id, 'PATCH', { name: 'Forbidden' }, undefined, 428);
-      const r = await fetch(base + '/supervisors/' + profile.id, {
+      const r = await ownedFetch(base + '/supervisors/' + profile.id, {
         method: 'PATCH',
         headers: { ...headers(), 'if-match': '*' },
         body: '{}',
@@ -234,7 +238,7 @@ test('Stage 1: isolated concurrency, browser write boundary and atomic restore',
         goalA = await call('/goals', 'POST', { title: 'Goal A', type: 'research' }, undefined, 201);
         goalB = await call('/goals', 'POST', { title: 'Goal B', type: 'research' }, undefined, 201);
         const send = (goal) =>
-          fetch(base + '/research-skills/' + skill.id, {
+          ownedFetch(base + '/research-skills/' + skill.id, {
             method: 'PATCH',
             headers: headers(skill.editVersion),
             body: JSON.stringify({
@@ -426,7 +430,19 @@ test('Stage 1: isolated concurrency, browser write boundary and atomic restore',
         assert.ok(!('editVersion' in saved.data.researchSkills[0]));
         const preview = await backup.preview(saved);
         await backup.restore({ backup: saved, ...preview, confirmation: 'REPLACE ALL DATA' });
-        assert.deepEqual((await backup.export()).data, saved.data);
+        assert.deepEqual(portableData((await backup.export()).data), portableData(saved.data));
+        const restored = (await backup.export()).data;
+        const remapped = (section, row) => ({
+          ...row,
+          id: restored[section][saved.data[section].findIndex((r) => r.id === row.id)].id,
+        });
+        const priorSkillId = skill.id;
+        skill = remapped('researchSkills', skill);
+        other = remapped('researchSkills', other);
+        category = remapped('skillCategories', category);
+        profile = remapped('supervisors', profile);
+        meeting = remapped('supervisorMeetings', meeting);
+        await call('/research-skills/' + priorSkillId, 'GET', undefined, undefined, 404);
         const current = await call('/research-skills/' + skill.id);
         assert.notEqual(current.editVersion, old);
         await call(
@@ -460,7 +476,7 @@ test('Stage 1: isolated concurrency, browser write boundary and atomic restore',
         } finally {
           repo.replace = replace;
         }
-        assert.deepEqual((await backup.export()).data, saved.data);
+        assert.deepEqual(portableData((await backup.export()).data), portableData(saved.data));
         assert.equal(
           (await call('/supervisor-meetings/' + meeting.id)).editVersion,
           current.editVersion,

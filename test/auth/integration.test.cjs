@@ -217,7 +217,7 @@ test('registration, verification, recovery and transaction invariants', async (t
     },
   );
   await t.test(
-    'only auth collections exist; no research revision created; indexes enforce uniqueness',
+    'only approved runtime collections exist; no research records/revision are seeded; indexes enforce uniqueness',
     async () => {
       const collections = (await h.repo.connection.db.listCollections().toArray()).map(
         (c) => c.name,
@@ -226,6 +226,8 @@ test('registration, verification, recovery and transaction invariants', async (t
         collections.sort(),
         [
           '_test_owner',
+          ...require('../../dist-auth/database/research-scope').CORE_COLLECTIONS,
+          ...require('../../dist-auth/database/research-scope').ACTIVITY_COLLECTIONS,
           'auth_users',
           'auth_identities',
           'auth_sessions',
@@ -278,23 +280,20 @@ test('expiry, revocation, reset/login race and runtime protections', async (t) =
       );
     },
   );
-  await t.test(
-    'auth composition excludes all legacy research routes and Google defaults disabled',
-    async () => {
-      for (const path of [
-        '/weekly-plans',
-        '/goals',
-        '/roadmap',
-        '/backup/export',
-        '/research-skills',
-        '/focus-sessions',
-      ])
-        assert.equal((await a.request(path)).status, 404);
-      const b = h.client();
-      await b.flow();
-      assert.equal((await b.request('/auth/google/start', {})).status, 503);
-    },
-  );
+  await t.test('research routes require authentication and Google defaults disabled', async () => {
+    for (const path of [
+      '/weekly-plans',
+      '/goals',
+      '/roadmap',
+      '/backup/export',
+      '/research-skills',
+      '/focus-sessions',
+    ])
+      assert.equal((await h.client().request(path)).status, 401);
+    const b = h.client();
+    await b.flow();
+    assert.equal((await b.request('/auth/google/start', {})).status, 503);
+  });
   await t.test('bounded touch slides idle and never exceeds absolute expiration', async () => {
     const raw = a.jar.get('phdq_auth_session'),
       initial = await h.repo.sessionByHash(digest(raw));

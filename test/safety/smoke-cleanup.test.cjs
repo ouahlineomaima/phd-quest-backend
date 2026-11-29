@@ -25,9 +25,10 @@ test('an early isolated smoke assertion still closes its API and removes only it
   );
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /Injected isolated smoke failure after confirmation/);
+  uri.pathname = '/phd_quest_auth_test_' + name.slice(-32);
   const after = await mongoose.createConnection(uri.toString()).asPromise();
   try {
-    assert.equal(after.name, name);
+    assert.equal(after.name, 'phd_quest_auth_test_' + name.slice(-32));
     assert.equal(
       (await after.db.listCollections().toArray()).length,
       0,

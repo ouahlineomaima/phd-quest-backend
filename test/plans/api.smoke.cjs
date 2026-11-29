@@ -1,3 +1,4 @@
+const { ownedFetch } = require('../research-isolation/legacy.cjs');
 // Opt-in owned API smoke test. No external application or real database is accepted.
 if (!process.argv.includes('--isolated')) {
   console.error(
@@ -10,7 +11,7 @@ const { randomUUID } = require('node:crypto');
 const mongoose = require('mongoose');
 const {
   calendarDates,
-} = require('../../dist/modules/weekly-plans/business/services/plan-validation');
+} = require('../../dist-auth/modules/weekly-plans/business/services/plan-validation');
 const example = require('../../docs/contracts/weekly-plan.v1.example.json');
 
 (async () => {
@@ -21,7 +22,7 @@ const example = require('../../docs/contracts/weekly-plan.v1.example.json');
   const marker = `Phase 4 API validation ${randomUUID()}`;
   const collection = connection.db.collection('weekly_plans');
   const post = (endpoint, body) =>
-    fetch(`${base}/weekly-plans/import/${endpoint}`, {
+    ownedFetch(`${base}/weekly-plans/import/${endpoint}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: typeof body === 'string' ? body : JSON.stringify(body),
@@ -84,7 +85,7 @@ const example = require('../../docs/contracts/weekly-plan.v1.example.json');
     const duplicate = await post('preview', plan);
     assert.equal((await duplicate.json()).canImport, false);
     const complete = () =>
-      fetch(`${base}/weekly-plans/${saved.id}/tasks/${saved.tasks[0].id}/complete`, {
+      ownedFetch(`${base}/weekly-plans/${saved.id}/tasks/${saved.tasks[0].id}/complete`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ actualMinutes: 35 }),
@@ -99,27 +100,29 @@ const example = require('../../docs/contracts/weekly-plan.v1.example.json');
     const conflict = await post('confirm', plan);
     assert.equal(conflict.status, 409);
     assert.equal((await conflict.json()).code, 'WEEK_EXISTS');
-    const detail = await fetch(`${base}/weekly-plans/${saved.id}`);
+    const detail = await ownedFetch(`${base}/weekly-plans/${saved.id}`);
     assert.equal(detail.status, 200);
     const retrieved = await detail.json();
     assert.equal(retrieved.tasks[0].status, 'completed');
     assert.equal(retrieved.tasks[0].actualMinutes, 35);
     assert.equal(retrieved.tasks[0].completedAt, when);
-    const descriptionUrl = `${base}/weekly-plans/${saved.id}/tasks/${saved.tasks[0].id}/description`;
+    let descriptionUrl = `${base}/weekly-plans/${saved.id}/tasks/${saved.tasks[0].id}/description`;
     const describe = (body, url = descriptionUrl) =>
-      fetch(url, {
+      ownedFetch(url, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
-    const historyBefore = await Promise.all(
-      ['xp_transactions', 'daily_activity'].map((name) =>
-        connection
-          .collection(name)
-          .find({}, { projection: { __v: 0 } })
-          .toArray(),
-      ),
-    );
+    const history = () =>
+      Promise.all(
+        ['xp_transactions', 'daily_activity'].map((name) =>
+          connection
+            .collection(name)
+            .find({}, { projection: { __v: 0 } })
+            .toArray(),
+        ),
+      );
+    const historyBefore = await history();
     for (const body of [
       {},
       { description: null },
@@ -145,7 +148,10 @@ const example = require('../../docs/contracts/weekly-plan.v1.example.json');
       description: 'Read the methods.\nRecord the evidence.',
     });
     assert.deepEqual(described.tasks.slice(1), retrieved.tasks.slice(1));
-    const { BackupService } = require('../../dist/modules/backup/business/services/backup.service');
+    assert.deepEqual(await history(), historyBefore);
+    const {
+      BackupService,
+    } = require('../../dist-auth/modules/backup/business/services/backup.service');
     const backup = ownedApp.app.get(BackupService);
     const exported = await backup.export();
     assert.equal(
@@ -154,8 +160,15 @@ const example = require('../../docs/contracts/weekly-plan.v1.example.json');
     );
     const previewBackup = await backup.preview(exported);
     await backup.restore({ backup: exported, ...previewBackup, confirmation: 'REPLACE ALL DATA' });
+    const restoredPlan = (await backup.export()).data.weeklyPlans.find(
+      (item) => item.weekId === saved.weekId,
+    );
+    assert.notEqual(restoredPlan.id, saved.id);
+    saved.id = restoredPlan.id;
+    descriptionUrl = `${base}/weekly-plans/${saved.id}/tasks/${saved.tasks[0].id}/description`;
+    const restoredHistoryBefore = await history();
     assert.equal(
-      (await (await fetch(`${base}/weekly-plans/${saved.id}`)).json()).tasks[0].description,
+      (await (await ownedFetch(`${base}/weekly-plans/${saved.id}`)).json()).tasks[0].description,
       described.tasks[0].description,
     );
     const removed = await (await describe({ description: '   ' })).json();
@@ -166,31 +179,21 @@ const example = require('../../docs/contracts/weekly-plan.v1.example.json');
         Object.entries(retrieved.tasks[0]).filter(([key]) => key !== 'description'),
       ),
     );
-    assert.deepEqual(
-      await Promise.all(
-        ['xp_transactions', 'daily_activity'].map((name) =>
-          connection
-            .collection(name)
-            .find({}, { projection: { __v: 0 } })
-            .toArray(),
-        ),
-      ),
-      historyBefore,
-    );
+    assert.deepEqual(await history(), restoredHistoryBefore);
     console.log(
       'PASS: optional task descriptions validate, edit and clear without changing progress/history; backup/restore preserves descriptions.',
     );
-    const list = await (await fetch(`${base}/weekly-plans`)).json();
+    const list = await (await ownedFetch(`${base}/weekly-plans`)).json();
     assert.ok(list.some((item) => item.id === saved.id));
     assert.ok(list.every((item) => !('tasks' in item)));
     assert.ok(
       list.every((item, index) => index === 0 || list[index - 1].startDate >= item.startDate),
     );
     assert.equal(
-      (await fetch(`${base}/weekly-plans/${new mongoose.Types.ObjectId()}`)).status,
+      (await ownedFetch(`${base}/weekly-plans/${new mongoose.Types.ObjectId()}`)).status,
       404,
     );
-    assert.equal((await fetch(`${base}/weekly-plans/not-an-id`)).status, 400);
+    assert.equal((await ownedFetch(`${base}/weekly-plans/not-an-id`)).status, 400);
     const indexes = await collection.indexes();
     assert.ok(indexes.some((index) => index.unique && index.key.weekId === 1));
     console.log(

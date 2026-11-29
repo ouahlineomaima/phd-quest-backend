@@ -5,7 +5,8 @@ const require = createRequire(import.meta.url);
 require('./runtime.cjs').assertRuntime();
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = process.argv.slice(2);
-if (options.some((option) => option !== '--no-build')) throw new Error('Use only --no-build.');
+if (options.some((option) => !['--no-build', '--full'].includes(option)))
+  throw new Error('Use --no-build and/or --full.');
 // The seed is never written; each harness reserves and proves its own UUID database.
 const seed = new URL(process.env.AUTH_TEST_MONGODB_URI ?? '');
 if (
@@ -47,4 +48,28 @@ run([
   'test/meetings/meetings.check.cjs',
   'test/skills/skills.test.cjs',
   'test/research/{goals,roadmap,roadmap-import,connected-progress,preparation-camp,achievements}.check.cjs',
+  ...(options.includes('--full')
+    ? [
+        'test/unit/*.test.cjs',
+        'test/http/*.test.cjs',
+        'test/contracts/*.test.cjs',
+        'test/meetings/time.test.cjs',
+        'test/research/dashboard.test.cjs',
+        'test/stage3/diagnostics.test.cjs',
+        'test/stage4/*.test.cjs',
+        'test/integration/*.integration.cjs',
+        'test/stage4/*.integration.cjs',
+        'test/safety/{stage1,stage2,smoke-cleanup}.test.cjs',
+        'test/stage3/compatibility.test.cjs',
+        'test/research/api.check.cjs',
+        'test/progress/api.check.cjs',
+      ]
+    : []),
 ]);
+if (options.includes('--full')) {
+  const { randomUUID } = await import('node:crypto');
+  const smoke = new URL(seed);
+  smoke.pathname = '/phd_quest_smoke_' + randomUUID().replaceAll('-', '');
+  process.env.SMOKE_MONGODB_URI = smoke.href;
+  run(['test/plans/api.smoke.cjs', '--isolated']);
+}

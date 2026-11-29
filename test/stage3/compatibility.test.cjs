@@ -1,3 +1,4 @@
+const { ownedFetch, portableData } = require('../research-isolation/legacy.cjs');
 const { test } = require('node:test'),
   assert = require('node:assert/strict'),
   { randomUUID } = require('node:crypto');
@@ -9,7 +10,7 @@ test('owned workspace retains Focus manual application, XP, streak history and o
     uri.pathname = '/phd_quest_stage2_' + randomUUID().replaceAll('-', '');
     own = await isolated(uri.toString());
     const call = async (path, method = 'GET', body, status = 200) => {
-      const response = await fetch(own.base + path, {
+      const response = await ownedFetch(own.base + path, {
         method,
         headers: { 'content-type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -47,13 +48,15 @@ test('owned workspace retains Focus manual application, XP, streak history and o
     await call('/weekly-plans/' + plan.id + '/tasks/focus-task/complete', 'PATCH', {});
     await call('/weekly-plans/' + plan.id + '/tasks/focus-task/complete', 'PATCH', {});
     assert.equal(await own.connection.collection('xp_transactions').countDocuments(), 1);
-    const { BackupService } = require('../../dist/modules/backup/business/services/backup.service'),
+    const {
+        BackupService,
+      } = require('../../dist-auth/modules/backup/business/services/backup.service'),
       backup = own.app.get(BackupService),
       saved = await backup.export();
     assert.equal(saved.data.focusSessions.length, 1);
     let preview = await backup.preview(saved);
     await backup.restore({ backup: saved, ...preview, confirmation: 'REPLACE ALL DATA' });
-    assert.deepEqual((await backup.export()).data, saved.data);
+    assert.deepEqual(portableData((await backup.export()).data), portableData(saved.data));
     const old = structuredClone(saved);
     for (const section of [
       'focusSessions',
@@ -68,9 +71,15 @@ test('owned workspace retains Focus manual application, XP, streak history and o
     preview = await backup.preview(old);
     await backup.restore({ backup: old, ...preview, confirmation: 'REPLACE ALL DATA' });
     const restored = await backup.export();
-    assert.deepEqual(restored.data.xpTransactions, saved.data.xpTransactions);
-    assert.deepEqual(restored.data.dailyActivity, saved.data.dailyActivity);
-    assert.deepEqual(restored.data.weeklyPlans, saved.data.weeklyPlans);
+    assert.deepEqual(
+      portableData(restored.data).xpTransactions,
+      portableData(saved.data).xpTransactions,
+    );
+    assert.deepEqual(
+      portableData(restored.data).dailyActivity,
+      portableData(saved.data).dailyActivity,
+    );
+    assert.deepEqual(portableData(restored.data).weeklyPlans, portableData(saved.data).weeklyPlans);
     assert.equal(restored.data.focusSessions.length, 0);
   } finally {
     if (own) await own.cleanup();

@@ -92,7 +92,7 @@ test('timer contract keeps the approved per-user active-session invariant across
   assert.equal(active.unique, true);
   assert.deepEqual(active.partialFilterExpression, { activeSlot: 'workspace' });
 });
-test('persistent auth-dev refuses research collections before any initialization write', async () => {
+test('persistent auth-dev refuses an unmarked database before any initialization write', async () => {
   const {
     AuthRepository,
   } = require('../../dist-auth/modules/auth/persistence/repositories/auth.repository');
@@ -100,7 +100,11 @@ test('persistent auth-dev refuses research collections before any initialization
   repository.settings = { value: { mode: 'auth-dev', database: 'phd_quest_auth_dev' } };
   repository.connection = {
     name: 'phd_quest_auth_dev',
-    db: { listCollections: () => ({ toArray: async () => [{ name: 'weekly_plans' }] }) },
+    collection: () => ({ findOne: async () => null }),
+    db: {
+      listCollections: () => ({ toArray: async () => [{ name: 'weekly_plans' }] }),
+      collection: () => ({ findOne: async () => null }),
+    },
   };
-  await assert.rejects(repository.onModuleInit(), /unrelated collections/);
+  await assert.rejects(repository.onModuleInit(), /lacks its marker/);
 });

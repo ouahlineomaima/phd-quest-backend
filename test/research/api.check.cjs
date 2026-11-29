@@ -1,16 +1,18 @@
+const { test } = require('node:test');
+const { ownedFetch } = require('../research-isolation/legacy.cjs');
 const { isolated } = require('../safety/isolated.cjs');
 const { randomUUID } = require('node:crypto');
 // Run only against a separately started API using an owned validation database.
 const assert = require('node:assert/strict'),
   mongoose = require('mongoose');
-(async () => {
+test('research HTTP regression', async () => {
   const uri = new URL(process.env.MONGODB_URI);
   uri.pathname = '/phd_quest_stage4_' + randomUUID().replaceAll('-', '');
   const own = await isolated(uri.toString());
   const base = new URL(own.base),
     db = own.connection;
   const call = async (path, method = 'GET', body, status = 200) => {
-    const r = await fetch(base.href.replace(/\/$/, '') + '/' + path, {
+    const r = await ownedFetch(base.href.replace(/\/$/, '') + '/' + path, {
       method,
       headers: { 'content-type': 'application/json' },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -138,7 +140,4 @@ const assert = require('node:assert/strict'),
   } finally {
     await own.cleanup();
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
 });

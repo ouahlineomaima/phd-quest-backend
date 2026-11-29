@@ -3,10 +3,6 @@ const { legacyHarness, ownedFetch, portableData } = require('../research-isolati
 const assert = require('node:assert/strict');
 const load = (path, name) => require('../../dist-auth/' + path)[name];
 const Roadmap = load('modules/roadmap/business/services/roadmap.service', 'RoadmapService'),
-  Repository = load(
-    'modules/roadmap/persistence/repositories/roadmap.repository',
-    'RoadmapRepository',
-  ),
   Backup = load('modules/backup/business/services/backup.service', 'BackupService'),
   Goals = load('modules/goals/business/services/goals.service', 'GoalsService'),
   Importer = load(
@@ -23,7 +19,6 @@ test('preparation camp progression, titles and v1 compatibility', async (t) => {
   try {
     const roadmap = app.get(Roadmap),
       backup = app.get(Backup),
-      repo = app.get(Repository),
       goals = app.get(Goals),
       importer = app.get(Importer),
       connection = app.get(require('@nestjs/mongoose').getConnectionToken());
@@ -186,23 +181,41 @@ test('preparation camp progression, titles and v1 compatibility', async (t) => {
       (await roadmap.detail(2)).checkpoints[0].evidence,
       'Retain this already-recorded work',
     );
-    await t.test(
-      'additive startup upgrade preserves advanced progression',
-      { skip: 'Mission 3 owns default initialization; original assertions retained' },
-      async () => {
-        // Exercise the additive startup upgrade and the former dual-current camp state.
-        await connection.collection('roadmap_levels').deleteOne({ levelNumber: 0 });
-        await Promise.all([repo.onModuleInit(), repo.onModuleInit()]);
-        assert.equal((await roadmap.detail(0)).status, 'current');
-        assert.equal((await roadmap.detail(2)).status, 'locked');
-        await backup.export();
-        await roadmap.checkpoint(0, 'research-environment-ready', { completed: true });
-        await roadmap.complete(0);
-        assert.equal((await roadmap.detail(2)).status, 'current');
-        await repo.onModuleInit();
-        assert.equal((await roadmap.detail(2)).status, 'current');
-      },
-    );
+    await t.test('explicit additive initialization preserves advanced progression', async () => {
+      const legacyOwn = await legacyHarness({ seed: false });
+      try {
+        // An unmarked synthetic twelve-level journey, not a user restore intent.
+        const rows = await connection
+          .collection('roadmap_levels')
+          .find({ levelNumber: { $gt: 0 } })
+          .toArray();
+        await legacyOwn.connection.collection('roadmap_levels').insertMany(rows);
+        const legacyRoadmap = legacyOwn.app.get(Roadmap);
+        const initialize = async () => {
+          const response = await legacyOwn.fetch(legacyOwn.base + '/research/initialization', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: '{}',
+          });
+          assert.equal(response.status, 201, JSON.stringify(await response.json()));
+        };
+        await Promise.all([initialize(), initialize()]);
+        assert.equal((await legacyRoadmap.detail(0)).status, 'current');
+        assert.equal((await legacyRoadmap.detail(2)).status, 'locked');
+        await legacyOwn.app.get(Backup).export();
+        await legacyRoadmap.checkpoint(0, 'research-environment-ready', { completed: true });
+        await legacyRoadmap.complete(0);
+        assert.equal((await legacyRoadmap.detail(2)).status, 'current');
+        assert.equal(
+          (await legacyRoadmap.detail(2)).checkpoints[0].evidence,
+          'Retain this already-recorded work',
+        );
+        await initialize();
+        assert.equal((await legacyRoadmap.detail(2)).status, 'current');
+      } finally {
+        await legacyOwn.cleanup();
+      }
+    });
     const sample = require('../../docs/contracts/roadmap.v1.example.json'),
       oldSample = structuredClone(sample);
     oldSample.levels = oldSample.levels.filter((l) => l.levelNumber > 0);

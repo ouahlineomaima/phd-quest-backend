@@ -31,9 +31,9 @@ test('Focus aggregates retain Node calendar semantics at DST, midnight and Sunda
     own = await isolated(uri.toString());
     const {
         FocusSessionsService,
-      } = require('../../dist/modules/focus-sessions/business/services/focus-sessions.service'),
-      { ApplicationClock, localDateAt } = require('../../dist/common/application-clock'),
-      { sundayWeek } = require('../../dist/modules/dashboard/business/services/sunday-week');
+      } = require('../../dist-auth/modules/focus-sessions/business/services/focus-sessions.service'),
+      { ApplicationClock, localDateAt } = require('../../dist-auth/common/application-clock'),
+      { sundayWeek } = require('../../dist-auth/modules/dashboard/business/services/sunday-week');
     const now = new Date('2026-11-01T06:30:00Z'),
       clock = own.app.get(ApplicationClock);
     clock.now = () => now;

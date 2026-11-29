@@ -226,7 +226,7 @@ test('workspace activation, persistence and compatibility', async (t) => {
     },
   );
   await t.test(
-    'new collection allowlist contains no research records or research operational revision',
+    'runtime collection allowlist contains no initialized research records or operational revision',
     async () => {
       const names = (await h.repo.connection.db.listCollections().toArray())
         .map((x) => x.name)
@@ -235,6 +235,8 @@ test('workspace activation, persistence and compatibility', async (t) => {
         names,
         [
           '_test_owner',
+          ...require('../../dist-auth/database/research-scope').CORE_COLLECTIONS,
+          ...require('../../dist-auth/database/research-scope').ACTIVITY_COLLECTIONS,
           'auth_users',
           'auth_identities',
           'auth_sessions',
@@ -414,7 +416,7 @@ test('workspace authorization and safe current-workspace contract', async (t) =>
     },
   );
   await t.test(
-    'disabled and unauthenticated callers get 401; auth-only composition still has no research routes',
+    'disabled and unauthenticated callers cannot access workspace or research routes',
     async () => {
       await h.repo.transaction((tx) => h.users.disable(userB._id, tx));
       assert.equal((await b.request('/workspaces/current')).status, 401);
@@ -427,7 +429,7 @@ test('workspace authorization and safe current-workspace contract', async (t) =>
         '/backup/export',
         '/focus-sessions/current',
       ])
-        assert.equal((await b.request(path)).status, 404);
+        assert.equal((await b.request(path)).status, 401);
       assert.equal((await b.request('/workspaces')).status, 404);
       assert.equal((await b.request('/workspaces/create', {})).status, 404);
     },

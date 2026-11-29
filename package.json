@@ -43,7 +43,9 @@
     "test:workspaces:integration": "node --test test/workspaces/integration.test.cjs",
     "test:research-isolation:unit": "node --test test/research-isolation/unit.test.cjs",
     "test:research-isolation:integration": "node --test test/research-isolation/{integration,concurrency}.test.cjs",
-    "test:research-isolation:mission2": "node scripts/verify-research-isolation.mjs"
+    "test:research-isolation:mission2": "node scripts/verify-research-isolation.mjs",
+    "test:research-isolation:mission3": "node scripts/verify-research-isolation.mjs --full",
+    "test:research-isolation:browser": "node --test test/research-isolation/runtime.browser.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",

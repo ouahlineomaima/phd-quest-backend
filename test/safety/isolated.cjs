@@ -1,6 +1,7 @@
 ﻿// Creates its own API and verifies an empty, explicitly named UUID database before any write.
 const assert = require('node:assert/strict');
-const { reserveDatabase, releaseDatabase } = require('./owned-database.cjs');
+const { legacyHarness } = require('../research-isolation/legacy.cjs');
+const mongoose = require('mongoose');
 require('reflect-metadata');
 const pattern = /^phd_quest_(smoke|stage1|stage2|stage3|stage4)_[a-f0-9]{32}$/;
 function target(uri, api) {
@@ -26,57 +27,25 @@ function target(uri, api) {
 }
 async function isolated(uri, extra = {}) {
   const name = target(uri);
-  await reserveDatabase(uri);
-  let app;
-  async function cleanup() {
-    try {
-      if (app) await app.close();
-    } finally {
-      await releaseDatabase(uri);
-    }
-  }
+  // Keep the legacy requested-target nonempty refusal; runtime mutations use the
+  // corresponding owned auth-test UUID, subject to both namespace/marker guards.
+  const preflight = await mongoose.createConnection(uri).asPromise();
   try {
-    const { NestFactory } = require('@nestjs/core'),
-      { Module } = require('@nestjs/common'),
-      { ConfigModule, ConfigService } = require('@nestjs/config'),
-      { getConnectionToken } = require('@nestjs/mongoose');
-    const { DatabaseModule } = require('../../dist/database/database.module'),
-      { BackupModule } = require('../../dist/modules/backup/backup.module'),
-      { DashboardModule } = require('../../dist/modules/dashboard/dashboard.module'),
-      { HealthModule } = require('../../dist/modules/health/health.module');
-    const { validateEnvironment } = require('../../dist/config/environment'),
-      { configureApi } = require('../../dist/common/configure-api');
-    class Owned {}
-    Module({
-      imports: [
-        ConfigModule.forRoot({
-          isGlobal: true,
-          ignoreEnvFile: true,
-          ignoreEnvVars: true,
-          load: [
-            () =>
-              validateEnvironment({ ...process.env, ...extra, MONGODB_URI: uri, NODE_ENV: 'test' }),
-          ],
-        }),
-        DatabaseModule,
-        BackupModule,
-        DashboardModule,
-        HealthModule,
-      ],
-    })(Owned);
-    app = await NestFactory.create(Owned, { logger: false, bodyParser: false });
-    assert.equal(app.get(getConnectionToken()).name, name);
-    configureApi(app, app.get(ConfigService));
-    await app.listen(0, '127.0.0.1');
-    return {
-      app,
-      connection: app.get(getConnectionToken()),
-      base: `http://127.0.0.1:${app.getHttpServer().address().port}/api`,
-      cleanup,
-    };
-  } catch (error) {
-    await cleanup();
-    throw error;
+    assert.equal(
+      (await preflight.db.listCollections().toArray()).length,
+      0,
+      'Requested database must be empty',
+    );
+  } finally {
+    await preflight.close();
   }
+  const ownedUri = new URL(uri);
+  ownedUri.pathname = '/phd_quest_auth_test_' + name.slice(-32);
+  const own = await legacyHarness({ uri: ownedUri.toString() });
+  if (extra.APP_TIMEZONE)
+    own.app
+      .get(require('../../dist-auth/common/application-clock').ApplicationClock)
+      .config.set('APP_TIMEZONE', extra.APP_TIMEZONE);
+  return own;
 }
 module.exports = { target, isolated };

@@ -36,8 +36,8 @@ async function ownedFetch(url, options = {}) {
     },
   });
 }
-async function legacyHarness({ seed = true } = {}) {
-  const h = await coreHarness(),
+async function legacyHarness({ seed = true, uri } = {}) {
+  const h = await coreHarness(true, uri),
     actor = await h.actor('legacy-fixture@example.test');
   h.app.get(ApplicationClock).now = () => new Date();
   const originalApp = h.app;
@@ -131,6 +131,7 @@ async function legacyHarness({ seed = true } = {}) {
         if (key === 'get')
           return (token) => {
             if (token === 'DatabaseConnection') return connection;
+            if (token?.name === 'ConfigService') return h.app.get(ApplicationClock).config;
             return scoped(h.app.get(token));
           };
         if (key === 'close') return cleanup;

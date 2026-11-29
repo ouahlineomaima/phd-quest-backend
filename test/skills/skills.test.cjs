@@ -65,7 +65,6 @@ test('Research Skill Tree: isolated lifecycle, manual proficiency, readiness, hi
     const initial = (await backup.export()).data;
     await t.test(
       'read does not seed; explicit concurrent initialization is atomic and idempotent',
-      { skip: 'Mission 3 owns starter initialization; original assertions retained' },
       async () => {
         let state = await tree();
         assert.equal(state.initialized, false);
@@ -407,7 +406,7 @@ test('Research Skill Tree: isolated lifecycle, manual proficiency, readiness, hi
         const state = await tree();
         for (const s of state.skills.filter((s) => !s.archivedAt && s.categoryId !== category.id))
           await call('/' + s.id + '/archive', 'PATCH', {});
-        await call('/initialize', 'POST', {}, 404);
+        await call('/initialize', 'POST', {}, 201);
         const after = await tree();
         assert.equal(after.skills.length, state.skills.length);
         assert.equal(after.initialized, true);

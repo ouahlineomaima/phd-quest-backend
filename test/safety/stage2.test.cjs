@@ -1,9 +1,10 @@
-﻿const { test } = require('node:test'),
+const { ownedFetch, portableData } = require('../research-isolation/legacy.cjs');
+const { test } = require('node:test'),
   assert = require('node:assert/strict'),
   { randomUUID } = require('node:crypto');
 const { isolated } = require('./isolated.cjs'),
   contract = require('../../docs/contracts/domain-values.v1.json');
-const load = (file, name) => require('../../dist/' + file)[name];
+const load = (file, name) => require('../../dist-auth/' + file)[name];
 const Backup = load('modules/backup/business/services/backup.service', 'BackupService'),
   Repo = load('modules/backup/persistence/repositories/backup.repository', 'BackupRepository'),
   Roadmap = load('modules/roadmap/business/services/roadmap.service', 'RoadmapService');
@@ -23,7 +24,7 @@ test('Stage 2: read purity, repository contracts, achievement commands and check
       (await connection.collection('_application_control').findOne({ _id: 'writes' }))?.revision ??
       0;
     const call = async (path, method = 'GET', body, version, status = 200) => {
-      const r = await fetch(base + path, {
+      const r = await ownedFetch(base + path, {
         method,
         headers: {
           'content-type': 'application/json',
@@ -48,10 +49,10 @@ test('Stage 2: read purity, repository contracts, achievement commands and check
           await call('/roadmap');
         }
         assert.equal(await revision(), rev);
-        assert.deepEqual((await backup.export()).data, saved.data);
+        assert.deepEqual(portableData((await backup.export()).data), portableData(saved.data));
         assert.equal((await backup.preview(saved)).revision, preview.revision);
         await backup.restore({ backup: saved, ...preview, confirmation: 'REPLACE ALL DATA' });
-        assert.deepEqual((await backup.export()).data, saved.data);
+        assert.deepEqual(portableData((await backup.export()).data), portableData(saved.data));
       },
     );
     await t.test(
@@ -338,14 +339,23 @@ test('Stage 2: read purity, repository contracts, achievement commands and check
         } finally {
           repo.replace = replace;
         }
-        assert.deepEqual((await backup.export()).data, saved.data);
+        assert.deepEqual(portableData((await backup.export()).data), portableData(saved.data));
         assert.equal(
           (await call('/research-skills/' + skill.id)).editVersion,
           skillBefore.editVersion,
         );
         const fresh = await backup.preview(saved);
         await backup.restore({ backup: saved, ...fresh, confirmation: 'REPLACE ALL DATA' });
-        assert.deepEqual((await backup.export()).data, saved.data);
+        assert.deepEqual(portableData((await backup.export()).data), portableData(saved.data));
+        const restored = (await backup.export()).data;
+        const remapped = (section, row) => ({
+          ...row,
+          id: restored[section][saved.data[section].findIndex((r) => r.id === row.id)].id,
+        });
+        skill = remapped('researchSkills', skill);
+        category = remapped('skillCategories', category);
+        profile = remapped('supervisors', profile);
+        meeting = remapped('supervisorMeetings', meeting);
         assert.notEqual(
           (await call('/research-skills/' + skill.id)).editVersion,
           skillBefore.editVersion,
@@ -369,7 +379,14 @@ test('Stage 2: read purity, repository contracts, achievement commands and check
           for (const ref of row.checkpointRefs) delete ref.checkpointIdentity;
         const preview = await backup.preview(legacy);
         await backup.restore({ backup: legacy, ...preview, confirmation: 'REPLACE ALL DATA' });
-        assert.deepEqual((await backup.export()).data, legacy.data);
+        assert.deepEqual(portableData((await backup.export()).data), portableData(legacy.data));
+        const restored = (await backup.export()).data;
+        const remapped = (section, row) => ({
+          ...row,
+          id: restored[section][legacy.data[section].findIndex((r) => r.id === row.id)].id,
+        });
+        skill = remapped('researchSkills', skill);
+        meeting = remapped('supervisorMeetings', meeting);
         const current = await call('/research-skills/' + skill.id);
         assert.equal(current.associations[0].resolution, 'unverified');
         assert.equal(current.associations[0].completed, false);

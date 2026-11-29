@@ -8,6 +8,10 @@ const ResearchPersistenceModule = load(
   'ResearchPersistenceModule',
 );
 const controllers = [
+  [
+    'research-initialization/api/controllers/research-initialization.controller',
+    'ResearchInitializationController',
+  ],
   ['weekly-plans/api/controllers/task-progress.controller', 'TaskProgressController'],
   ['focus-sessions/api/controllers/focus-sessions.controller', 'FocusSessionsController'],
   ['gamification/api/controllers/gamification.controller', 'GamificationController'],
@@ -30,12 +34,16 @@ Module({
     ResearchPersistenceModule,
     load('modules/workspaces/workspaces.module', 'WorkspacesModule'),
   ],
-  controllers,
+  controllers: [
+    load('modules/goals/api/controllers/goal-migration.controller', 'GoalMigrationController'),
+  ],
 })(CoreTestModule);
-async function coreHarness() {
-  const h = await harness({ AUTH_RATE_SESSION_IP: '1000', AUTH_RATE_SESSION_ACCOUNT: '1000' }, [
-    { module: CoreTestModule },
-  ]);
+async function coreHarness(internalMigration = false, targetUri) {
+  const h = await harness(
+    { AUTH_RATE_SESSION_IP: '1000', AUTH_RATE_SESSION_ACCOUNT: '1000' },
+    [...(internalMigration ? [{ module: CoreTestModule }] : [])],
+    targetUri,
+  );
   h.connection = h.app.get(getConnectionToken());
   // Synthetic time must also govern model timestamps in this owned test process.
   const previousNow = h.connection.base.now;

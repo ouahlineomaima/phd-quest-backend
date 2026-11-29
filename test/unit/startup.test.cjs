@@ -11,8 +11,6 @@ test('real application startup fails fast and safely for invalid configuration',
   assert.equal(child.error, undefined);
   assert.notEqual(child.status, 0);
   const output = child.stdout + child.stderr;
-  assert.match(output, /Invalid environment configuration/);
-  assert.match(output, /MONGODB_URI/);
-  assert.match(output, /PORT/);
+  assert.match(output, /Legacy research startup is disabled/);
   assert.doesNotMatch(output, /sensitive-password/);
 });
