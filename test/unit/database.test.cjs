@@ -25,11 +25,13 @@ test('database uses validated timeouts and retries and disables silent command b
   );
   assert.doesNotMatch(options.connectionErrorFactory(new Error('secret')).message, /secret/);
 });
-test('production disables automatic indexing', () => {
+test('production is refused before connecting; future database options still disable indexing', () => {
+  assert.throws(
+    () => validateEnvironment({ MONGODB_URI: 'mongodb://unused/test', NODE_ENV: 'production' }),
+    /Production startup is disabled/,
+  );
   const options = databaseOptions(
-    new ConfigService(
-      validateEnvironment({ MONGODB_URI: 'mongodb://unused/test', NODE_ENV: 'production' }),
-    ),
+    new ConfigService({ MONGODB_URI: 'mongodb://unused/test', NODE_ENV: 'production' }),
   );
   assert.equal(options.autoIndex, false);
 });

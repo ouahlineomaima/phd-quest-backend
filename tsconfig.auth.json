@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": "./dist-auth", "incremental": false, "declaration": false },
+  "include": [
+    "src/auth-main.ts",
+    "src/auth/**/*.ts",
+    "src/modules/auth/**/*.ts",
+    "src/modules/users/**/*.ts",
+    "src/modules/email/**/*.ts"
+  ],
+  "exclude": ["node_modules", "dist", "dist-auth"]
+}

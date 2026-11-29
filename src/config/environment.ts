@@ -14,6 +14,12 @@ export interface AppEnvironment {
 
 export function validateEnvironment(env: Record<string, unknown>): AppEnvironment {
   const errors: string[] = [];
+  if (env.APP_RUNTIME_MODE !== undefined && env.APP_RUNTIME_MODE !== 'legacy-local')
+    errors.push(
+      'The research application accepts only legacy-local mode; use the separate authentication entry point.',
+    );
+  if (env.NODE_ENV === 'production')
+    errors.push('Production startup is disabled until research authorization is complete.');
   const integer = (key: string, fallback: number, min: number, max: number) => {
     const raw = env[key] ?? fallback;
     const value = typeof raw === 'number' ? raw : /^\d+$/.test(String(raw)) ? Number(raw) : NaN;

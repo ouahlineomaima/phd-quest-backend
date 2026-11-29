@@ -11,7 +11,10 @@
     "src/modules/backup/persistence/repositories/backup.repository.ts",
     "src/modules/goals/**/*.ts",
     "src/modules/weekly-plans/business/services/planning-goals.service.ts",
-    "src/modules/backup/business/services/backup.service.ts"
+    "src/modules/backup/business/services/backup.service.ts",
+    "src/auth/**/*.ts",
+    "src/auth-main.ts",
+    "src/modules/{auth,users,email}/**/*.ts"
   ],
   "templates": [],
   "javascript": [
@@ -28,7 +31,8 @@
     "test/safety/{isolated,owned-database,browser}.cjs",
     "test/stage4/*.cjs",
     "test/plans/planning*.cjs",
-    "test/plans/unified-goals*.cjs"
+    "test/plans/unified-goals*.cjs",
+    "test/auth/*.cjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",

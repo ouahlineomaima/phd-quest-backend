@@ -1,0 +1,222 @@
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { Types } from 'mongoose';
+import { AuthClock } from '../../../../auth/auth-settings';
+import { UsersRepository } from '../../../users/persistence/repositories/users.repository';
+import { UserStatus } from '../../../users/persistence/enums/user-status.enum';
+import { AuthEmailService } from '../../../email/business/services/auth-email';
+import { AuthRepository } from '../../persistence/repositories/auth.repository';
+import { IdentityProvider, TokenPurpose } from '../../persistence/enums/auth.enums';
+import { AuthenticatedIdentity } from '../../api/contracts/auth-context';
+import { PasswordService, validatePassword } from './password.service';
+import { SessionService, invalidLogin } from './session.service';
+import { AuthTokens, invalidAuthToken } from './token.service';
+import { digest, sameSecret, validToken } from './auth-crypto';
+import { AuthEvents } from './auth-events';
+
+export const canonicalEmail = (email: string) => email.trim().toLowerCase();
+export const accepted = () => ({
+  message: 'If eligible, an email with the next steps will arrive shortly.',
+});
+export function duplicateKey(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
+}
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly users: UsersRepository,
+    private readonly repository: AuthRepository,
+    private readonly passwords: PasswordService,
+    private readonly sessions: SessionService,
+    private readonly tokens: AuthTokens,
+    private readonly mail: AuthEmailService,
+    private readonly clock: AuthClock,
+    private readonly events: AuthEvents,
+  ) {}
+  async register(
+    input: { email: string; displayName: string; password: string; passwordConfirmation: string },
+    browser: string,
+  ) {
+    validatePassword(input.password, input.passwordConfirmation);
+    const email = canonicalEmail(input.email),
+      hash = await this.passwords.hash(input.password);
+    try {
+      const delivery = await this.repository.transaction(async (tx) => {
+        if (await this.users.byEmail(email, tx)) return null;
+        const user = await this.users.create(email, input.displayName.trim(), tx);
+        await this.repository.createIdentity(
+          { userId: user._id, provider: IdentityProvider.Password, passwordHash: hash },
+          tx,
+        );
+        return {
+          user,
+          token: await this.tokens.action(user, TokenPurpose.Verification, browser, tx),
+        };
+      });
+      if (delivery)
+        await this.mail.send(email, delivery.user.displayName, delivery.token, 'verification');
+    } catch (error) {
+      if (!duplicateKey(error)) throw error;
+    }
+    return accepted();
+  }
+  async login(emailInput: string, password: string) {
+    const user = await this.users.byEmail(canonicalEmail(emailInput));
+    const identity = user
+      ? await this.repository.identity(user._id, IdentityProvider.Password)
+      : null;
+    if (
+      !(await this.passwords.verify(identity?.passwordHash, password)) ||
+      !user ||
+      !identity ||
+      user.status === UserStatus.Disabled
+    ) {
+      this.events.record('login_failed');
+      invalidLogin();
+    }
+    if (user.status !== UserStatus.Active || !user.emailVerifiedAt)
+      throw new ForbiddenException({
+        code: 'VERIFICATION_REQUIRED',
+        message: 'Verify your email before signing in.',
+      });
+    const upgraded =
+      identity.passwordHash && this.passwords.needsRehash(identity.passwordHash)
+        ? await this.passwords.hash(password)
+        : null;
+    const session = await this.repository.transaction(async (tx) => {
+      const current = await this.users.byId(user._id, tx),
+        credential = await this.repository.identity(user._id, IdentityProvider.Password, tx);
+      if (
+        !current ||
+        current.credentialVersion !== user.credentialVersion ||
+        credential?.passwordHash !== identity.passwordHash
+      )
+        invalidLogin();
+      if (upgraded) await this.repository.replacePassword(identity._id, upgraded, tx);
+      return this.sessions.issue(current, tx);
+    });
+    this.events.record('login_success', user._id.toString());
+    return session;
+  }
+  async resend(
+    email: string,
+    browser: string,
+    purpose: TokenPurpose.Verification | TokenPurpose.Reset,
+  ) {
+    const delivery = await this.repository.transaction(async (tx) => {
+      const user = await this.users.byEmail(canonicalEmail(email), tx);
+      if (
+        !user ||
+        user.status === UserStatus.Disabled ||
+        (purpose === TokenPurpose.Verification && user.status !== UserStatus.Unverified)
+      )
+        return null;
+      if (
+        purpose === TokenPurpose.Reset &&
+        !(await this.repository.identity(user._id, IdentityProvider.Password, tx))
+      )
+        return null;
+      if (!(await this.users.fence(user, tx, false))) return null;
+      return { user, token: await this.tokens.action(user, purpose, browser, tx) };
+    });
+    if (delivery)
+      await this.mail.send(
+        delivery.user.emailNormalized,
+        delivery.user.displayName,
+        delivery.token,
+        purpose === TokenPurpose.Verification ? 'verification' : 'reset',
+      );
+    return accepted();
+  }
+  async verify(raw: string, browser: string, password?: string) {
+    if (!validToken(raw)) invalidAuthToken();
+    const initial = await this.repository.token(digest(raw), TokenPurpose.Verification);
+    if (!initial?.userId) invalidAuthToken();
+    let credentialHash: string | undefined;
+    if (!sameSecret(initial.browserHash, digest(browser))) {
+      const credential = await this.repository.identity(initial.userId, IdentityProvider.Password);
+      if (
+        !password ||
+        !credential?.passwordHash ||
+        !(await this.passwords.verify(credential.passwordHash, password))
+      )
+        throw new ForbiddenException({
+          code: 'VERIFICATION_PROOF_REQUIRED',
+          message: 'Confirm in the requesting browser, or provide the account password.',
+        });
+      credentialHash = credential.passwordHash;
+    }
+    await this.repository.transaction(async (tx) => {
+      const token = await this.repository.token(digest(raw), TokenPurpose.Verification, tx);
+      if (!token?.userId) invalidAuthToken();
+      const user = await this.users.byId(token.userId, tx);
+      if (
+        !user ||
+        user.status !== UserStatus.Unverified ||
+        user.credentialVersion !== token.credentialVersion
+      )
+        invalidAuthToken();
+      if (
+        credentialHash &&
+        (await this.repository.identity(user._id, IdentityProvider.Password, tx))?.passwordHash !==
+          credentialHash
+      )
+        invalidAuthToken();
+      if (
+        !(await this.repository.consume(token, tx)).modifiedCount ||
+        !(await this.users.verify(user, this.clock.now(), tx)).modifiedCount
+      )
+        invalidAuthToken();
+      await this.repository.invalidate(user._id, TokenPurpose.Verification, tx);
+    });
+    this.events.record('email_verified', initial.userId.toString());
+    return { verified: true };
+  }
+  async reset(raw: string, password: string, confirmation: string) {
+    validatePassword(password, confirmation);
+    if (!validToken(raw)) invalidAuthToken();
+    if (!(await this.repository.token(digest(raw), TokenPurpose.Reset))) invalidAuthToken();
+    const hash = await this.passwords.hash(password);
+    await this.repository.transaction(async (tx) => {
+      const token = await this.repository.token(digest(raw), TokenPurpose.Reset, tx);
+      if (!token?.userId) invalidAuthToken();
+      const user = await this.users.byId(token.userId, tx);
+      if (
+        !user ||
+        user.status === UserStatus.Disabled ||
+        user.credentialVersion !== token.credentialVersion
+      )
+        invalidAuthToken();
+      const identity = await this.repository.identity(user._id, IdentityProvider.Password, tx);
+      if (
+        !identity ||
+        !(await this.users.changeCredentialVersion(user, tx)).modifiedCount ||
+        !(await this.repository.consume(token, tx)).modifiedCount
+      )
+        invalidAuthToken();
+      await this.repository.replacePassword(identity._id, hash, tx);
+      await this.repository.invalidate(user._id, TokenPurpose.Reset, tx);
+      await this.repository.invalidate(user._id, TokenPurpose.Verification, tx);
+      await this.repository.revoke(user._id, undefined, tx);
+    });
+    this.events.record('password_reset');
+    return { reset: true, signInRequired: true };
+  }
+  async reauthenticate(context: AuthenticatedIdentity, password: string) {
+    const credential = await this.repository.identity(
+      new Types.ObjectId(context.userId),
+      IdentityProvider.Password,
+    );
+    if (!(await this.passwords.verify(credential?.passwordHash, password))) invalidLogin();
+    await this.repository.transaction(async (tx) => {
+      const { user, row } = await this.sessions.validateInside(context, tx);
+      if (
+        (await this.repository.identity(user._id, IdentityProvider.Password, tx))?.passwordHash !==
+        credential?.passwordHash
+      )
+        invalidLogin();
+      await this.repository.reauthenticateSession(row._id, this.clock.now(), tx);
+    });
+    return { reauthenticated: true };
+  }
+}

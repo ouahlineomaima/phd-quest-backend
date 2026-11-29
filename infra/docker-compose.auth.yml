@@ -1,0 +1,46 @@
+name: phd-quest-auth
+services:
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - '127.0.0.1:8025:8025'
+      - '127.0.0.1:1025:1025'
+    networks: [auth]
+  auth-backend:
+    image: phd-quest-auth-stage-b
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.auth
+    working_dir: /app
+    command: [node, dist-auth/auth-main.js]
+    ports: ['127.0.0.1:3100:3100']
+    env_file: .env.auth
+    environment:
+      APP_RUNTIME_MODE: auth-dev
+      NODE_ENV: development
+      AUTH_PORT: 3100
+      AUTH_MONGODB_URI: mongodb://mongodb:27017/phd_quest_auth_dev?replicaSet=rs0
+      AUTH_PUBLIC_ORIGIN: http://localhost:3100
+      AUTH_ALLOWED_ORIGINS: http://localhost:3100
+      AUTH_EMAIL_PROVIDER: mailpit
+      AUTH_SMTP_HOST: mailpit
+      AUTH_SMTP_PORT: 1025
+    networks: [auth, research_mongo]
+    depends_on: [mailpit]
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          'fetch("http://localhost:3100/api/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+networks:
+  auth: {}
+  research_mongo:
+    external: true
+    name: phd-quest_default

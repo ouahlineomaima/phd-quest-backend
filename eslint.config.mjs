@@ -58,6 +58,8 @@ export default defineConfig([
         module: 'readonly',
         __dirname: 'readonly',
         URL: 'readonly',
+        URLSearchParams: 'readonly',
+        Response: 'readonly',
         fetch: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { existsSync } from 'node:fs';
 import { Logger } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -17,7 +18,11 @@ async function bootstrap() {
   });
   const config = app.get(ConfigService<AppEnvironment, true>);
   configureApi(app, config);
-  await app.listen(config.get('PORT', { infer: true }), '0.0.0.0');
+  // Compose publishes only loopback. A directly launched local process must do so too.
+  await app.listen(
+    config.get('PORT', { infer: true }),
+    existsSync('/.dockerenv') ? '0.0.0.0' : '127.0.0.1',
+  );
 }
 void bootstrap().catch((error: unknown) => {
   if (error instanceof Error && error.message.startsWith('Invalid environment configuration:'))

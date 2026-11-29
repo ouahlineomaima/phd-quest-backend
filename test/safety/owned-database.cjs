@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 const { randomUUID } = require('node:crypto');
 // Existing legacy namespaces remain explicit; arbitrary database names are refused.
 const pattern =
-  /^phd_quest_(?:(?:smoke|stage[1-4])|(?:phase[567]|focus|meetings|skills|links|camp|roadmap)_validation|(?:meetings|skills)_browser)_[a-f0-9]{32}$/;
+  /^phd_quest_(?:(?:smoke|stage[1-4]|auth_test)|(?:phase[567]|focus|meetings|skills|links|camp|roadmap)_validation|(?:meetings|skills)_browser)_[a-f0-9]{32}$/;
 const owners = new Map();
 function disposableName(uri) {
   assertRuntime();
@@ -44,6 +44,7 @@ async function reserveDatabase(uri) {
     const owner = randomUUID();
     await connection.collection('_test_owner').insertOne({ _id: owner });
     owners.set(name, { owner, uri });
+    return owner;
   } finally {
     await connection.close();
   }

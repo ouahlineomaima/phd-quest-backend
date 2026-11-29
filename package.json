@@ -34,7 +34,11 @@
     "test:roadmap": "node scripts/verify.mjs integration --suite=roadmap",
     "test:goals": "node scripts/verify.mjs integration --suite=goals",
     "test:achievements": "node scripts/verify.mjs integration --suite=achievements",
-    "test:research": "node scripts/verify.mjs integration --suite=research"
+    "test:research": "node scripts/verify.mjs integration --suite=research",
+    "build:auth": "tsc -p tsconfig.auth.json",
+    "start:auth": "node dist-auth/auth-main.js",
+    "test:auth:unit": "node --test test/auth/unit.test.cjs",
+    "test:auth:integration": "node --test test/auth/integration.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
@@ -42,9 +46,13 @@
     "@nestjs/core": "^11.1.0",
     "@nestjs/mongoose": "^11.0.0",
     "@nestjs/platform-express": "^11.1.0",
+    "argon2": "0.45.2",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
+    "cookie": "2.0.2",
     "mongoose": "^8.19.0",
+    "nodemailer": "10.6.1",
+    "openid-client": "6.9.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
@@ -54,6 +62,7 @@
     "@types/express": "5.0.6",
     "@types/node": "^24.0.0",
     "eslint": "10.15.0",
+    "jose": "6.2.1",
     "playwright-core": "1.65.1",
     "prettier": "3.10.1",
     "typescript": "~5.9.3",

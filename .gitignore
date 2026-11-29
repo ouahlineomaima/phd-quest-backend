@@ -12,3 +12,5 @@ dump/
 .DS_Store
 
 .artifacts/
+dist-auth/
+!infra/.env.auth.example

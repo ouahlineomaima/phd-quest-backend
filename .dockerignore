@@ -3,4 +3,17 @@ dist
 .git
 .env
 .env.*
+**/.env
+**/.env.*
 *.log
+.artifacts
+backups
+dump
+coverage
+dist-auth
+**/*.bson
+**/*.archive
+**/*.weekly_plans.json
+**/phd-quest-backup-*.json
+**/*.pem
+**/*.key
