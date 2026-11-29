@@ -37,6 +37,7 @@ const {
   InMemoryEmail,
   ResendEmail,
   createEmailDelivery,
+  resendFromEnvironment,
 } = require('../../dist-auth/modules/email/business/services/email-delivery');
 test('canonical email preserves provider-specific dot/plus identity', () => {
   assert.equal(canonicalEmail(' A.B+research@EXAMPLE.test '), 'a.b+research@example.test');
@@ -191,10 +192,21 @@ test('memory provider is test-only and SMTP is development-only', async () => {
   await assert.rejects(() => memory.send({}));
 });
 test('Resend adapter uses mocked HTTP and redacts failures', async () => {
+  assert.throws(() => resendFromEnvironment({}), /configuration/);
+  assert.throws(
+    () =>
+      resendFromEnvironment({
+        AUTH_RESEND_API_KEY: randomBytes(32).toString('hex'),
+        AUTH_EMAIL_FROM: 'unsafe\r\nsender@test.test',
+      }),
+    /configuration/,
+  );
   let request;
-  const adapter = new ResendEmail(
-    randomBytes(32).toString('hex'),
-    'accounts@phd-quest.test',
+  const adapter = resendFromEnvironment(
+    {
+      AUTH_RESEND_API_KEY: randomBytes(32).toString('hex'),
+      AUTH_EMAIL_FROM: 'accounts@phd-quest.test',
+    },
     async (url, options) => {
       request = { url, options };
       return new Response('{}', { status: 200 });
@@ -215,6 +227,19 @@ test('Resend adapter uses mocked HTTP and redacts failures', async () => {
   );
   await assert.rejects(
     () => failed.send({ to: 'synthetic@example.test' }),
+    (error) => !error.message.includes('secret'),
+  );
+  const networkFailure = resendFromEnvironment(
+    {
+      AUTH_RESEND_API_KEY: randomBytes(32).toString('hex'),
+      AUTH_EMAIL_FROM: 'accounts@phd-quest.test',
+    },
+    async () => {
+      throw new Error('secret transport diagnostics');
+    },
+  );
+  await assert.rejects(
+    () => networkFailure.send({ to: 'synthetic@example.test' }),
     (error) => !error.message.includes('secret'),
   );
 });

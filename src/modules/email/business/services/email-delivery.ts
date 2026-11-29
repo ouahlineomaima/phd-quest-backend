@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
+import { isEmail } from 'class-validator';
 import { AuthSettings } from '../../../../auth/auth-settings';
 export interface AuthEmail {
   to: string;
@@ -55,21 +56,44 @@ export class ResendEmail implements EmailDelivery {
   async send(message: AuthEmail) {
     if (!this.apiKey || /\r|\n/.test(this.from))
       throw new Error('Email provider configuration required');
-    const response = await this.sendRequest('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + this.apiKey, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        from: this.from,
-        to: [message.to],
-        subject: message.subject,
-        text: message.text,
-        html: message.html,
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) throw new Error('Email provider unavailable');
-    await response.body?.cancel();
+    try {
+      const response = await this.sendRequest('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + this.apiKey, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          from: this.from,
+          to: [message.to],
+          subject: message.subject,
+          text: message.text,
+          html: message.html,
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) throw new Error('Email provider unavailable');
+      await response.body?.cancel();
+    } catch {
+      throw new Error('Email provider unavailable');
+    }
   }
+}
+// Reserved for a later, explicitly enabled production composition. No dev fallback.
+export function resendFromEnvironment(
+  env: Record<string, unknown>,
+  sendRequest: typeof fetch = fetch,
+): EmailDelivery {
+  const apiKey = env.AUTH_RESEND_API_KEY,
+    from = env.AUTH_EMAIL_FROM;
+  if (
+    typeof apiKey !== 'string' ||
+    apiKey.length < 16 ||
+    apiKey.length > 512 ||
+    /\s/.test(apiKey) ||
+    typeof from !== 'string' ||
+    /\r|\n/.test(from) ||
+    !isEmail(from.match(/<([^>]+)>$/)?.[1] ?? from)
+  )
+    throw new Error('Resend credentials and sender configuration are required');
+  return new ResendEmail(apiKey, from, sendRequest);
 }
 export function createEmailDelivery(settings: AuthSettings): EmailDelivery {
   if (settings.value.mode === 'auth-test' && settings.value.emailProvider === 'memory')
