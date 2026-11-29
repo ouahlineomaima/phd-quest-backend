@@ -1,5 +1,7 @@
 # Implementation roadmap: Stages B–F
 
+Historical Stage A proposal: later approved briefs refine the stage boundaries. Current Stage D is backend isolation/initialization/integration (D1–D6), Stage E is Authentication Frontend, and Stage F is Migration & Security Validation. The original proposed allocation below is retained for audit history; the approved [Mission 3 / Stage E handoff](stage-d/mission-3/03-stage-e-handoff.md) governs subsequent work. No historical heading authorizes real-data adoption or frontend work.
+
 These stages are a proposal for subsequent explicitly approved work. No implementation, migration, publication or deployment is authorized by Stage A. Preserve the two repositories and current feature behavior. Develop and verify against owned disposable data; keep the existing real installation private and unchanged until its separately approved adoption window.
 
 ## Stage B — Identity and native authentication foundation

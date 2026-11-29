@@ -62,6 +62,12 @@ The isolated branch implements both-owner activity persistence, the user-wide ac
 
 This adds bounded disposable-database evidence for A-02/A-03/A-05/A-06/A-07/A-09. It does not close the public-release restore/authorization gate: persistent research composition and authorized initialization remain Mission 3, Authentication Frontend remains Stage E, and real ownership/index migration with explicit D-01 designation remains Stage F. No existing research record is adopted or assigned here. Live providers, operational recovery and full authenticated browser verification retain their later gates.
 
+### Stage D Mission 3 evidence (2026-11-29)
+
+The isolated backend now composes the complete authenticated research API and explicit fenced journey initialization. An actual Express-router audit reconciles all 80 Stage A endpoints: 78 retained, two operator migration routes excluded, 21 approved additions and 99 total routes. Scoped research DDL is graduated only to the exact marked auth-dev database and owned test namespaces; startup/login/GET never initialize research instances. Empty restore intent is recorded atomically without changing backup v1. See the [runtime contract](stage-d/mission-3/01-initialization-and-runtime-contract.md) and [final verification/preservation matrix](stage-d/mission-3/02-verification-report.md).
+
+This completes the backend implementation slices D1–D6 and supplies local integration evidence for A-01 through A-07/A-09. It does **not** resolve public-release/migration gates: A-08's frontend generation isolation belongs to Stage E; real ownership/index migration and explicit D-01 designation belong to Stage F. Live providers, production proxy/domain/retention/operational recovery and authenticated frontend/browser acceptance retain their later gates. Original service availability and any operational incident are reported explicitly in Mission 3's verification report, not hidden by backend test results.
+
 ## Assumptions and unresolved experiments
 
 - A future deployment remains one application datastore with shared collections; no need for another database or Redis was established.
