@@ -1,4 +1,5 @@
-// Mission 2 contracts only. These do not register models, create indexes or enable routes.
+// Activity ownership contracts. Physical activation is guarded by ResearchPersistenceModule
+// and remains exclusive to owned disposable tests until Mission 3 integration.
 export const ACTIVITY_OWNERSHIP_CONTRACTS = Object.freeze({
   focus_sessions: {
     required: ['userId', 'workspaceId'],

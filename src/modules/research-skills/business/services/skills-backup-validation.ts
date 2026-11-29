@@ -3,10 +3,10 @@ import {
   validateBackupHistory,
   validateBackupDto,
 } from '../../../../common/backup-validation';
-import { LegacyBackupData } from '../../../backup/persistence/interfaces/backup.interface';
+import type { LegacyBackupData } from '../../../backup/persistence/interfaces/backup.interface';
 import { BadRequestException } from '@nestjs/common';
 import { CategoryDto, SkillDto, EvidenceDto } from '../../api/dtos/skill.dto';
-import { RECORD_ID, SKILL_STATE_ID } from '../../persistence/enums/skill.enums';
+import { RECORD_ID, SkillLevel } from '../../persistence/enums/skill.enums';
 import { safeEvidence, validateAssociations, validateGraph } from './skill-rules';
 type Row = Record<string, unknown>;
 function invalid(): never {
@@ -44,7 +44,7 @@ export function validateSkillsBackup(data: LegacyBackupData, end: string) {
   if (state.length > 1 || ((categories.length || skills.length) && state.length !== 1)) invalid();
   for (const row of state) {
     shape(row, ['id', 'initializedAt', 'createdAt', 'updatedAt']);
-    if (row.id !== SKILL_STATE_ID) invalid();
+    if (!RECORD_ID.test(row.id)) invalid();
     history(row, end);
     instant(row.initializedAt, end);
     if (row.initializedAt < row.createdAt || row.initializedAt > row.updatedAt) invalid();
@@ -123,7 +123,7 @@ export function validateSkillsBackup(data: LegacyBackupData, end: string) {
       dto(EvidenceDto, fields);
       safeEvidence(e);
     }
-    let previous = 0,
+    let previous: SkillLevel = SkillLevel.NotStarted,
       last = createdAt;
     for (const h of proficiencyHistory) {
       shape(h, ['id', 'fromLevel', 'toLevel', 'changedAt', 'justification']);

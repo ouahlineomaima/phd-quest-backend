@@ -1,9 +1,12 @@
+import { workspaceOwnership, userOwnership } from '../../../../database/research-scope';
 import { Schema } from 'mongoose';
 import { XpSource } from '../enums/xp-source.enum';
-import { XpTransaction } from '../interfaces/xp-transaction.interface';
+import type { XpTransaction } from '../interfaces/xp-transaction.interface';
 export const XP_TRANSACTION_MODEL = 'XpTransaction';
 export const xpTransactionSchema = new Schema<XpTransaction>(
   {
+    workspaceId: workspaceOwnership,
+    userId: userOwnership,
     sourceType: { type: String, required: true, enum: Object.values(XpSource), immutable: true },
     sourceId: { type: String, required: true, immutable: true },
     amount: {
@@ -23,8 +26,4 @@ export const xpTransactionSchema = new Schema<XpTransaction>(
     },
   },
   { collection: 'xp_transactions', autoCreate: false, autoIndex: false },
-);
-xpTransactionSchema.index(
-  { sourceType: 1, sourceId: 1 },
-  { unique: true, name: 'xp_source_unique' },
 );

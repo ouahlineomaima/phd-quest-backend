@@ -1,5 +1,8 @@
+import type { Types } from 'mongoose';
 import type { FocusMode, FocusCompletion, FocusState, FocusKind } from '../enums/focus.enums';
 export interface FocusSession {
+  workspaceId?: Types.ObjectId;
+  userId?: Types.ObjectId;
   sessionId: string;
   mode: FocusMode;
   targetSeconds: number | null;
@@ -10,6 +13,7 @@ export interface FocusSession {
   taskTitle: string | null;
   completionType: FocusCompletion | null;
   appliedAt: Date | null;
+  discardedAt?: Date;
   appliedMinutes: number;
   createdAt: Date;
   updatedAt: Date;

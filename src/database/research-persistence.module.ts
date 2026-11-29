@@ -1,3 +1,38 @@
+import {
+  XP_TRANSACTION_MODEL,
+  xpTransactionSchema,
+} from '../modules/gamification/persistence/models/xp-transaction.model';
+import {
+  DAILY_ACTIVITY_MODEL,
+  dailyActivitySchema,
+} from '../modules/daily-activity/persistence/models/daily-activity.model';
+import {
+  ACHIEVEMENT_MODEL,
+  achievementSchema,
+} from '../modules/achievements/persistence/models/achievement.model';
+import {
+  FOCUS_MODEL,
+  focusSessionSchema,
+} from '../modules/focus-sessions/persistence/models/focus-session.model';
+import { GamificationRepository } from '../modules/gamification/persistence/repositories/gamification.repository';
+import { DailyActivityRepository } from '../modules/daily-activity/persistence/repositories/daily-activity.repository';
+import { AchievementsRepository } from '../modules/achievements/persistence/repositories/achievements.repository';
+import { FocusSessionsRepository } from '../modules/focus-sessions/persistence/repositories/focus-sessions.repository';
+import { DashboardRepository } from '../modules/dashboard/persistence/repositories/dashboard.repository';
+import { BackupRepository } from '../modules/backup/persistence/repositories/backup.repository';
+import { GoalMigrationRepository } from '../modules/goals/persistence/repositories/goal-migration.repository';
+import { GamificationService } from '../modules/gamification/business/services/gamification.service';
+import { DailyActivityService } from '../modules/daily-activity/business/services/daily-activity.service';
+import { AchievementsService } from '../modules/achievements/business/services/achievements.service';
+import { FocusSessionsService } from '../modules/focus-sessions/business/services/focus-sessions.service';
+import { FocusLifecycleService } from '../modules/focus-sessions/business/services/focus-lifecycle.service';
+import { DashboardService } from '../modules/dashboard/business/services/dashboard.service';
+import { BackupService } from '../modules/backup/business/services/backup.service';
+import { GoalMigrationService } from '../modules/goals/business/services/goal-migration.service';
+import { RoadmapImportService } from '../modules/roadmap/business/services/roadmap-import.service';
+import { TaskProgressService } from '../modules/weekly-plans/business/services/task-progress.service';
+import { ResearchPreviewService } from './research-preview.service';
+import { ACTIVITY_COLLECTIONS } from './research-scope';
 import { Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { InjectConnection, MongooseModule } from '@nestjs/mongoose';
@@ -51,6 +86,48 @@ export const RESEARCH_MODELS = [
   { name: SUPERVISOR_MODEL, schema: supervisorSchema },
   { name: MEETING_MODEL, schema: meetingSchema },
 ];
+export const ACTIVITY_MODELS = [
+  { name: XP_TRANSACTION_MODEL, schema: xpTransactionSchema },
+  { name: DAILY_ACTIVITY_MODEL, schema: dailyActivitySchema },
+  { name: ACHIEVEMENT_MODEL, schema: achievementSchema },
+  { name: FOCUS_MODEL, schema: focusSessionSchema },
+];
+export const ACTIVITY_INDEXES = [
+  {
+    collection: 'focus_sessions',
+    key: { sessionId: 1 },
+    options: { unique: true, name: 'focus_session_identity' },
+  },
+  {
+    collection: 'focus_sessions',
+    key: { userId: 1 },
+    options: {
+      unique: true,
+      name: 'one_user_timer',
+      partialFilterExpression: { activeSlot: 'workspace' },
+    },
+  },
+  {
+    collection: 'focus_sessions',
+    key: { userId: 1, workspaceId: 1, endedAt: -1, sessionId: 1 },
+    options: { name: 'focus_scoped_history' },
+  },
+  {
+    collection: 'xp_transactions',
+    key: { userId: 1, workspaceId: 1, sourceType: 1, sourceId: 1 },
+    options: { unique: true, name: 'xp_user_workspace_source_unique' },
+  },
+  {
+    collection: 'daily_activity',
+    key: { userId: 1, workspaceId: 1, date: 1 },
+    options: { unique: true, name: 'activity_user_workspace_date_unique' },
+  },
+  {
+    collection: 'achievements',
+    key: { userId: 1, workspaceId: 1, code: 1 },
+    options: { unique: true, name: 'achievement_user_workspace_code_unique' },
+  },
+] as const;
 const controlSchema = new Schema(
   { workspaceId: workspaceOwnership, revision: { type: Number, required: true, min: 0 } },
   { collection: '_application_control', strict: 'throw', autoCreate: false, autoIndex: false },
@@ -142,6 +219,7 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
       throw new Error('Research initialization requires an owned isolated test database.');
     const allowed = new Set<string>([
       ...CORE_COLLECTIONS,
+      ...ACTIVITY_COLLECTIONS,
       'auth_users',
       'auth_identities',
       'auth_sessions',
@@ -155,10 +233,10 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
       (await this.connection.db!.listCollections().toArray()).some((row) => !allowed.has(row.name))
     )
       throw new Error('Research initialization refused unrelated collections.');
-    for (const name of CORE_COLLECTIONS)
+    for (const name of [...CORE_COLLECTIONS, ...ACTIVITY_COLLECTIONS])
       if (!(await this.connection.db!.listCollections({ name }).hasNext()))
         await this.connection.db!.createCollection(name);
-    for (const index of CORE_INDEXES)
+    for (const index of [...CORE_INDEXES, ...ACTIVITY_INDEXES])
       await this.connection.collection(index.collection).createIndex(index.key, index.options);
   }
 }
@@ -179,12 +257,31 @@ const services = [
   ResearchSkillsService,
   MeetingsService,
   ResearchWriteService,
+  ResearchPreviewService,
+  GamificationRepository,
+  DailyActivityRepository,
+  AchievementsRepository,
+  FocusSessionsRepository,
+  DashboardRepository,
+  BackupRepository,
+  GoalMigrationRepository,
+  GamificationService,
+  DailyActivityService,
+  AchievementsService,
+  FocusSessionsService,
+  FocusLifecycleService,
+  DashboardService,
+  BackupService,
+  GoalMigrationService,
+  RoadmapImportService,
+  TaskProgressService,
 ];
 @Module({
   imports: [
     WorkspacesModule,
     MongooseModule.forFeature([
       ...RESEARCH_MODELS,
+      ...ACTIVITY_MODELS,
       { name: 'WorkspaceApplicationControl', schema: controlSchema },
     ]),
   ],

@@ -1,3 +1,5 @@
+import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection } from 'mongoose';
@@ -25,7 +27,10 @@ export class GamificationService {
       at: Date;
     },
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ) {
+    requireResearchScope(research);
+
     if (!Number.isInteger(input.amount) || input.amount < 0 || input.amount > 1000)
       throw new Error('Invalid stored task reward');
     if (input.amount === 0) return Promise.resolve(0); // A zero reward creates activity, never a zero-value ledger entry.
@@ -39,21 +44,34 @@ export class GamificationService {
         metadata: { planId: input.planId, weekId: input.weekId, taskId: input.taskId },
       },
       session,
+      research,
     );
   }
-  earnedForWeek(weekId: string, session: ClientSession) {
-    return this.repository.total(session, weekId);
+  earnedForWeek(
+    weekId: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    return this.repository.total(session, weekId, research);
   }
-  async summary(session?: ClientSession, at = this.clock.now()): Promise<GamificationSummaryDto> {
+  async summary(
+    session?: ClientSession,
+    at = this.clock.now(),
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<GamificationSummaryDto> {
+    requireResearchScope(research);
+
     if (!session)
-      return this.connection.transaction((transaction) => this.summary(transaction, at), {
+      return this.connection.transaction((transaction) => this.summary(transaction, at, research), {
         readConcern: { level: 'snapshot' },
         readPreference: 'primary',
       });
     // MongoDB does not support parallel operations on a transaction's session.
-    const totalXp = await this.repository.total(session);
-    const activity = await this.activity.summary(at, session);
-    const totalCompletedTasks = await this.repository.completedCount(session);
+    const totalXp = await this.repository.total(session, undefined, research);
+    const activity = await this.activity.summary(at, session, research);
+    const totalCompletedTasks = await this.repository.completedCount(session, research);
     return {
       ...playerProgress(totalXp),
       ...activity,

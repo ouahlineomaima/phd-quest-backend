@@ -454,12 +454,19 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     )
       invalid('tasks', 'Task completion timestamps must match immutable activity history.');
   }
-  if (![12, 13].includes(data.roadmapLevels.length))
+  if (![0, 12, 13].includes(data.roadmapLevels.length))
     invalid(
       'roadmapLevels',
       'Twelve research chapters, optionally preceded by Preparation Camp, are required.',
     );
   unique(data.roadmapLevels, (row) => row.levelNumber, 'roadmapLevels.levelNumber');
+  unique(
+    data.roadmapLevels
+      .flatMap((level) => level.checkpoints)
+      .filter((checkpoint) => !!checkpoint.checkpointIdentity),
+    (checkpoint) => checkpoint.checkpointIdentity!,
+    'checkpoints.checkpointIdentity',
+  );
   const levels = [...data.roadmapLevels].sort((a, b) => a.levelNumber - b.levelNumber);
   const hasCamp = levels.length === 13;
   const preparationPending = hasCamp && levels[0].status === RoadmapStatus.Current;
@@ -762,8 +769,8 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         );
     }
   }
-  if (data.achievements.length !== ACHIEVEMENT_DEFINITIONS.length)
-    invalid('achievements', 'All supported achievement definitions are required.');
+  if (data.achievements.length > ACHIEVEMENT_DEFINITIONS.length)
+    invalid('achievements', 'Only the supported achievement definitions are allowed.');
   unique(data.achievements, (row) => row.code, 'achievements.code');
   for (const row of data.achievements) {
     shape(
@@ -811,12 +818,14 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       first_plan: data.weeklyPlans.some((p) => p.createdAt <= at),
       // Replacement creates a new map after earlier unlocks. The unlock record remains historical evidence.
       first_checkpoint:
-        levels.filter((l) => l.levelNumber > 0).every((l) => l.createdAt >= at) ||
+        (levels.some((l) => l.levelNumber > 0) &&
+          levels.filter((l) => l.levelNumber > 0).every((l) => l.createdAt >= at)) ||
         levels
           .filter((l) => l.levelNumber > 0)
           .some((l) => l.checkpoints.some((c) => c.firstValidatedAt && c.firstValidatedAt <= at)),
       first_level:
-        levels.filter((l) => l.levelNumber > 0).every((l) => l.createdAt >= at) ||
+        (levels.some((l) => l.levelNumber > 0) &&
+          levels.filter((l) => l.levelNumber > 0).every((l) => l.createdAt >= at)) ||
         levels.filter((l) => l.levelNumber > 0).some((l) => l.completedAt && l.completedAt <= at),
       first_goal: data.goals.some(
         (g) =>
@@ -866,6 +875,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         'heartbeatSequence',
         'recovered',
         'timerPolicy',
+        'discardedAt',
         'effectiveSeconds',
         'applicationMode',
         'actualMinutesBefore',
@@ -908,6 +918,12 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       invalid('focusSessions.taskTitle', 'Unlinked sessions have no task snapshot.');
     timestamp(row.appliedAt, 'focusSessions.appliedAt', end, true);
     interval(row.appliedAt, row, 'focusSessions.appliedAt');
+    if (row.discardedAt !== undefined) {
+      timestamp(row.discardedAt, 'focusSessions.discardedAt', end);
+      interval(row.discardedAt, row, 'focusSessions.discardedAt');
+      if (!row.endedAt || row.appliedAt)
+        invalid('focusSessions', 'Discarded timers must be stopped and unapplied.');
+    }
     integer(row.appliedMinutes, 'focusSessions.appliedMinutes', 0, 10080);
     if (
       row.appliedAt

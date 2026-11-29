@@ -1,5 +1,3 @@
-import { researchMissionGate } from '../../../../database/research-scope';
-import { Optional } from '@nestjs/common';
 import { ResearchWriteService } from '../../../../database/research-write.service';
 import { WorkspacePermission } from '../../../workspaces/business/permissions';
 import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
@@ -35,7 +33,7 @@ export class GoalsService {
     private readonly repository: GoalsRepository,
     private readonly clock: ApplicationClock,
     @InjectConnection() private readonly connection: Connection,
-    @Optional() private readonly achievements: AchievementsService,
+    private readonly achievements: AchievementsService,
     private readonly writes: ResearchWriteService,
   ) {}
   async list(
@@ -300,8 +298,6 @@ export class GoalsService {
     session?: ClientSession,
     research: ResearchContext = missingResearchScope(),
   ) {
-    researchMissionGate(2);
-
     requireResearchScope(research);
 
     const work = async (session: ClientSession) => {
@@ -337,14 +333,25 @@ export class GoalsService {
         session,
         research,
       );
-      await this.achievements.evaluateCurrent(session);
+      await this.achievements.evaluateCurrent(session, research);
       return this.response(updated, session, research);
     };
     return session
       ? work(session)
-      : this.writes.run(research, [WorkspacePermission.GOAL_VALIDATE], work, {
-          readConcern: { level: 'snapshot' },
-          writeConcern: { w: 'majority' },
-        });
+      : this.writes.run(
+          research,
+          [
+            action === 'archive'
+              ? WorkspacePermission.GOAL_ARCHIVE
+              : action === 'reopen'
+                ? WorkspacePermission.GOAL_REOPEN
+                : WorkspacePermission.GOAL_VALIDATE,
+          ],
+          work,
+          {
+            readConcern: { level: 'snapshot' },
+            writeConcern: { w: 'majority' },
+          },
+        );
   }
 }

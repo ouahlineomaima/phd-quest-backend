@@ -1,5 +1,3 @@
-import { researchMissionGate } from '../../../../database/research-scope';
-import { Optional } from '@nestjs/common';
 import { ResearchWriteService } from '../../../../database/research-write.service';
 import { WorkspacePermission } from '../../../workspaces/business/permissions';
 import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
@@ -29,7 +27,7 @@ export class RoadmapService {
     private readonly clock: ApplicationClock,
     @InjectConnection() private readonly connection: Connection,
     private readonly goals: GoalsService,
-    @Optional() private readonly achievements: AchievementsService,
+    private readonly achievements: AchievementsService,
     private readonly writes: ResearchWriteService,
   ) {}
   async list(
@@ -130,8 +128,6 @@ export class RoadmapService {
     input: CheckpointUpdateDto,
     research: ResearchContext = missingResearchScope(),
   ) {
-    researchMissionGate(2);
-
     requireResearchScope(research);
 
     return this.writes.run(
@@ -159,7 +155,7 @@ export class RoadmapService {
         if (input.evidence !== undefined)
           fields[`checkpoints.${index}.evidence`] = input.evidence.trim();
         await this.repository.update(number, fields, session, research);
-        await this.achievements.evaluateCurrent(session);
+        await this.achievements.evaluateCurrent(session, research);
         return this.detail(number, session, research);
       },
       { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
@@ -240,8 +236,6 @@ export class RoadmapService {
     });
   }
   complete(number: number, research: ResearchContext = missingResearchScope()) {
-    researchMissionGate(2);
-
     requireResearchScope(research);
 
     return this.writes.run(
@@ -263,7 +257,7 @@ export class RoadmapService {
           session,
           research,
         );
-        await this.achievements.evaluateCurrent(session);
+        await this.achievements.evaluateCurrent(session, research);
         if (number < 12) {
           // Older workspaces may already contain completed research chapters; preserve them.
           const next =

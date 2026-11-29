@@ -1,26 +1,36 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import {
+  missingResearchScope,
+  requireResearchScope,
+  researchActivityFilter,
+  researchActivityFields,
+  requireResearchTransaction,
+} from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
+import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model } from 'mongoose';
 import { DAILY_ACTIVITY_MODEL } from '../models/daily-activity.model';
 import { ActivityEvent, DailyActivityRecord } from '../interfaces/daily-activity.interface';
 @Injectable()
-export class DailyActivityRepository implements OnModuleInit {
+export class DailyActivityRepository {
   constructor(
     @InjectModel(DAILY_ACTIVITY_MODEL) private readonly model: Model<DailyActivityRecord>,
   ) {}
-  async onModuleInit() {
-    await this.model.createCollection();
-    await this.model.collection.createIndex(
-      { date: 1 },
-      { unique: true, name: 'activity_date_unique' },
-    );
-  }
-  async record(date: string, event: ActivityEvent, session: ClientSession) {
+
+  async record(
+    date: string,
+    event: ActivityEvent,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     await this.model
       .updateOne(
-        { date },
+        researchActivityFilter(research, { date }),
         {
-          $setOnInsert: { date },
+          $setOnInsert: researchActivityFields(research, { date }),
           $inc: { taskCompletionCount: 1 },
           $min: { firstActivityAt: event.occurredAt },
           $max: { lastActivityAt: event.occurredAt },
@@ -30,9 +40,11 @@ export class DailyActivityRepository implements OnModuleInit {
       )
       .exec();
   }
-  history(session: ClientSession) {
+  history(session: ClientSession, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     return this.model
-      .find({ taskCompletionCount: { $gt: 0 } })
+      .find(researchActivityFilter(research, { taskCompletionCount: { $gt: 0 } }))
       .select('date taskCompletionCount firstActivityAt lastActivityAt')
       .sort({ date: 1 })
       .session(session)

@@ -1,3 +1,10 @@
+import { RoadmapStatus } from '../../../roadmap/persistence/enums/roadmap.enums';
+import { TaskStatus } from '../../../weekly-plans/persistence/enums/task.enums';
+import { FocusSessionsRepository } from '../../../focus-sessions/persistence/repositories/focus-sessions.repository';
+import { SkillsRepository } from '../../../research-skills/persistence/repositories/skills.repository';
+import { MeetingsRepository } from '../../../supervisor-meetings/persistence/repositories/meetings.repository';
+import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { GoalStatus } from '../../../goals/persistence/enums/goal.enums';
 import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
@@ -14,6 +21,9 @@ import { sundayWeek } from './sunday-week';
 export class DashboardService {
   constructor(
     private readonly repository: DashboardRepository,
+    private readonly focus: FocusSessionsRepository,
+    private readonly skills: SkillsRepository,
+    private readonly meetings: MeetingsRepository,
     private readonly gamification: GamificationService,
     private readonly roadmap: RoadmapService,
     private readonly goals: GoalsService,
@@ -21,21 +31,40 @@ export class DashboardService {
     private readonly clock: ApplicationClock,
     @InjectConnection() private readonly connection: Connection,
   ) {}
-  read() {
+  read(research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     const at = this.clock.now(),
       today = this.clock.dateAt(at),
       week = sundayWeek(today);
     return this.connection.transaction(
       async (session) => {
-        const gamification = await this.gamification.summary(session, at);
-        const achievements = await this.achievements.list(session);
-        const levels = await this.roadmap.list(session),
-          current = levels.find((l) => l.status === 'current') ?? null;
-        const activeGoals = await this.goals.list({ status: GoalStatus.Active }, session, 5);
-        const activeCount = await this.goals.activeCount(session);
-        const plan = await this.repository.currentPlan(week.weekId, session);
-        const earnedXp = plan ? await this.gamification.earnedForWeek(week.weekId, session) : 0;
-        const recentActivity = await this.repository.recentActivity(session);
+        const gamification = await this.gamification.summary(session, at, research);
+        const achievements = await this.achievements.list(session, research);
+        const levels = await this.roadmap.list(session, research),
+          current = levels.find((l) => l.status === RoadmapStatus.Current) ?? null;
+        const activeGoals = await this.goals.list(
+          { status: GoalStatus.Active },
+          session,
+          5,
+          research,
+        );
+        const activeCount = await this.goals.activeCount(session, research);
+        const plan = await this.repository.currentPlan(week.weekId, session, research);
+        const earnedXp = plan
+          ? await this.gamification.earnedForWeek(week.weekId, session, research)
+          : 0;
+        const recentActivity = await this.repository.recentActivity(session, research);
+        const focus = await this.focus.summary(
+          this.clock.timezone,
+          today,
+          week.startDate,
+          week.endDate,
+          session,
+          research,
+        );
+        const skills = await this.skills.summary(session, research);
+        const meetings = await this.meetings.summary(at, today, session, research);
         const unlocked = achievements.filter((a) => a.unlockedAt !== null);
         return {
           asOf: at.toISOString(),
@@ -57,7 +86,7 @@ export class DashboardService {
               return {
                 date,
                 totalTasks: tasks.length,
-                completedTasks: tasks.filter((t) => t.status === 'completed').length,
+                completedTasks: tasks.filter((t) => t.status === TaskStatus.Completed).length,
                 plannedMinutes: tasks.reduce((sum, t) => sum + t.estimatedMinutes, 0),
                 actualMinutes: tasks.reduce((sum, t) => sum + t.actualMinutes, 0),
               };
@@ -65,7 +94,7 @@ export class DashboardService {
           },
           research: {
             current,
-            completedLevels: levels.filter((l) => l.status === 'completed').length,
+            completedLevels: levels.filter((l) => l.status === RoadmapStatus.Completed).length,
             totalLevels: levels.length,
             preparation: levels.find((l) => l.levelNumber === 0) ?? null,
             checkpointCompleted: current?.checkpoints.filter((c) => c.completed).length ?? 0,
@@ -80,6 +109,9 @@ export class DashboardService {
               .slice(0, 3),
           },
           recentActivity,
+          focus,
+          skills,
+          meetings,
         };
       },
       { readConcern: { level: 'snapshot' }, readPreference: 'primary' },

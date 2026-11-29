@@ -1,4 +1,8 @@
-import { applicationWrite } from '../../../../database/application-write';
+import { ResearchWriteService } from '../../../../database/research-write.service';
+import { WorkspacePermission } from '../../../workspaces/business/permissions';
+import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
+
 import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection } from 'mongoose';
@@ -13,9 +17,16 @@ export class AchievementsService {
     private readonly gamification: GamificationService,
     private readonly clock: ApplicationClock,
     @InjectConnection() private readonly connection: Connection,
+    private readonly writes: ResearchWriteService,
   ) {}
-  async evaluate(session: ClientSession, summary: GamificationSummaryDto) {
-    const facts = await this.repository.evidence(session);
+  async evaluate(
+    session: ClientSession,
+    summary: GamificationSummaryDto,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    const facts = await this.repository.evidence(session, research);
     const conditions: Record<string, boolean> = {
       first_task: facts.distinctTasks >= 1,
       hundred_xp: summary.totalXp >= 100,
@@ -27,24 +38,43 @@ export class AchievementsService {
       first_goal: facts.goal,
     };
     const codes = Object.keys(conditions).filter((code) => conditions[code]);
-    if (codes.length) await this.repository.unlock(codes, this.clock.now(), session);
-    return this.repository.list(session);
+    if (codes.length) await this.repository.unlock(codes, this.clock.now(), session, research);
+    return this.repository.list(session, research);
   }
-  list(session: ClientSession) {
-    return this.repository.list(session);
+  list(session: ClientSession, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    return this.repository.list(session, research);
   }
-  read() {
-    return this.connection.transaction((session) => this.list(session), {
+  read(research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    return this.connection.transaction((session) => this.list(session, research), {
       readConcern: { level: 'snapshot' },
       readPreference: 'primary',
     });
   }
-  async evaluateCurrent(session: ClientSession) {
-    return this.evaluate(session, await this.gamification.summary(session));
+  async evaluateCurrent(
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    return this.evaluate(
+      session,
+      await this.gamification.summary(session, undefined, research),
+      research,
+    );
   }
-  refresh() {
-    return applicationWrite(this.connection, async (session) =>
-      this.evaluate(session, await this.gamification.summary(session)),
+  refresh(research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    return this.writes.run(research, [WorkspacePermission.ACHIEVEMENT_EVALUATE], async (session) =>
+      this.evaluate(
+        session,
+        await this.gamification.summary(session, undefined, research),
+        research,
+      ),
     );
   }
 }

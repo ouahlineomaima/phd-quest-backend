@@ -1,3 +1,4 @@
+import { Post } from '@nestjs/common';
 import { UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../../../auth/api/guards/auth.guard';
 import { AuthPolicy } from '../../../auth/api/decorators/auth-policy';
@@ -58,12 +59,16 @@ export class RoadmapController {
   ) {
     return this.roadmap.edit(number, input.description, input.title, research);
   }
-  /* Route deferred: dependency chain is not available in Mission 1. */ checkpoint(
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.CHECKPOINT_VALIDATE)
+  @Patch(':levelNumber/checkpoints/:checkpointId')
+  checkpoint(
     @Param('levelNumber', ParseIntPipe) number: number,
     @Param('checkpointId') id: string,
     @Body() input: CheckpointUpdateDto,
+    @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
   ) {
-    return this.roadmap.checkpoint(number, id, input);
+    return this.roadmap.checkpoint(number, id, input, research);
   }
   @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
   @RequirePermissions(WorkspacePermission.ROADMAP_UPDATE)
@@ -76,10 +81,14 @@ export class RoadmapController {
   ) {
     return this.roadmap.linkGoals(number, id, input.goalIds, research);
   }
-  /* Route deferred: dependency chain is not available in Mission 1. */ complete(
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.ROADMAP_UPDATE)
+  @Post(':levelNumber/complete')
+  complete(
     @Param('levelNumber', ParseIntPipe) number: number,
     @Body() _input: CompleteLevelDto,
+    @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
   ) {
-    return this.roadmap.complete(number);
+    return this.roadmap.complete(number, research);
   }
 }

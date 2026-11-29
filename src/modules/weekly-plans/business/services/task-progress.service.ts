@@ -1,5 +1,9 @@
+import { ResearchWriteService } from '../../../../database/research-write.service';
+import { WorkspacePermission } from '../../../workspaces/business/permissions';
+import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { AchievementsService } from '../../../achievements/business/services/achievements.service';
-import { applicationWrite } from '../../../../database/application-write';
+
 import {
   BadRequestException,
   ConflictException,
@@ -27,6 +31,7 @@ export class TaskProgressService {
     private readonly clock: ApplicationClock,
     @InjectConnection() private readonly connection: Connection,
     private readonly achievements: AchievementsService,
+    private readonly writes: ResearchWriteService,
   ) {}
   private validateIds(planId: string, taskId?: string) {
     if (
@@ -39,10 +44,13 @@ export class TaskProgressService {
     plan: WeeklyPlanRecord,
     session: ClientSession,
     at: Date,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<ProgressSnapshotDto> {
-    const earned = await this.gamification.earnedForWeek(plan.weekId, session);
-    const gamification = await this.gamification.summary(session, at);
-    const history = await this.plans.focusTaskIds(plan, session);
+    requireResearchScope(research);
+
+    const earned = await this.gamification.earnedForWeek(plan.weekId, session, research);
+    const gamification = await this.gamification.summary(session, at, research);
+    const history = await this.plans.focusTaskIds(plan, session, research);
     const response = this.plans.toResponse(plan);
     response.tasks = response.tasks.map((task) => ({
       ...task,
@@ -54,13 +62,18 @@ export class TaskProgressService {
       gamification,
     };
   }
-  async read(planId: string): Promise<ProgressSnapshotDto> {
+  async read(
+    planId: string,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<ProgressSnapshotDto> {
+    requireResearchScope(research);
+
     this.validateIds(planId);
     return this.connection.transaction(
       async (session) => {
-        const plan = await this.plans.recordById(planId, session);
+        const plan = await this.plans.recordById(planId, session, research);
         if (!plan) throw new NotFoundException();
-        return this.snapshot(plan, session, this.clock.now());
+        return this.snapshot(plan, session, this.clock.now(), research);
       },
       { readConcern: { level: 'snapshot' }, readPreference: 'primary' },
     );
@@ -70,7 +83,10 @@ export class TaskProgressService {
     taskId: string,
     action: 'complete' | 'reopen',
     actualMinutes?: number,
+    research: ResearchContext = missingResearchScope(),
   ): Promise<TaskMutationDto> {
+    requireResearchScope(research);
+
     this.validateIds(planId, taskId);
     // Validate here too: orchestration may be called outside an HTTP controller.
     if (
@@ -80,17 +96,26 @@ export class TaskProgressService {
       throw new BadRequestException('Actual minutes must be an integer from 0 to 1440');
     for (let attempt = 0; ; attempt++) {
       try {
-        return await applicationWrite(
-          this.connection,
+        return await this.writes.run(
+          research,
+          [
+            action === 'reopen'
+              ? WorkspacePermission.TASK_REOPEN
+              : WorkspacePermission.TASK_COMPLETE,
+          ],
           async (session) => {
-            let plan = await this.plans.recordById(planId, session);
+            let plan = await this.plans.recordById(planId, session, research);
             if (!plan) throw new NotFoundException();
             const task = plan.tasks.find((item) => item.id === taskId);
             if (!task) throw new NotFoundException();
             const at = this.clock.now(),
               next = action === 'complete' ? TaskStatus.Completed : TaskStatus.Pending;
             if (task.status === next)
-              return { changed: false, xpAwarded: 0, ...(await this.snapshot(plan, session, at)) };
+              return {
+                changed: false,
+                xpAwarded: 0,
+                ...(await this.snapshot(plan, session, at, research)),
+              };
             if (![TaskStatus.Pending, TaskStatus.Completed].includes(task.status))
               throw new ConflictException('Task state does not allow this transition');
             let xpAwarded = 0;
@@ -111,6 +136,7 @@ export class TaskProgressService {
                     : task.actualMinutes,
               },
               session,
+              research,
             );
             if (!plan) throw new ConflictException('Task changed. Refresh and retry.');
             if (action === 'complete') {
@@ -126,6 +152,7 @@ export class TaskProgressService {
                     at,
                   },
                   session,
+                  research,
                 );
               await this.activity.record(
                 {
@@ -136,10 +163,15 @@ export class TaskProgressService {
                   occurredAt: at,
                 },
                 session,
+                research,
               );
             }
-            await this.achievements.evaluateCurrent(session);
-            return { changed: true, xpAwarded, ...(await this.snapshot(plan, session, at)) };
+            await this.achievements.evaluateCurrent(session, research);
+            return {
+              changed: true,
+              xpAwarded,
+              ...(await this.snapshot(plan, session, at, research)),
+            };
           },
           {
             readConcern: { level: 'snapshot' },
@@ -150,13 +182,14 @@ export class TaskProgressService {
         );
       } catch (error) {
         // Driver retries transient transactions/uncertain commits. An upsert can instead fail on a shared date/source unique key: abort, then retry from a fresh snapshot.
-        const key = error instanceof mongo.MongoServerError ? error.keyPattern : undefined;
+        const key: unknown = error instanceof mongo.MongoServerError ? error.keyPattern : undefined;
         if (
           attempt < 2 &&
           error instanceof mongo.MongoServerError &&
           error.code === 11000 &&
           key &&
-          (key.date || (key.sourceType && key.sourceId))
+          typeof key === 'object' &&
+          ('date' in key || ('sourceType' in key && 'sourceId' in key))
         )
           continue;
         throw error;

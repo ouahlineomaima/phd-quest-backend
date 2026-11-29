@@ -1,9 +1,12 @@
+import { workspaceOwnership, userOwnership } from '../../../../database/research-scope';
 import { FocusMode, FocusCompletion, FocusState, FocusKind } from '../enums/focus.enums';
 import { Schema } from 'mongoose';
 import type { FocusSession } from '../interfaces/focus-session.interface';
 export const FOCUS_MODEL = 'FocusSession';
 export const focusSessionSchema = new Schema<FocusSession>(
   {
+    workspaceId: workspaceOwnership,
+    userId: userOwnership,
     sessionId: { type: String, required: true },
     mode: { type: String, enum: Object.values(FocusMode), required: true },
     targetSeconds: { type: Number, default: null },
@@ -14,6 +17,7 @@ export const focusSessionSchema = new Schema<FocusSession>(
     taskTitle: { type: String, default: null, maxlength: 160 },
     completionType: { type: String, enum: Object.values(FocusCompletion), default: null },
     appliedAt: { type: Date, default: null },
+    discardedAt: { type: Date },
     appliedMinutes: { type: Number, min: 0, default: 0 },
     state: { type: String, enum: Object.values(FocusState) },
     kind: { type: String, enum: Object.values(FocusKind) },

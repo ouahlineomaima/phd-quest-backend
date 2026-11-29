@@ -1,3 +1,4 @@
+import { Post } from '@nestjs/common';
 import { UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../../../auth/api/guards/auth.guard';
 import { AuthPolicy } from '../../../auth/api/decorators/auth-policy';
@@ -19,14 +20,26 @@ import { TaskDescriptionDto } from '../dtos/task-description.dto';
 @Controller('weekly-plans')
 export class WeeklyPlansController {
   constructor(private readonly plans: WeeklyPlansService) {}
-  /* Route deferred: dependency chain is not available in Mission 1. */
+
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.PLAN_IMPORT)
+  @Post('import/preview')
   @HttpCode(200)
-  preview(@Body() input: ImportPlanDto) {
-    return this.plans.preview(input);
+  preview(
+    @Body() input: ImportPlanDto,
+    @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
+  ) {
+    return this.plans.preview(input, research);
   }
-  /* Route deferred: dependency chain is not available in Mission 1. */
-  confirm(@Body() input: ImportPlanDto) {
-    return this.plans.confirm(input);
+
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.PLAN_IMPORT)
+  @Post('import/confirm')
+  confirm(
+    @Body() input: ImportPlanDto,
+    @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
+  ) {
+    return this.plans.confirm(input, research);
   }
   @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
   @RequirePermissions(WorkspacePermission.PLAN_READ)

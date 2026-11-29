@@ -1,10 +1,10 @@
 ﻿import { BadRequestException } from '@nestjs/common';
-import { Schema, SchemaType } from 'mongoose';
-import {
+import type { Schema, SchemaType } from 'mongoose';
+import type {
   LegacyBackupData,
-  BACKUP_SECTIONS,
   BackupSection,
 } from '../../persistence/interfaces/backup.interface';
+import { BACKUP_SECTIONS } from '../../persistence/interfaces/backup.interface';
 import { weeklyPlanSchema } from '../../../weekly-plans/persistence/models/weekly-plan.model';
 import { xpTransactionSchema } from '../../../gamification/persistence/models/xp-transaction.model';
 import { dailyActivitySchema } from '../../../daily-activity/persistence/models/daily-activity.model';
@@ -86,7 +86,7 @@ function field(value: unknown, path: InspectedPath): void {
 function record(value: unknown, schema: Schema): void {
   if (!object(value)) invalid();
   schema.eachPath((name, path) => {
-    if (!['_id', '__v', 'editVersion'].includes(name))
+    if (!['_id', '__v', 'editVersion', 'userId', 'workspaceId'].includes(name))
       field(valueAt(value, name), path as InspectedPath);
   });
 }

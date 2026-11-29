@@ -1,3 +1,10 @@
+import {
+  missingResearchScope,
+  requireResearchScope,
+  researchFilter,
+  researchActivityFilter,
+} from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection } from 'mongoose';
@@ -5,16 +12,25 @@ import { WeeklyPlanRecord } from '../../../weekly-plans/persistence/interfaces/w
 @Injectable()
 export class DashboardRepository {
   constructor(@InjectConnection() private readonly connection: Connection) {}
-  currentPlan(weekId: string, session: ClientSession) {
+  currentPlan(
+    weekId: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     return this.connection
       .collection<WeeklyPlanRecord>('weekly_plans')
-      .findOne({ weekId }, { session });
+      .findOne(researchFilter(research, { weekId }), { session });
   }
-  recentActivity(session: ClientSession) {
+  recentActivity(session: ClientSession, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     return this.connection
       .collection('daily_activity')
       .aggregate(
         [
+          { $match: researchActivityFilter(research) },
           { $sort: { date: -1 } },
           { $limit: 10 },
           { $unwind: '$events' },

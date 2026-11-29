@@ -69,6 +69,17 @@ export function researchFields<T extends object>(context: ResearchContext, input
   delete fields.userId;
   return { ...fields, workspaceId: new Types.ObjectId(requireResearchScope(context).workspaceId) };
 }
+export const userOwnership = { type: Schema.Types.ObjectId, required: true, immutable: true };
+export function researchActivityFields<T extends object>(context: ResearchContext, input: T) {
+  return { ...researchFields(context, input), userId: new Types.ObjectId(context.userId) };
+}
+export function researchPublicRecord<T extends object>(record: T) {
+  const result = { ...record } as T & { workspaceId?: unknown; userId?: unknown; __v?: unknown };
+  delete result.workspaceId;
+  delete result.userId;
+  delete result.__v;
+  return result;
+}
 export function researchChanges<T extends object>(input: T): T {
   for (const key of Object.keys(input)) {
     if (key.startsWith('$') || key.split('.').some((p) => p === 'workspaceId' || p === 'userId'))

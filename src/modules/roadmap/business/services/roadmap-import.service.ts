@@ -1,26 +1,35 @@
+import { ResearchPreviewService } from '../../../../database/research-preview.service';
+import { ResearchWriteService } from '../../../../database/research-write.service';
+import { WorkspacePermission } from '../../../workspaces/business/permissions';
+import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { RoadmapStatus } from '../../persistence/enums/roadmap.enums';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
-import { applicationWrite } from '../../../../database/application-write';
+
 import { RoadmapRepository } from '../../persistence/repositories/roadmap.repository';
 import { ConfirmRoadmapDto } from '../../api/dtos/roadmap-import.dto';
-import { importedLevels, roadmapDigest, validateRoadmapImport } from './roadmap-import-validation';
+import { importedLevels, validateRoadmapImport } from './roadmap-import-validation';
 @Injectable()
 export class RoadmapImportService {
   constructor(
     private readonly repository: RoadmapRepository,
     @InjectConnection() private readonly connection: Connection,
+    private readonly writes: ResearchWriteService,
+    private readonly previews: ResearchPreviewService,
   ) {}
-  async preview(input: unknown) {
+  async preview(input: unknown, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     const roadmap = await validateRoadmapImport(input);
     return this.connection.transaction(
       async (session) => {
-        const levels = await this.repository.list(session),
-          revision = await this.repository.revision(session);
+        const levels = await this.repository.list(session, research),
+          revision = await this.repository.revision(session, research);
         return {
           roadmap,
-          digest: roadmapDigest(roadmap),
+          digest: this.previews.proof('roadmap-import', research, roadmap, revision),
           revision,
           metadataPersisted: false,
           totals: {
@@ -53,27 +62,29 @@ export class RoadmapImportService {
       { readConcern: { level: 'snapshot' }, readPreference: 'primary' },
     );
   }
-  async confirm(input: ConfirmRoadmapDto) {
+  async confirm(input: ConfirmRoadmapDto, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     if (input.confirmation !== 'REPLACE ROADMAP')
       throw new BadRequestException('Type REPLACE ROADMAP to confirm replacement.');
-    const roadmap = await validateRoadmapImport(input.roadmap),
-      digest = roadmapDigest(roadmap);
-    if (digest !== input.digest)
+    const roadmap = await validateRoadmapImport(input.roadmap);
+    if (!this.previews.verify('roadmap-import', research, roadmap, input.revision, input.digest))
       throw new ConflictException(
         'The roadmap changed after preview. Validate it again before replacing.',
       );
     if (!Number.isSafeInteger(input.revision) || input.revision < 0)
       throw new BadRequestException('A valid preview revision is required.');
-    return applicationWrite(
-      this.connection,
+    return this.writes.run(
+      research,
+      [WorkspacePermission.ROADMAP_IMPORT],
       async (session) => {
-        if ((await this.repository.revision(session)) !== input.revision + 1)
+        if ((await this.repository.revision(session, research)) !== input.revision + 1)
           throw new ConflictException(
             'Workspace data changed after preview, or this import already ran. Preview again before replacing the roadmap.',
           );
-        await this.repository.replace(importedLevels(roadmap), session);
+        await this.repository.replace(importedLevels(roadmap), session, research);
         return {
-          levels: await this.repository.list(session),
+          levels: await this.repository.list(session, research),
           metadata: {
             roadmapId: roadmap.roadmapId,
             title: roadmap.title,

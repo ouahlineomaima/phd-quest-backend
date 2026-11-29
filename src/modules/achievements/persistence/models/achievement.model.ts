@@ -1,8 +1,11 @@
+import { workspaceOwnership, userOwnership } from '../../../../database/research-scope';
 import { Schema } from 'mongoose';
-import { AchievementRecord } from '../interfaces/achievement.interface';
+import type { AchievementRecord } from '../interfaces/achievement.interface';
 export const ACHIEVEMENT_MODEL = 'Achievement';
 export const achievementSchema = new Schema<AchievementRecord>(
   {
+    workspaceId: workspaceOwnership,
+    userId: userOwnership,
     code: { type: String, required: true },
     title: String,
     description: String,

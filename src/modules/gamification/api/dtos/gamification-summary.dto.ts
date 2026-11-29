@@ -1,4 +1,4 @@
-import { ActivitySummaryDto } from '../../../daily-activity/api/dtos/activity-summary.dto';
+import type { ActivitySummaryDto } from '../../../daily-activity/api/dtos/activity-summary.dto';
 export interface GamificationSummaryDto extends ActivitySummaryDto {
   totalXp: number;
   playerLevel: number;

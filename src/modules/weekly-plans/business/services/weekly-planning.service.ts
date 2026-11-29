@@ -1,12 +1,8 @@
-import { researchMissionGate } from '../../../../database/research-scope';
-import { Optional } from '@nestjs/common';
+import { ResearchPreviewService } from '../../../../database/research-preview.service';
+
 import { ResearchWriteService } from '../../../../database/research-write.service';
 import { WorkspacePermission } from '../../../workspaces/business/permissions';
-import {
-  missingResearchScope,
-  requireResearchScope,
-  deferredResearchOperation,
-} from '../../../../database/research-scope';
+import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
 import type { ResearchContext } from '../../../../database/research-scope';
 import {
   BadRequestException,
@@ -92,9 +88,10 @@ export class WeeklyPlanningService {
     private readonly references: PlanningReferencesRepository,
     private readonly goals: GoalsService,
     private readonly clock: ApplicationClock,
-    @Optional() private readonly achievements: AchievementsService,
+    private readonly achievements: AchievementsService,
     private readonly planningGoals: PlanningGoalsService,
     private readonly writes: ResearchWriteService,
+    private readonly previews: ResearchPreviewService,
   ) {}
 
   async context(date: string, research: ResearchContext = missingResearchScope()) {
@@ -208,20 +205,6 @@ export class WeeklyPlanningService {
   }
 
   async preview(input: PlanningCommandDto, research: ResearchContext = missingResearchScope()) {
-    if (
-      (input.kind === 'edit-task' && input.task?.xpReward !== undefined) ||
-      [
-        'import',
-        'move-task',
-        'delete-task',
-        'delete-plan',
-        'validate-objective',
-        'reopen-objective',
-        'delete-objective',
-      ].includes(input.kind)
-    )
-      deferredResearchOperation();
-
     requireResearchScope(research);
 
     const command = this.checked(input);
@@ -232,7 +215,7 @@ export class WeeklyPlanningService {
         return {
           command,
           revision,
-          digest: planningDigest({ command, revision }),
+          digest: this.previews.proof('planning', research, command, revision),
           canConfirm: !projection.issues.length,
           plans: [...projection.plans.values()].map((plan) => this.repository.toResponse(plan)),
           changes: projection.changes,
@@ -252,22 +235,43 @@ export class WeeklyPlanningService {
     );
   }
 
+  private writePermissions(command: PlanningCommandDto): WorkspacePermission[] {
+    const actions: Record<string, WorkspacePermission> = {
+      'create-plan': WorkspacePermission.PLAN_CREATE,
+      'create-task': WorkspacePermission.TASK_CREATE,
+      'duplicate-task': WorkspacePermission.TASK_CREATE,
+      'edit-task': WorkspacePermission.TASK_UPDATE,
+      'move-task': WorkspacePermission.TASK_UPDATE,
+      'delete-task': WorkspacePermission.TASK_DELETE,
+      import: WorkspacePermission.PLAN_IMPORT,
+      'create-goal': WorkspacePermission.GOAL_CREATE,
+      'edit-goal': WorkspacePermission.GOAL_UPDATE,
+      'goal-action':
+        command.goalAction === 'archive'
+          ? WorkspacePermission.GOAL_ARCHIVE
+          : command.goalAction === 'reopen'
+            ? WorkspacePermission.GOAL_REOPEN
+            : WorkspacePermission.GOAL_VALIDATE,
+    };
+    return [
+      WorkspacePermission.PLAN_UPDATE,
+      ...(actions[command.kind] ? [actions[command.kind]] : []),
+    ];
+  }
   async confirm(input: ConfirmPlanningDto, research: ResearchContext = missingResearchScope()) {
-    researchMissionGate(2);
-
     requireResearchScope(research);
 
     const command = this.checked(input.command);
     if (
       !Number.isSafeInteger(input.revision) ||
       input.revision < 0 ||
-      input.digest !== planningDigest({ command, revision: input.revision })
+      !this.previews.verify('planning', research, command, input.revision, input.digest)
     )
       throw new ConflictException({
         code: 'STALE_PREVIEW',
         message: 'The planning draft changed. Review a fresh preview.',
       });
-    return this.writes.run(research, [WorkspacePermission.PLAN_UPDATE], async (session) => {
+    return this.writes.run(research, this.writePermissions(command), async (session) => {
       if ((await applicationRevision(this.connection, session, research)) !== input.revision + 1)
         throw new ConflictException({
           code: 'STALE_PREVIEW',
@@ -288,7 +292,7 @@ export class WeeklyPlanningService {
       for (const id of projection.deleted)
         await this.repository.removePlanning(id, session, research);
       await this.planningGoals.persist(projection.goalProjection!, command, session, research);
-      await this.achievements.evaluateCurrent(session);
+      await this.achievements.evaluateCurrent(session, research);
       const plans = [];
       for (const plan of projection.plans.values()) {
         const saved = await this.repository.recordById(plan._id.toString(), session, research);

@@ -1,3 +1,9 @@
+import { remapBackup } from './backup-remapping';
+import { ResearchPreviewService } from '../../../../database/research-preview.service';
+import { ResearchWriteService } from '../../../../database/research-write.service';
+import { WorkspacePermission } from '../../../workspaces/business/permissions';
+import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import {
   BadRequestException,
   ConflictException,
@@ -7,7 +13,7 @@ import {
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
 import { ApplicationClock } from '../../../../common/application-clock';
-import { applicationWrite } from '../../../../database/application-write';
+
 import { BackupRepository } from '../../persistence/repositories/backup.repository';
 import {
   BACKUP_SECTIONS,
@@ -23,8 +29,16 @@ export class BackupService {
     private readonly repository: BackupRepository,
     private readonly clock: ApplicationClock,
     @InjectConnection() private readonly connection: Connection,
+    private readonly writes: ResearchWriteService,
+    private readonly previews: ResearchPreviewService,
   ) {}
-  private validate(input: unknown, migrate = true) {
+  private validate(
+    input: unknown,
+    migrate = true,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     const original = validateBackup(input, this.clock.timezone);
     const projection = migrate ? migrateObjectives(original.data) : null;
     if (projection?.report.conflicts.length)
@@ -41,13 +55,15 @@ export class BackupService {
         }
       : original;
     if (projection) validateBackup(file, this.clock.timezone);
-    const prepared = this.repository.prepare(file);
+    const prepared = this.repository.prepare(remapBackup(file), research);
     return { file, prepared, digest: backupDigest(original), goalMigration: projection?.report };
   }
-  async export(): Promise<BackupFile> {
+  async export(research: ResearchContext = missingResearchScope()): Promise<BackupFile> {
+    requireResearchScope(research);
+
     const file = await this.connection.transaction(
       async (session) => {
-        const data = await this.repository.data(session);
+        const data = await this.repository.data(session, research);
         return {
           application: 'phd-quest',
           schemaVersion: 1,
@@ -61,13 +77,15 @@ export class BackupService {
       },
       { readConcern: { level: 'snapshot' }, readPreference: 'primary' },
     );
-    this.validate(file, false); // Exports preserve the actual dataset; restore discloses and applies legacy conversion.
+    this.validate(file, false, research); // Exports preserve the actual dataset; restore discloses and applies legacy conversion.
     return file;
   }
-  async preview(input: unknown) {
-    const { file, digest, goalMigration } = this.validate(input);
+  async preview(input: unknown, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    const { file, digest, goalMigration } = this.validate(input, undefined, research);
     const revision = await this.connection.transaction(
-      (session) => this.repository.revision(session),
+      (session) => this.repository.revision(session, research),
       { readConcern: { level: 'snapshot' } },
     );
     return {
@@ -77,41 +95,46 @@ export class BackupService {
       settings: file.settings,
       counts: file.counts,
       goalMigration,
-      preparationCampAdded: !file.data.roadmapLevels.some((level) => level.levelNumber === 0),
-      digest,
+      preparationCampAdded:
+        file.data.roadmapLevels.length > 0 &&
+        !file.data.roadmapLevels.some((level) => level.levelNumber === 0),
+      digest: this.previews.proof('backup-restore', research, digest, revision),
       revision,
       policy: 'replace-all' as const,
     };
   }
-  async restore(input: RestoreBackupDto) {
+  async restore(input: RestoreBackupDto, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     if (input.confirmation !== RESTORE_CONFIRMATION)
       throw new BadRequestException('Explicit replacement confirmation is required.');
-    const { prepared, digest } = this.validate(input.backup);
-    if (digest !== input.digest)
+    const { prepared, digest } = this.validate(input.backup, undefined, research);
+    if (!this.previews.verify('backup-restore', research, digest, input.revision, input.digest))
       throw new ConflictException(
         'The file changed after preview. Validate it again before restoring.',
       );
-    if (!(await this.repository.transactionReady()))
+    if (!(await this.repository.transactionReady(research)))
       throw new ServiceUnavailableException({
         code: 'DATABASE_UNAVAILABLE',
         message: 'Restore requires a writable MongoDB replica set. No data was replaced.',
       });
-    return applicationWrite(
-      this.connection,
+    return this.writes.run(
+      research,
+      [WorkspacePermission.BACKUP_RESTORE],
       async (session) => {
         // applicationWrite increments the revision before reading any application data.
-        if ((await this.repository.revision(session)) !== input.revision + 1)
+        if ((await this.repository.revision(session, research)) !== input.revision + 1)
           throw new ConflictException(
             'Application data changed after preview, or this restore already ran. Reload and preview again before replacing data.',
           );
-        await this.repository.replace(prepared, session);
+        await this.repository.replace(prepared, session, research);
         return {
           restored: true,
           restoredAt: this.clock.now().toISOString(),
           counts: Object.fromEntries(
             BACKUP_SECTIONS.map((section) => [section, prepared[section].length]),
           ),
-          digest,
+          digest: input.digest,
         };
       },
       { maxCommitTimeMS: 10000 },

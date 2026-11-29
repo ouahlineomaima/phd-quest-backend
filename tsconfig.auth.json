@@ -1,6 +1,10 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "outDir": "./dist-auth", "incremental": false, "declaration": false },
+  "compilerOptions": {
+    "outDir": "./dist-auth",
+    "incremental": false,
+    "declaration": false
+  },
   "include": [
     "src/auth-main.ts",
     "src/auth/**/*.ts",
@@ -14,7 +18,16 @@
     "src/modules/goals/api/controllers/goals.controller.ts",
     "src/modules/roadmap/api/controllers/roadmap.controller.ts",
     "src/modules/research-skills/api/controllers/research-skills.controller.ts",
-    "src/modules/supervisor-meetings/api/controllers/meetings.controller.ts"
+    "src/modules/supervisor-meetings/api/controllers/meetings.controller.ts",
+    "src/modules/weekly-plans/api/controllers/task-progress.controller.ts",
+    "src/modules/focus-sessions/api/controllers/focus-sessions.controller.ts",
+    "src/modules/gamification/api/controllers/gamification.controller.ts",
+    "src/modules/achievements/api/controllers/achievements.controller.ts",
+    "src/modules/dashboard/api/controllers/dashboard.controller.ts",
+    "src/modules/backup/api/controllers/backup.controller.ts",
+    "src/modules/roadmap/api/controllers/roadmap-import.controller.ts",
+    "src/modules/goals/api/controllers/goal-migration.controller.ts",
+    "src/modules/roadmap/business/services/roadmap-seed.ts"
   ],
   "exclude": ["node_modules", "dist", "dist-auth"]
 }

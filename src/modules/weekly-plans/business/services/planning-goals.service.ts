@@ -42,7 +42,7 @@ export interface GoalProjection {
   migration: ReturnType<typeof migrateObjectives>['report'];
 }
 export function goalRecord(goal: Goal): GoalRecord {
-  const { id, workspaceId: _ownership, ...fields } = goal;
+  const { id, ...fields } = goal;
   return {
     ...fields,
     _id: new Types.ObjectId(id),

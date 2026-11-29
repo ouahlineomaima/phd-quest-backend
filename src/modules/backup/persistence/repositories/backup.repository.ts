@@ -1,3 +1,14 @@
+import { ACTIVITY_COLLECTIONS } from '../../../../database/research-scope';
+import {
+  missingResearchScope,
+  requireResearchScope,
+  researchFilter,
+  researchActivityFilter,
+  researchFields,
+  researchActivityFields,
+  requireResearchTransaction,
+} from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { FOCUS_MODEL } from '../../../focus-sessions/persistence/models/focus-session.model';
 import { randomUUID } from 'node:crypto';
 import {
@@ -11,7 +22,7 @@ import {
 } from '../../../supervisor-meetings/persistence/models/meeting.model';
 import { preparationCamp } from '../../../roadmap/business/services/preparation-camp';
 import { applicationRevision } from '../../../../database/application-write';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types, HydratedDocument } from 'mongoose';
 import {
@@ -79,18 +90,48 @@ export class BackupRepository {
   private model(section: BackupSection): Model<Record<string, unknown>> {
     return this.connection.model<Record<string, unknown>>(MODELS[section]);
   }
-  revision(session: ClientSession) {
-    return applicationRevision(this.connection, session);
+  revision(session: ClientSession, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    return applicationRevision(this.connection, session, research);
   }
-  async data(session: ClientSession): Promise<BackupFile['data']> {
+  async data(
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ): Promise<BackupFile['data']> {
+    requireResearchScope(research);
+
     const data = {} as Record<BackupSection, unknown[]>;
     for (const section of BACKUP_SECTIONS) {
       const rows = await this.model(section)
-        .collection.find({}, { session })
+        .collection.find(
+          ACTIVITY_COLLECTIONS.includes(
+            this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],
+          )
+            ? researchActivityFilter(research)
+            : researchFilter(research),
+          { session },
+        )
         .sort({ _id: 1 })
         .toArray();
       data[section] = rows.map((row) => {
-        const { _id, __v, editVersion, ...fields } = row;
+        const {
+          _id,
+          __v,
+          editVersion,
+          workspaceId: _workspaceId,
+          userId: _userId,
+          ...fields
+        } = row;
+        if (section === 'focusSessions' && fields.state) {
+          fields.ownerId = null;
+          fields.ownerToken = null;
+          fields.heartbeatSequence = 0;
+          fields.leaseUntil = null;
+          fields.activityUntil = null;
+          if (fields.state === 'running' || fields.state === 'paused')
+            fields.timerPolicy = 'manual';
+        }
         return JSON.parse(JSON.stringify({ id: _id.toString(), ...fields })) as Record<
           string,
           unknown
@@ -100,7 +141,9 @@ export class BackupRepository {
     // Each section comes from its registered domain model; JSON serialization normalizes dates.
     return data as BackupFile['data'];
   }
-  prepare(backup: LegacyBackupFile) {
+  prepare(backup: LegacyBackupFile, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     const prepared = {} as Record<BackupSection, HydratedDocument<Record<string, unknown>>[]>;
     for (const section of BACKUP_SECTIONS) {
       prepared[section] = (backup.data[section] ?? []).map((row) => {
@@ -108,15 +151,19 @@ export class BackupRepository {
         const fields: Record<string, unknown> = { ...originalFields };
         if (section === 'weeklyPlans') fields.editVersion = randomUUID();
         if (section === 'focusSessions') {
-          // Preserve manual lifecycle/anchors; invalidate every pre-restore owner and editor.
-          // Legacy active backups retain their established conservative paused-restore policy.
-          if (
-            (fields.state === 'running' || fields.state === 'paused') &&
-            fields.timerPolicy !== 'manual'
-          )
+          if (fields.state === 'running' || fields.state === 'paused') {
+            const extra =
+              fields.state === 'running' && typeof fields.intervalStartedAt === 'string'
+                ? Math.max(0, Date.parse(backup.exportedAt) - Date.parse(fields.intervalStartedAt))
+                : 0;
+            const milliseconds =
+              Number(fields.confirmedMilliseconds ?? Number(fields.focusedSeconds) * 1000) + extra;
             Object.assign(fields, {
               state: 'paused',
               activeSlot: 'workspace',
+              confirmedMilliseconds: milliseconds,
+              focusedSeconds: Math.floor(milliseconds / 1000),
+              lastHeartbeatAt: backup.exportedAt,
               intervalStartedAt: null,
               leaseUntil: null,
               activityUntil: null,
@@ -125,22 +172,16 @@ export class BackupRepository {
               heartbeatSequence: 0,
               recovered: true,
             });
-          else if (
-            fields.timerPolicy === 'manual' &&
-            (fields.state === 'running' || fields.state === 'paused')
-          )
-            Object.assign(fields, {
-              ownerId: null,
-              ownerToken: null,
-              heartbeatSequence: 0,
-              leaseUntil: null,
-              activityUntil: null,
-            });
+          }
           if (fields.state || fields.effectiveSeconds !== undefined || fields.applicationMode)
             fields.editVersion = randomUUID();
         }
         const record = new (this.model(section))({
-          ...(dates(fields) as object),
+          ...(ACTIVITY_COLLECTIONS.includes(
+            this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],
+          )
+            ? researchActivityFields(research, dates(fields) as object)
+            : researchFields(research, dates(fields) as object)),
           _id: new Types.ObjectId(id),
         });
         if (record.validateSync())
@@ -153,10 +194,13 @@ export class BackupRepository {
       });
     }
     // Old v1 backups restore every historical record unchanged, then gain the missing camp.
-    if (!backup.data.roadmapLevels.some((row) => row.levelNumber === 0)) {
+    if (
+      backup.data.roadmapLevels.length &&
+      !backup.data.roadmapLevels.some((row) => row.levelNumber === 0)
+    ) {
       prepared.roadmapLevels.push(
         new (this.model('roadmapLevels'))({
-          ...preparationCamp(),
+          ...researchFields(research, preparationCamp()),
           createdAt: new Date(backup.exportedAt),
           updatedAt: new Date(backup.exportedAt),
         }),
@@ -180,18 +224,47 @@ export class BackupRepository {
   async replace(
     prepared: Record<BackupSection, HydratedDocument<Record<string, unknown>>[]>,
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ) {
+    requireResearchScope(research);
+
+    requireResearchTransaction(session);
+    const otherActive = await this.connection.collection('focus_sessions').findOne(
+      {
+        userId: new Types.ObjectId(research.userId),
+        workspaceId: { $ne: new Types.ObjectId(research.workspaceId) },
+        activeSlot: 'workspace',
+      },
+      { session, projection: { _id: 1 } },
+    );
+    if (otherActive && prepared.focusSessions.some((row) => row.activeSlot === 'workspace'))
+      throw new ConflictException('An active timer slot is unavailable for this restore.');
     for (const section of BACKUP_SECTIONS) {
-      await this.model(section).deleteMany({}, { session });
+      await this.model(section).deleteMany(
+        ACTIVITY_COLLECTIONS.includes(
+          this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],
+        )
+          ? researchActivityFilter(research)
+          : researchFilter(research),
+        { session },
+      );
       // Canonical documents already passed the trusted Mongoose schemas. Native insertion preserves every historical timestamp.
       if (prepared[section].length)
         await this.model(section).collection.insertMany(
-          prepared[section].map((record) => record.toObject({ versionKey: false })),
+          prepared[section].map((record) =>
+            ACTIVITY_COLLECTIONS.includes(
+              this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],
+            )
+              ? researchActivityFields(research, record.toObject({ versionKey: false }))
+              : researchFields(research, record.toObject({ versionKey: false })),
+          ),
           { session, ordered: true },
         );
     }
   }
-  async transactionReady() {
+  async transactionReady(research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     const hello = await this.connection.db!.admin().command({ hello: 1 });
     return (
       !!hello.setName &&

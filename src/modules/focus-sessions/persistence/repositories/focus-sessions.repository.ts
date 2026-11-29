@@ -1,7 +1,18 @@
+import {
+  missingResearchScope,
+  requireResearchScope,
+  researchFilter,
+  researchActivityFilter,
+  researchActivityFields,
+  researchChanges,
+  researchPublicRecord,
+  requireResearchTransaction,
+} from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import { WeeklyPlanRecord } from '../../../weekly-plans/persistence/interfaces/weekly-plan.interface';
 import { FocusMode, FocusCompletion } from '../enums/focus.enums';
 import { localDateAt } from '../../../../common/application-clock';
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model } from 'mongoose';
 import { FOCUS_MODEL } from '../models/focus-session.model';
@@ -9,115 +20,200 @@ import { FocusSession } from '../interfaces/focus-session.interface';
 import { editFilter, editUpdate } from '../../../../database/edit-version';
 import { FocusState } from '../enums/focus.enums';
 @Injectable()
-export class FocusSessionsRepository implements OnModuleInit {
+export class FocusSessionsRepository {
   constructor(
     @InjectModel(FOCUS_MODEL) private readonly model: Model<FocusSession>,
     @InjectConnection() private readonly connection: Connection,
   ) {}
-  async onModuleInit() {
-    await this.model.createCollection();
-    await this.model.collection.createIndex(
-      { sessionId: 1 },
-      { unique: true, name: 'focus_session_identity' },
-    );
-    await this.model.collection.createIndex(
-      { endedAt: -1, sessionId: 1 },
-      { name: 'focus_history' },
-    );
-    await this.model.collection.createIndex(
-      { activeSlot: 1 },
-      {
-        unique: true,
-        name: 'one_workspace_timer',
-        partialFilterExpression: { activeSlot: 'workspace' },
-      },
-    );
+
+  editable(
+    sessionId: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    return this.model
+      .findOne(researchActivityFilter(research, { sessionId }))
+      .select('-workspaceId -userId -__v')
+      .session(session)
+      .lean()
+      .exec();
   }
-  editable(sessionId: string, session: ClientSession) {
-    return this.model.findOne({ sessionId }).session(session).lean().exec();
+  hasActiveForUser(session: ClientSession, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+    return this.model.exists({ userId: research.userId, activeSlot: 'workspace' }).session(session);
   }
-  current(session: ClientSession) {
-    return this.model.findOne({ activeSlot: 'workspace' }).session(session).lean().exec();
+  current(session: ClientSession, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
+    return this.model
+      .findOne(researchActivityFilter(research, { activeSlot: 'workspace' }))
+      .session(session)
+      .lean()
+      .exec();
   }
   updateLifecycle(
     row: FocusSession & { _id: { toString(): string } },
     fields: object,
     session: ClientSession,
     stopped = false,
+    research: ResearchContext = missingResearchScope(),
   ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     return this.model
       .findOneAndUpdate(
-        editFilter(row),
-        editUpdate({ $set: fields, ...(stopped ? { $unset: { activeSlot: 1 } } : {}) }),
+        researchActivityFilter(research, editFilter(row)),
+        editUpdate({
+          $set: researchChanges(fields),
+          ...(stopped ? { $unset: { activeSlot: 1 } } : {}),
+        }),
+        { new: true, session, projection: { workspaceId: 0, userId: 0, __v: 0 } },
+      )
+      .lean()
+      .exec();
+  }
+  heartbeat(
+    sessionId: string,
+    fields: object,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
+    return this.model
+      .findOneAndUpdate(
+        researchActivityFilter(research, { sessionId, state: FocusState.Running }),
+        { $set: researchChanges(fields) },
         { new: true, session },
       )
       .lean()
       .exec();
   }
-  heartbeat(sessionId: string, fields: object, session: ClientSession) {
-    return this.model
-      .findOneAndUpdate(
-        { sessionId, state: FocusState.Running },
-        { $set: fields },
-        { new: true, session },
-      )
-      .lean()
-      .exec();
-  }
-  addTaskMinutes(taskRef: string, minutes: number, at: Date, session: ClientSession) {
+  addTaskMinutes(
+    taskRef: string,
+    minutes: number,
+    at: Date,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     const [weekId, id] = taskRef.split(':');
     return this.connection
       .collection('weekly_plans')
       .updateOne(
-        { weekId, 'tasks.id': id },
+        researchFilter(research, { weekId, 'tasks.id': id }),
         { $inc: { 'tasks.$.actualMinutes': minutes }, $set: { updatedAt: at } },
         { session },
       );
   }
-  find(sessionId: string, session: ClientSession) {
-    return this.model.findOne({ sessionId }, { _id: 0, __v: 0 }).session(session).lean().exec();
+  find(
+    sessionId: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    return this.model
+      .findOne(researchActivityFilter(research, { sessionId }), {
+        _id: 0,
+        __v: 0,
+        workspaceId: 0,
+        userId: 0,
+      })
+      .session(session)
+      .lean()
+      .exec();
   }
-  async insert(fields: object, session: ClientSession) {
-    const [record] = await this.model.create([fields], { session });
+  async insert(
+    fields: object,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
+    const [record] = await this.model.create([researchActivityFields(research, fields)], {
+      session,
+    });
     const { _id, __v, ...saved } = record.toObject();
-    return saved;
+    return researchPublicRecord(saved);
   }
-  async history(page: number, limit: number, session: ClientSession) {
+  async history(
+    page: number,
+    limit: number,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     return {
       items: await this.model
-        .find({ endedAt: { $ne: null }, kind: { $ne: 'break' } }, { _id: 0, __v: 0 })
+        .find(
+          researchActivityFilter(research, { endedAt: { $ne: null }, kind: { $ne: 'break' } }),
+          { _id: 0, __v: 0, workspaceId: 0, userId: 0 },
+        )
         .sort({ endedAt: -1, sessionId: 1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .session(session)
         .lean(),
       total: await this.model
-        .countDocuments({ endedAt: { $ne: null }, kind: { $ne: 'break' } })
+        .countDocuments(
+          researchActivityFilter(research, { endedAt: { $ne: null }, kind: { $ne: 'break' } }),
+        )
         .session(session),
       page,
       limit,
     };
   }
-  apply(sessionId: string, minutes: number, at: Date, session: ClientSession) {
+  apply(
+    sessionId: string,
+    minutes: number,
+    at: Date,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+    requireResearchTransaction(session);
+
     return this.model
       .findOneAndUpdate(
-        { sessionId, appliedAt: null },
+        researchActivityFilter(research, { sessionId, appliedAt: null }),
         { $set: { appliedAt: at, appliedMinutes: minutes } },
-        { new: true, session, projection: { _id: 0, __v: 0 } },
+        { new: true, session, projection: { _id: 0, __v: 0, workspaceId: 0, userId: 0 } },
       )
       .lean()
       .exec();
   }
-  async task(taskRef: string, session: ClientSession) {
+  async task(
+    taskRef: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     const [weekId, id] = taskRef.split(':');
     const plan = await this.connection
       .collection<WeeklyPlanRecord>('weekly_plans')
-      .findOne({ weekId, 'tasks.id': id }, { session });
+      .findOne(researchFilter(research, { weekId, 'tasks.id': id }), { session });
     return plan?.tasks.find((task) => task.id === id);
   }
-  applied(weekId: string, session: ClientSession) {
+  applied(
+    weekId: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
     return this.model
       .aggregate<{ _id: string; minutes: number }>([
+        { $match: researchActivityFilter(research) },
         { $match: { taskRef: { $regex: '^' + weekId + ':' }, appliedAt: { $ne: null } } },
         { $group: { _id: '$taskRef', minutes: { $sum: '$appliedMinutes' } } },
       ])
@@ -130,11 +226,15 @@ export class FocusSessionsRepository implements OnModuleInit {
     startDate: string,
     endDate: string,
     session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
   ) {
+    requireResearchScope(research);
+
     // Global totals are aggregated in MongoDB. Calendar classification stays in
     // Node: its IANA data can differ from the database server's timezone tables.
     const [totals] = await this.model
       .aggregate<{ seconds: number; count: number; countdowns: number }>([
+        { $match: researchActivityFilter(research) },
         { $match: { endedAt: { $ne: null }, kind: { $ne: 'break' } } },
         {
           $group: {
@@ -164,13 +264,13 @@ export class FocusSessionsRepository implements OnModuleInit {
     // Exact local-date predicates below remove the padding; no Mongo timezone conversion.
     const rows = await this.model
       .find(
-        {
+        researchActivityFilter(research, {
           kind: { $ne: 'break' },
           endedAt: {
             $gte: new Date(Date.parse(startDate + 'T00:00:00Z') - 2 * 86400000),
             $lt: new Date(Date.parse(endDate + 'T00:00:00Z') + 3 * 86400000),
           },
-        },
+        }),
         { _id: 0, endedAt: 1, focusedSeconds: 1 },
       )
       .session(session)

@@ -1,3 +1,4 @@
+import type { Types } from 'mongoose';
 export interface ActivityEvent {
   eventId: string;
   sourceId: string;
@@ -6,6 +7,8 @@ export interface ActivityEvent {
   occurredAt: Date;
 }
 export interface DailyActivityRecord {
+  workspaceId?: Types.ObjectId;
+  userId?: Types.ObjectId;
   date: string;
   taskCompletionCount: number;
   firstActivityAt: Date;

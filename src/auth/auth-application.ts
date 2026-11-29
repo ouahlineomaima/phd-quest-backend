@@ -137,7 +137,13 @@ export async function createAuthApplication(
     response.setHeader('X-Content-Type-Options', 'nosniff');
     next();
   });
-  app.use(json({ limit: 8192, strict: true }));
+  const authJson = json({ limit: 8192, strict: true });
+  const researchJson = json({ limit: 20 * 1024 * 1024 + 65536, strict: true });
+  app.use((request: Request, response: Response, next: NextFunction) =>
+    testImports.length && !request.path.startsWith('/api/auth/')
+      ? researchJson(request, response, next)
+      : authJson(request, response, next),
+  );
   app.use((error: unknown, _request: Request, _response: Response, next: NextFunction) => {
     if (error && typeof error === 'object' && 'type' in error) {
       if (error.type === 'entity.too.large')
@@ -153,8 +159,13 @@ export async function createAuthApplication(
   app.enableCors({
     origin: options.origins.slice(),
     credentials: true,
-    allowedHeaders: ['Content-Type', 'X-PhDQ-Auth', 'X-CSRF-Token'],
-    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'X-PhDQ-Auth',
+      'X-CSRF-Token',
+      ...(testImports.length ? ['If-Match'] : []),
+    ],
+    methods: ['GET', 'POST', 'OPTIONS', ...(testImports.length ? ['PATCH', 'DELETE'] : [])],
   });
   return app;
 }

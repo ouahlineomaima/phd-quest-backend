@@ -1,5 +1,8 @@
-import { XpSource } from '../enums/xp-source.enum';
+import type { Types } from 'mongoose';
+import type { XpSource } from '../enums/xp-source.enum';
 export interface XpTransaction {
+  workspaceId?: Types.ObjectId;
+  userId?: Types.ObjectId;
   sourceType: XpSource;
   sourceId: string;
   amount: number;

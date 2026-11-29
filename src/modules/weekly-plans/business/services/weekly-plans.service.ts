@@ -1,4 +1,3 @@
-import { researchMissionGate } from '../../../../database/research-scope';
 import { ResearchWriteService } from '../../../../database/research-write.service';
 import { WorkspacePermission } from '../../../workspaces/business/permissions';
 import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
@@ -49,8 +48,6 @@ export class WeeklyPlansService {
     return plan;
   }
   async confirm(input: WeeklyPlanInput, research: ResearchContext = missingResearchScope()) {
-    researchMissionGate(2);
-
     requireResearchScope(research);
 
     const plan = validatePlan(input);
@@ -114,8 +111,6 @@ export class WeeklyPlansService {
     input: WeeklyPlanInput,
     research: ResearchContext = missingResearchScope(),
   ): Promise<ImportPreviewDto> {
-    researchMissionGate(2);
-
     requireResearchScope(research);
 
     const plan = validatePlan(input);

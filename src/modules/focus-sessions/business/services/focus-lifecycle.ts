@@ -1,3 +1,4 @@
+import { researchPublicRecord } from '../../../../database/research-scope';
 import type { FocusSession } from '../../persistence/interfaces/focus-session.interface';
 import { FocusState } from '../../persistence/enums/focus.enums';
 
@@ -13,7 +14,7 @@ export function measuredMilliseconds(row: FocusSession, now: Date): number {
 }
 export function sessionView(row: FocusSession, now: Date) {
   return {
-    ...row,
+    ...researchPublicRecord(row),
     recovered: !!row.recovered,
     elapsedMilliseconds: measuredMilliseconds(row, now),
     serverNow: now.toISOString(),

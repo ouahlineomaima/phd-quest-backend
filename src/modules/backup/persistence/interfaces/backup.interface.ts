@@ -1,21 +1,21 @@
-import {
+import type {
   WeeklyPlanRecord,
   StoredTask,
 } from '../../../weekly-plans/persistence/interfaces/weekly-plan.interface';
-import { XpTransaction } from '../../../gamification/persistence/interfaces/xp-transaction.interface';
-import {
+import type { XpTransaction } from '../../../gamification/persistence/interfaces/xp-transaction.interface';
+import type {
   DailyActivityRecord,
   ActivityEvent,
 } from '../../../daily-activity/persistence/interfaces/daily-activity.interface';
-import { RoadmapLevel } from '../../../roadmap/persistence/interfaces/roadmap.interface';
-import { GoalRecord } from '../../../goals/persistence/interfaces/goal.interface';
-import { AchievementRecord } from '../../../achievements/persistence/interfaces/achievement.interface';
-import { FocusSession } from '../../../focus-sessions/persistence/interfaces/focus-session.interface';
-import {
+import type { RoadmapLevel } from '../../../roadmap/persistence/interfaces/roadmap.interface';
+import type { GoalRecord } from '../../../goals/persistence/interfaces/goal.interface';
+import type { AchievementRecord } from '../../../achievements/persistence/interfaces/achievement.interface';
+import type { FocusSession } from '../../../focus-sessions/persistence/interfaces/focus-session.interface';
+import type {
   SupervisorRecord,
   MeetingRecord,
 } from '../../../supervisor-meetings/persistence/interfaces/meeting.interface';
-import {
+import type {
   CategoryRecord,
   SkillRecord,
   StateRecord,
@@ -27,7 +27,9 @@ export type Serialized<T> = T extends Date
     : T extends object
       ? { [K in keyof T]: Serialized<T[K]> }
       : T;
-export type BackupRecord<T> = Serialized<Omit<T, '_id' | 'editVersion'>> & { id: string };
+export type BackupRecord<T> = Serialized<
+  Omit<T, '_id' | 'editVersion' | 'userId' | 'workspaceId'>
+> & { id: string };
 export interface BackupRecords {
   weeklyPlans: BackupRecord<WeeklyPlanRecord>;
   xpTransactions: BackupRecord<XpTransaction>;

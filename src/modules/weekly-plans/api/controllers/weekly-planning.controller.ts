@@ -36,9 +36,13 @@ export class WeeklyPlanningController {
   ) {
     return this.planning.preview(command, research);
   }
-  /* Route deferred: dependency chain is not available in Mission 1. */ confirm(
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.PLAN_UPDATE)
+  @Post('confirm')
+  confirm(
     @Body() input: ConfirmPlanningDto,
+    @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
   ) {
-    return this.planning.confirm(input);
+    return this.planning.confirm(input, research);
   }
 }

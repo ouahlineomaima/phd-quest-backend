@@ -1,3 +1,8 @@
+import { mongo } from 'mongoose';
+import { ResearchWriteService } from '../../../../database/research-write.service';
+import { WorkspacePermission } from '../../../workspaces/business/permissions';
+import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
+import type { ResearchContext } from '../../../../database/research-scope';
 import {
   BadRequestException,
   ConflictException,
@@ -8,7 +13,7 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { ApplicationClock } from '../../../../common/application-clock';
-import { applicationWrite } from '../../../../database/application-write';
+
 import { assertEditVersion } from '../../../../database/edit-version';
 import { FocusSessionsRepository } from '../../persistence/repositories/focus-sessions.repository';
 import {
@@ -27,22 +32,33 @@ export class FocusLifecycleService {
     private readonly repository: FocusSessionsRepository,
     private readonly clock: ApplicationClock,
     @InjectConnection() private readonly connection: Connection,
+    private readonly writes: ResearchWriteService,
   ) {}
-  private async record(id: string, session: ClientSession) {
-    const row = await this.repository.editable(id, session);
+  private async record(
+    id: string,
+    session: ClientSession,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    const row = await this.repository.editable(id, session, research);
     if (!row || !row.state) throw new NotFoundException('Active timer session not found.');
     return row;
   }
-  current() {
+  current(research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     return this.connection.transaction(
       async (s) => {
-        const row = await this.repository.current(s);
+        const row = await this.repository.current(s, research);
         return row ? sessionView(row, this.clock.now()) : null;
       },
       { readConcern: { level: 'snapshot' } },
     );
   }
-  start(input: StartFocusDto) {
+  start(input: StartFocusDto, research: ResearchContext = missingResearchScope()) {
+    requireResearchScope(research);
+
     const now = this.clock.now();
     // Reuse the established mode, task-reference, date and target validation.
     validateFocus(
@@ -65,75 +81,100 @@ export class FocusLifecycleService {
         input.taskRef)
     )
       throw new BadRequestException('Breaks are standalone five- or fifteen-minute countdowns.');
-    return applicationWrite(this.connection, async (s) => {
-      const existing = await this.repository.editable(input.sessionId, s);
-      if (existing) {
-        if (
-          existing.ownerId === input.ownerId &&
-          existing.state !== FocusState.Stopped &&
-          existing.taskRef === input.taskRef &&
-          existing.mode === input.mode &&
-          existing.kind === input.kind &&
-          existing.targetSeconds === input.targetSeconds
-        )
-          return sessionView(existing, this.clock.now());
-        throw new ConflictException('This session identity has already been used.');
-      }
-      if (await this.repository.current(s))
-        throw new ConflictException(
-          'A running or paused timer already exists. Open Focus to resume or stop it.',
+    return this.writes
+      .run(research, [WorkspacePermission.FOCUS_MANAGE], async (s) => {
+        const existing = await this.repository.editable(input.sessionId, s, research);
+        if (existing) {
+          if (
+            existing.ownerId === input.ownerId &&
+            existing.state !== FocusState.Stopped &&
+            existing.taskRef === input.taskRef &&
+            existing.mode === input.mode &&
+            existing.kind === input.kind &&
+            existing.targetSeconds === input.targetSeconds
+          )
+            return sessionView(existing, this.clock.now());
+          throw new ConflictException('This session identity has already been used.');
+        }
+        if (await this.repository.hasActiveForUser(s, research))
+          throw new ConflictException(
+            'A running or paused timer already exists. Open Focus to resume or stop it.',
+          );
+        const task = input.taskRef ? await this.repository.task(input.taskRef, s, research) : null;
+        if (input.taskRef && !task)
+          throw new BadRequestException('The selected weekly task is unavailable.');
+        const at = this.clock.now();
+        const row = await this.repository.insert(
+          {
+            sessionId: input.sessionId,
+            mode: input.mode,
+            targetSeconds: input.targetSeconds,
+            taskRef: input.taskRef,
+            taskTitle: task?.title ?? null,
+            kind: input.kind,
+            state: FocusState.Running,
+            activeSlot: 'workspace',
+            startedAt: at,
+            endedAt: null,
+            focusedSeconds: 0,
+            completionType: null,
+            appliedAt: null,
+            appliedMinutes: 0,
+            confirmedMilliseconds: 0,
+            intervalStartedAt: at,
+            lastHeartbeatAt: at,
+            leaseUntil: null,
+            activityUntil: null,
+            ownerId: input.ownerId,
+            ownerToken: randomUUID(),
+            heartbeatSequence: 0,
+            editVersion: randomUUID(),
+            recovered: false,
+            timerPolicy: 'manual',
+          },
+          s,
+          research,
         );
-      const task = input.taskRef ? await this.repository.task(input.taskRef, s) : null;
-      if (input.taskRef && !task)
-        throw new BadRequestException('The selected weekly task is unavailable.');
-      const at = this.clock.now();
-      const row = await this.repository.insert(
-        {
-          sessionId: input.sessionId,
-          mode: input.mode,
-          targetSeconds: input.targetSeconds,
-          taskRef: input.taskRef,
-          taskTitle: task?.title ?? null,
-          kind: input.kind,
-          state: FocusState.Running,
-          activeSlot: 'workspace',
-          startedAt: at,
-          endedAt: null,
-          focusedSeconds: 0,
-          completionType: null,
-          appliedAt: null,
-          appliedMinutes: 0,
-          confirmedMilliseconds: 0,
-          intervalStartedAt: at,
-          lastHeartbeatAt: at,
-          leaseUntil: null,
-          activityUntil: null,
-          ownerId: input.ownerId,
-          ownerToken: randomUUID(),
-          heartbeatSequence: 0,
-          editVersion: randomUUID(),
-          recovered: false,
-          timerPolicy: 'manual',
-        },
-        s,
-      );
-      return sessionView(row, at);
-    });
+        return sessionView(row, at);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof mongo.MongoServerError && error.code === 11000)
+          throw new ConflictException('A focus identity or active timer slot is unavailable.');
+        throw error;
+      });
   }
   command(
     id: string,
-    action: 'pause' | 'resume' | 'stop' | 'claim' | 'reconcile',
+    action: 'pause' | 'resume' | 'stop' | 'claim' | 'reconcile' | 'discard',
     version?: string,
     ownerId?: string,
+    research: ResearchContext = missingResearchScope(),
   ) {
-    return applicationWrite(this.connection, async (s) => {
-      const row = await this.record(id, s);
+    requireResearchScope(research);
+
+    return this.writes.run(research, [WorkspacePermission.FOCUS_MANAGE], async (s) => {
+      const row = await this.record(id, s, research);
       const now = new Date(
         Math.max(
           this.clock.now().getTime(),
           row.lastHeartbeatAt?.getTime() ?? row.startedAt.getTime(),
         ),
       );
+      if (action === 'discard' && row.appliedAt)
+        throw new ConflictException('Applied time cannot be discarded.');
+      if (action === 'discard' && row.state === FocusState.Stopped) {
+        if (row.discardedAt) return sessionView(row, now);
+        assertEditVersion(row, version);
+        const saved = await this.repository.updateLifecycle(
+          row,
+          { discardedAt: now },
+          s,
+          false,
+          research,
+        );
+        if (!saved) throw new ConflictException('The timer changed.');
+        return sessionView(saved, now);
+      }
       if (row.state === FocusState.Stopped) {
         if (action === 'stop') return sessionView(row, now);
         throw new ConflictException('A stopped session cannot resume or accept activity.');
@@ -150,7 +191,7 @@ export class FocusLifecycleService {
       if (action === 'resume' && row.state === FocusState.Running)
         throw new ConflictException('This timer is already running.');
       const running = action === 'resume' || action === 'claim';
-      const stopped = action === 'stop';
+      const stopped = action === 'stop' || action === 'discard';
       const fields = {
         state: stopped ? FocusState.Stopped : running ? FocusState.Running : FocusState.Paused,
         confirmedMilliseconds: milliseconds,
@@ -164,6 +205,7 @@ export class FocusLifecycleService {
         heartbeatSequence: 0,
         recovered: running ? false : !!row.recovered,
         timerPolicy: 'manual',
+        ...(action === 'discard' ? { discardedAt: now } : {}),
         endedAt: stopped ? now : null,
         completionType: stopped
           ? row.mode === FocusMode.Countdown && milliseconds >= row.targetSeconds! * 1000
@@ -171,14 +213,20 @@ export class FocusLifecycleService {
             : FocusCompletion.StoppedEarly
           : null,
       };
-      const saved = await this.repository.updateLifecycle(row, fields, s, stopped);
+      const saved = await this.repository.updateLifecycle(row, fields, s, stopped, research);
       if (!saved) throw new ConflictException('The timer changed. Reload before trying again.');
       return sessionView(saved, now);
     });
   }
-  heartbeat(id: string, input: FocusHeartbeatDto) {
-    return applicationWrite(this.connection, async (s) => {
-      const row = await this.record(id, s);
+  heartbeat(
+    id: string,
+    input: FocusHeartbeatDto,
+    research: ResearchContext = missingResearchScope(),
+  ) {
+    requireResearchScope(research);
+
+    return this.writes.run(research, [WorkspacePermission.FOCUS_MANAGE], async (s) => {
+      const row = await this.record(id, s, research);
       const now = new Date(
         Math.max(
           this.clock.now().getTime(),
@@ -208,6 +256,7 @@ export class FocusLifecycleService {
           timerPolicy: 'manual',
         },
         s,
+        research,
       );
       if (!saved) throw new ConflictException('Timer activity could not be confirmed.');
       return sessionView(saved, now);

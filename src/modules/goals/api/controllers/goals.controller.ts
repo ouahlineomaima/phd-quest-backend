@@ -46,22 +46,34 @@ export class GoalsController {
   ) {
     return this.goals.edit(id, input, undefined, research);
   }
-  /* Route deferred: dependency chain is not available in Mission 1. */ complete(
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.GOAL_VALIDATE)
+  @Patch(':id/complete')
+  complete(
     @Param('id') id: string,
     @Body(new EmptyReopenBodyPipe()) _input: unknown,
+    @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
   ) {
-    return this.goals.transition(id, 'complete');
+    return this.goals.transition(id, 'complete', undefined, research);
   }
-  /* Route deferred: dependency chain is not available in Mission 1. */ reopen(
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.GOAL_REOPEN)
+  @Patch(':id/reopen')
+  reopen(
     @Param('id') id: string,
     @Body(new EmptyReopenBodyPipe()) _input: unknown,
+    @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
   ) {
-    return this.goals.transition(id, 'reopen');
+    return this.goals.transition(id, 'reopen', undefined, research);
   }
-  /* Route deferred: dependency chain is not available in Mission 1. */ archive(
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.GOAL_ARCHIVE)
+  @Patch(':id/archive')
+  archive(
     @Param('id') id: string,
     @Body(new EmptyReopenBodyPipe()) _input: unknown,
+    @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
   ) {
-    return this.goals.transition(id, 'archive');
+    return this.goals.transition(id, 'archive', undefined, research);
   }
 }
