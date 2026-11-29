@@ -14,7 +14,7 @@
     "src/modules/backup/business/services/backup.service.ts",
     "src/auth/**/*.ts",
     "src/auth-main.ts",
-    "src/modules/{auth,users,email}/**/*.ts"
+    "src/modules/{auth,users,email,workspaces}/**/*.ts"
   ],
   "templates": [],
   "javascript": [
@@ -32,7 +32,8 @@
     "test/stage4/*.cjs",
     "test/plans/planning*.cjs",
     "test/plans/unified-goals*.cjs",
-    "test/auth/*.cjs"
+    "test/auth/*.cjs",
+    "test/workspaces/*.cjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",

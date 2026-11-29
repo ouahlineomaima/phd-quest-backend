@@ -6,7 +6,8 @@
     "src/auth/**/*.ts",
     "src/modules/auth/**/*.ts",
     "src/modules/users/**/*.ts",
-    "src/modules/email/**/*.ts"
+    "src/modules/email/**/*.ts",
+    "src/modules/workspaces/**/*.ts"
   ],
   "exclude": ["node_modules", "dist", "dist-auth"]
 }

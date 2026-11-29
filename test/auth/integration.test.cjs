@@ -231,6 +231,8 @@ test('registration, verification, recovery and transaction invariants', async (t
           'auth_sessions',
           'auth_tokens',
           'auth_rate_limits',
+          'workspaces',
+          'workspace_memberships',
         ].sort(),
       );
       const indexes = await h.users.model.collection.indexes();

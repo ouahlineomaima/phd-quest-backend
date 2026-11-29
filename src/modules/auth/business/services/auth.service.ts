@@ -12,6 +12,7 @@ import { SessionService, invalidLogin } from './session.service';
 import { AuthTokens, invalidAuthToken } from './token.service';
 import { digest, sameSecret, validToken } from './auth-crypto';
 import { AuthEvents } from './auth-events';
+import { WorkspacesService } from '../../../workspaces/business/services/workspaces.service';
 
 export const canonicalEmail = (email: string) => email.trim().toLowerCase();
 export const accepted = () => ({
@@ -32,6 +33,7 @@ export class AuthService {
     private readonly mail: AuthEmailService,
     private readonly clock: AuthClock,
     private readonly events: AuthEvents,
+    private readonly workspaces: WorkspacesService,
   ) {}
   async register(
     input: { email: string; displayName: string; password: string; passwordConfirmation: string },
@@ -168,6 +170,7 @@ export class AuthService {
       )
         invalidAuthToken();
       await this.repository.invalidate(user._id, TokenPurpose.Verification, tx);
+      await this.workspaces.ensurePersonal(user._id, tx);
     });
     this.events.record('email_verified', initial.userId.toString());
     return { verified: true };

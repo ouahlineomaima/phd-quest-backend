@@ -15,6 +15,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { AuthClock, AuthSettings, validateAuthEnvironment } from './auth-settings';
 import type { AuthOptions } from './auth-settings';
 import { UsersModule } from '../modules/users/users.module';
+import { WorkspacesModule } from '../modules/workspaces/workspaces.module';
 import {
   IDENTITY_MODEL,
   SESSION_MODEL,
@@ -70,6 +71,10 @@ export class AuthApplicationModule {
   static configure(options: AuthOptions, clock = new AuthClock()): DynamicModule {
     return {
       module: AuthApplicationModule,
+      // Make the existing guard dependencies injectable in the feature module.
+      // This registers no APP_GUARD and changes no legacy route protection.
+      global: true,
+      exports: [AuthGuard, SessionService, AuthTokens, AuthRateLimit, AuthCookies],
       imports: [
         AuthConfigurationModule.configure(options, clock),
         MongooseModule.forRoot(options.uri, {
@@ -80,6 +85,7 @@ export class AuthApplicationModule {
           serverSelectionTimeoutMS: 5000,
         }),
         UsersModule,
+        WorkspacesModule,
         MongooseModule.forFeature([
           { name: IDENTITY_MODEL, schema: identitySchema },
           { name: SESSION_MODEL, schema: sessionSchema },

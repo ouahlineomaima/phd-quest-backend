@@ -3,6 +3,8 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types } from 'mongoose';
 import { AuthSettings, AuthClock } from '../../../../auth/auth-settings';
 import { UsersRepository } from '../../../users/persistence/repositories/users.repository';
+import { WorkspacesRepository } from '../../../workspaces/persistence/repositories/workspaces.repository';
+import { WORKSPACE_COLLECTIONS } from '../../../workspaces/persistence/models/workspace.model';
 import { IDENTITY_MODEL, SESSION_MODEL, TOKEN_MODEL, RATE_MODEL } from '../models/auth.model';
 import { IdentityProvider, TokenPurpose } from '../enums/auth.enums';
 import type {
@@ -31,6 +33,7 @@ export class AuthRepository implements OnModuleInit {
     private readonly users: UsersRepository,
     private readonly settings: AuthSettings,
     private readonly clock: AuthClock,
+    private readonly workspaces: WorkspacesRepository,
   ) {}
   async onModuleInit() {
     const cfg = this.settings.value;
@@ -40,7 +43,14 @@ export class AuthRepository implements OnModuleInit {
     if (
       existing.some(
         (name) =>
-          !([...AUTH_COLLECTIONS, '_auth_development', '_test_owner'] as string[]).includes(name),
+          !(
+            [
+              ...AUTH_COLLECTIONS,
+              ...WORKSPACE_COLLECTIONS,
+              '_auth_development',
+              '_test_owner',
+            ] as string[]
+          ).includes(name),
       )
     )
       throw new Error('Authentication database contains unrelated collections.');
@@ -108,6 +118,7 @@ export class AuthRepository implements OnModuleInit {
       { expiresAt: 1 },
       { expireAfterSeconds: 0, name: 'auth_rate_expiry' },
     );
+    await this.workspaces.initializeIndexes();
   }
   transaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
     return this.connection.transaction(work, {

@@ -23,6 +23,7 @@ import type { AuthenticatedIdentity } from '../../api/contracts/auth-context';
 import { AuthRepository } from '../../persistence/repositories/auth.repository';
 import { digest, randomToken, validToken, sameSecret } from './auth-crypto';
 import { AuthEvents } from './auth-events';
+import { WorkspacesService } from '../../../workspaces/business/services/workspaces.service';
 export function invalidLogin(): never {
   throw new UnauthorizedException({
     code: 'INVALID_CREDENTIALS',
@@ -39,10 +40,12 @@ export class SessionService {
     private readonly users: UsersRepository,
     private readonly clock: AuthClock,
     private readonly events: AuthEvents,
+    private readonly workspaces: WorkspacesService,
   ) {}
   async issue(user: UserRecord, transaction: ClientSession) {
     const current = await this.users.fence(user, transaction);
     if (!current) invalidLogin();
+    await this.workspaces.ensurePersonal(current._id, transaction);
     const token = randomToken(),
       now = this.clock.now(),
       absolute = new Date(now.getTime() + SESSION_ABSOLUTE),
