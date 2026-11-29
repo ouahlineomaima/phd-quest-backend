@@ -48,6 +48,12 @@ No unanswered decision prevents isolated Stage B identity implementation once ex
 
 ## Readiness gate
 
+### Stage D Mission 1 evidence (2026-11-29)
+
+The existing isolated auth branch now scopes the eight core research schemas/repositories, parent-owned embedded entities and per-workspace operational revisions. Owned two-user Mongo tests cover safe core operations and transaction authorization races. The persistent port-3100 composition remains auth/workspace-only; research controllers are assembled only in disposable tests. See [Mission 1 implementation and operation boundaries](stage-d/mission-1/00-implementation.md) and [verification matrix](stage-d/mission-1/02-verification-report.md).
+
+This is partial evidence for ownership/query/index/revision findings, **not overall resolution**. Activity/XP/streak/achievement/timer isolation, dashboard, backup/import isolation and all real migration remain open for their assigned later missions/stages. Historical records/indexes are not changed. A-02's global-restore release gate and D-01's explicit real-owner designation requirement remain unchanged. No public multi-user runtime is approved.
+
 **READY** for a separately authorized Stage B: all persistence entities and routes are inventoried, every collection has a scope classification, key single-user assumptions and migration/index risks are explicit, authentication/authorization/provisioning are designed, and Stages B–F have verification gates. **Not ready for public multi-user use**: the findings are unimplemented future work. Stage B must not begin automatically, and this status does not authorize data migration, production deployment or publication.
 
 ## Assumptions and unresolved experiments
