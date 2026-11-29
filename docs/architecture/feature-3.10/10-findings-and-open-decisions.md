@@ -26,6 +26,12 @@ Stage approval is required before implementation generally; this column lists on
 
 ## Genuine required decisions
 
+### Stage B evidence update (2026-11-29)
+
+The approved Stage B implementation is isolated on `feat/auth-stage-b`; see [implementation](stage-b/00-implementation.md) and [verification/acceptance](stage-b/04-verification-report.md). A-01 is **partially addressed**: native identity/session guards protect new identity endpoints, while research authorization remains deliberately absent. A-10 is **partially addressed** by exact-origin credentialed CORS, explicit CSRF and local/HTTPS cookie policies on the isolated identity surface; actual production proxy/domain/cookie validation remains pending. A-17's **build-context configuration is fixed on the Stage B branch**: nested env files, artifacts and backups are excluded and a Docker build with synthetic sentinels verifies their absence. Existing published/old images are not certified or altered by this result. No production image is published.
+
+All research ownership/query/index/revision/timer/backup/migration findings remain open for their assigned later stages; A-02's critical global-restore release gate is unchanged. The new auth runtime exposes no research APIs. Real Google, real Resend delivery and deployment experiments remain external validation gates. None of the three designated future decisions below is reopened or silently resolved by Stage B.
+
 | Decision                                                                        | Needed when                                     | Why approval is genuinely required                                                                                                                                                                                                 |
 | ------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D-01 — Designated verified account/workspace and exact ownership migration plan | Before Stage E real-data assignment             | No authenticated owner exists in current data. Assigning valuable research and personal history to an account is a consequential explicit action; first registration/Windows identity/email guesses are unacceptable               |
