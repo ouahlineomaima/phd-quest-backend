@@ -42,6 +42,28 @@ const {
 test('canonical email preserves provider-specific dot/plus identity', () => {
   assert.equal(canonicalEmail(' A.B+research@EXAMPLE.test '), 'a.b+research@example.test');
 });
+
+test('Stage E trusts only the exact frontend origin and keeps callback/cookie boundaries', () => {
+  const env = environment({
+    AUTH_PUBLIC_ORIGIN: 'http://localhost:4300',
+    AUTH_ALLOWED_ORIGINS: 'http://localhost:4300',
+    AUTH_GOOGLE_CLIENT_ID: 'mock-client',
+    AUTH_GOOGLE_CLIENT_SECRET: 'mock-client-secret',
+  });
+  const options = validateAuthEnvironment(env);
+  assert.equal(options.origin, 'http://localhost:4300');
+  assert.deepEqual(options.origins, ['http://localhost:4300']);
+  assert.equal(options.google.redirect, 'http://localhost:4300/api/auth/google/callback');
+  assert.equal(options.secureCookies, false);
+  assert.throws(() => validateAuthEnvironment({ ...env, AUTH_ALLOWED_ORIGINS: '*' }));
+  assert.throws(() =>
+    validateAuthEnvironment({
+      ...env,
+      AUTH_GOOGLE_REDIRECT_URI: 'http://localhost:3100/api/auth/google/callback',
+    }),
+  );
+  assert.throws(() => validateAuthEnvironment({ ...env, NODE_ENV: 'production' }));
+});
 test('both process entrypoints refuse production before any database connection', () => {
   for (const entry of ['dist/main.js', 'dist-auth/auth-main.js']) {
     const child = spawnSync(process.execPath, [entry], {
