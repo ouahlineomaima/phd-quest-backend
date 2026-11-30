@@ -1,5 +1,5 @@
 export interface ResearchInitializationState {
   templateVersion: 1;
-  source: 'explicit' | 'restore';
+  source: 'explicit' | 'restore' | 'empty';
   initializedAt: Date;
 }

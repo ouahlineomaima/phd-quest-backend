@@ -35,6 +35,12 @@ export class AuthService {
     private readonly events: AuthEvents,
     private readonly workspaces: WorkspacesService,
   ) {}
+  async me(identity: AuthenticatedIdentity) {
+    return {
+      user: identity.user,
+      methods: await this.repository.identityProviders(new Types.ObjectId(identity.userId)),
+    };
+  }
   async register(
     input: { email: string; displayName: string; password: string; passwordConfirmation: string },
     browser: string,

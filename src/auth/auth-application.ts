@@ -46,6 +46,7 @@ import { AuthEmailService } from '../modules/email/business/services/auth-email'
 import { ApiExceptionFilter } from '../common/api-exception.filter';
 import { createValidationPipe } from '../common/validation';
 import { AuthenticatedResearchModule } from './research-application.module';
+import { ResponseContextInterceptor } from '../modules/auth/api/interceptors/response-context.interceptor';
 
 @Global()
 @Module({})
@@ -133,6 +134,7 @@ export async function createAuthApplication(
     { bodyParser: false, logger, abortOnError: false },
   );
   app.getHttpAdapter().getInstance().set('trust proxy', false);
+  app.useGlobalInterceptors(new ResponseContextInterceptor());
   app.use((_request: Request, response: Response, next: NextFunction) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Referrer-Policy', 'no-referrer');

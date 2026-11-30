@@ -138,6 +138,10 @@ export class AuthRepository implements OnModuleInit {
       .lean()
       .exec();
   }
+  async identityProviders(userId: Types.ObjectId) {
+    const rows = await this.identities.find({ userId }).select('provider -_id').lean().exec();
+    return [...new Set(rows.map((row) => row.provider))].sort();
+  }
   external(issuer: string, subject: string, session?: ClientSession) {
     return this.identities
       .findOne({ provider: IdentityProvider.Google, issuer, subject })

@@ -95,7 +95,7 @@ export class AuthController {
   @Get('me')
   @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
   me(@CurrentIdentity() identity: AuthenticatedIdentity) {
-    return { user: identity.user };
+    return this.auth.me(identity);
   }
   @Get('csrf')
   @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })

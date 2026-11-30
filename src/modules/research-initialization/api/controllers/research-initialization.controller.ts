@@ -35,4 +35,13 @@ export class ResearchInitializationController {
   ) {
     return this.service.initialize(context);
   }
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(...INITIALIZATION_PERMISSIONS)
+  @Post('empty')
+  chooseEmpty(
+    @Body(new EmptyReopenBodyPipe()) _body: unknown,
+    @CurrentWorkspace() context: ResearchContext = missingResearchScope(),
+  ) {
+    return this.service.chooseEmpty(context);
+  }
 }

@@ -24,7 +24,7 @@ function candidates(env = process.env, platform = process.platform) {
     '/usr/bin/chromium-browser',
   ];
 }
-async function launchBrowser() {
+async function launchBrowser(options = {}) {
   assertRuntime();
   let chromium;
   try {
@@ -41,7 +41,7 @@ async function launchBrowser() {
   const errors = [];
   for (const executablePath of [...new Set(paths)].filter((file) => fs.existsSync(file))) {
     try {
-      return await chromium.launch({ executablePath, headless: true, timeout: 15000 });
+      return await chromium.launch({ executablePath, headless: true, timeout: 15000, ...options });
     } catch (error) {
       errors.push(`${path.basename(executablePath)}: ${error.message.split('\n')[0]}`);
     }

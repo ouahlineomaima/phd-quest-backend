@@ -31,10 +31,16 @@ export class ResearchInitializationService {
   private async view(session: ClientSession, context: ResearchContext) {
     const state = await this.repository.read(session, context);
     return {
-      state: state ? (state.source === 'restore' ? 'restored' : 'initialized') : 'not_requested',
+      state: state
+        ? state.source === 'restore'
+          ? 'restored'
+          : state.source === 'empty'
+            ? 'empty'
+            : 'initialized'
+        : 'not_requested',
       templateVersion: state?.templateVersion ?? null,
       initializedAt: state?.initializedAt.toISOString() ?? null,
-      canInitialize: !state,
+      canInitialize: !state || state.source === 'empty',
     };
   }
   status(context: ResearchContext = missingResearchScope()) {
@@ -46,12 +52,21 @@ export class ResearchInitializationService {
   initialize(context: ResearchContext = missingResearchScope()) {
     requireResearchScope(context);
     return this.writes.run(context, INITIALIZATION_PERMISSIONS, async (session) => {
-      if (await this.repository.read(session, context)) return this.view(session, context);
+      const existing = await this.repository.read(session, context);
+      if (existing && existing.source !== 'empty') return this.view(session, context);
       const at = this.clock.now();
       await this.roadmap.initialize(at, session, context);
       await this.skills.initializeInside(session, context);
       await this.achievements.initialize(at, session, context);
       await this.repository.mark(at, 'explicit', session, context);
+      return this.view(session, context);
+    });
+  }
+  chooseEmpty(context: ResearchContext = missingResearchScope()) {
+    requireResearchScope(context);
+    return this.writes.run(context, INITIALIZATION_PERMISSIONS, async (session) => {
+      if (!(await this.repository.read(session, context)))
+        await this.repository.mark(this.clock.now(), 'empty', session, context);
       return this.view(session, context);
     });
   }

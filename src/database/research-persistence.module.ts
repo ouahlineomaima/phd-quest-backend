@@ -138,7 +138,7 @@ const controlSchema = new Schema(
       type: new Schema(
         {
           templateVersion: { type: Number, enum: [1], required: true },
-          source: { type: String, enum: ['explicit', 'restore'], required: true },
+          source: { type: String, enum: ['explicit', 'restore', 'empty'], required: true },
           initializedAt: { type: Date, required: true },
         },
         { _id: false },
