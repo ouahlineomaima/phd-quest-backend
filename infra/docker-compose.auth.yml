@@ -22,7 +22,6 @@ services:
       AUTH_MONGODB_URI: mongodb://mongodb:27017/phd_quest_auth_dev?replicaSet=rs0
       AUTH_PUBLIC_ORIGIN: http://localhost:4300
       AUTH_ALLOWED_ORIGINS: http://localhost:4300
-      AUTH_EMAIL_PROVIDER: mailpit
       AUTH_SMTP_HOST: mailpit
       AUTH_SMTP_PORT: 1025
     networks: [auth, research_mongo]

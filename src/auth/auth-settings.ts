@@ -32,7 +32,8 @@ export interface AuthOptions {
   secureCookies: boolean;
   encryptionKey: string;
   rateKey: string;
-  emailProvider: 'memory' | 'mailpit';
+  emailProvider: 'memory' | 'mailpit' | 'resend';
+  resend?: { apiKey: string; testRecipient: string };
   smtpHost: string;
   smtpPort: number;
   emailFrom: string;
@@ -108,7 +109,12 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
   )
     fail();
   const emailProvider = env.AUTH_EMAIL_PROVIDER ?? (mode === 'auth-test' ? 'memory' : 'mailpit');
-  if (mode === 'auth-test' ? emailProvider !== 'memory' : emailProvider !== 'mailpit') fail();
+  if (
+    mode === 'auth-test'
+      ? emailProvider !== 'memory'
+      : emailProvider !== 'mailpit' && emailProvider !== 'resend'
+  )
+    fail();
   const smtpHost = setting(env.AUTH_SMTP_HOST ?? 'localhost'),
     smtpPort = Number(env.AUTH_SMTP_PORT ?? 1025);
   if (
@@ -120,6 +126,22 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
     fail();
   const emailFrom = setting(env.AUTH_EMAIL_FROM ?? 'accounts@phd-quest.test');
   if (/\r|\n/.test(emailFrom) || !isEmail(emailFrom.match(/<([^>]+)>$/)?.[1] ?? emailFrom)) fail();
+  let resend: AuthOptions['resend'];
+  if (emailProvider === 'resend') {
+    const apiKey = setting(env.AUTH_RESEND_API_KEY ?? ''),
+      testRecipient = setting(env.AUTH_RESEND_TEST_RECIPIENT ?? '');
+    if (
+      !env.AUTH_EMAIL_FROM ||
+      apiKey.length < 16 ||
+      apiKey.length > 512 ||
+      /\s/.test(apiKey) ||
+      testRecipient.length > 254 ||
+      !isEmail(testRecipient) ||
+      /\s/.test(testRecipient)
+    )
+      fail();
+    resend = { apiKey, testRecipient: testRecipient.toLowerCase() };
+  }
   const clientId = setting(env.AUTH_GOOGLE_CLIENT_ID ?? ''),
     secret = setting(env.AUTH_GOOGLE_CLIENT_SECRET ?? '');
   const redirect = setting(
@@ -161,6 +183,7 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
     encryptionKey,
     rateKey,
     emailProvider: emailProvider as AuthOptions['emailProvider'],
+    ...(resend ? { resend } : {}),
     smtpHost,
     smtpPort,
     emailFrom,

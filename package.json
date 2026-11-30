@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
+    "auth:config:status": "node scripts/auth-config-status.cjs",
     "build": "nest build",
     "start": "nest start",
     "start:dev": "nest start --watch",
@@ -37,7 +38,7 @@
     "test:research": "node scripts/verify.mjs integration --suite=research",
     "build:auth": "tsc -p tsconfig.auth.json",
     "start:auth": "node dist-auth/auth-main.js",
-    "test:auth:unit": "node --test test/auth/unit.test.cjs",
+    "test:auth:unit": "node --test test/auth/unit.test.cjs test/auth/providers.test.cjs",
     "test:auth:integration": "node --test test/auth/integration.test.cjs",
     "test:workspaces:unit": "node --test test/workspaces/unit.test.cjs",
     "test:workspaces:integration": "node --test test/workspaces/integration.test.cjs",

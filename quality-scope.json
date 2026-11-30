@@ -33,6 +33,7 @@
   ],
   "templates": [],
   "javascript": [
+    "scripts/auth-config-status.cjs",
     "test/safety/toast-browser-workflow.cjs",
     "test/skills/{browser.check,drawer-workflow}.cjs",
     "test/focus/timer*.cjs",

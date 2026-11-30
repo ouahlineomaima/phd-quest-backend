@@ -42,6 +42,19 @@ class TestClock extends AuthClock {
   }
 }
 async function harness(extra = {}, testImports = [], targetUri, listenPort = 0) {
+  assert.ok(
+    !extra.AUTH_EMAIL_PROVIDER || extra.AUTH_EMAIL_PROVIDER === 'memory',
+    'Automated API tests require memory email',
+  );
+  assert.ok(
+    !extra.AUTH_RESEND_API_KEY && !extra.AUTH_RESEND_TEST_RECIPIENT,
+    'Automated API tests reject live email configuration',
+  );
+  assert.ok(
+    !extra.AUTH_GOOGLE_CLIENT_ID ||
+      (extra.AUTH_GOOGLE_CLIENT_ID === 'mock-client' && extra.AUTH_OIDC_TEST_ISSUER),
+    'Automated API tests require the signed mock OIDC provider',
+  );
   const seed = new URL(process.env.AUTH_TEST_MONGODB_URI ?? '');
   assert.equal(
     seed.pathname,

@@ -35,7 +35,7 @@ if (!options.includes('--no-build')) {
 run([
   '--test',
   '--test-concurrency=2',
-  'test/auth/{unit,integration}.test.cjs',
+  'test/auth/{unit,providers,integration}.test.cjs',
   'test/workspaces/{unit,integration}.test.cjs',
   'test/research-isolation/*.test.cjs',
   'test/plans/*.test.cjs',

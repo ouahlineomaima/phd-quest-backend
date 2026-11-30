@@ -1,0 +1,51 @@
+# Stage E Mission 3 provider configuration
+
+Implementation is prepared for the existing isolated development runtime. **Live activation is pending local credential entry and the user's explicit confirmation.** No backend container has been rebuilt or restarted for Mission 3. The existing account has not been verified, reset, linked or otherwise changed by this work.
+
+## Configuration contract
+
+`infra/docker-compose.auth.yml` loads the existing ignored `infra/.env.auth`. Removing its hard-coded `AUTH_EMAIL_PROVIDER` override lets that file select the adapter. Unset selection still defaults to Mailpit. Compose continues to fix the isolated database, backend port 3100, public origin 4300 and local SMTP connection. Never dump resolved Compose configuration: it contains secrets.
+
+`validateAuthEnvironment` permits Resend only through explicit `AUTH_EMAIL_PROVIDER=resend` in `auth-dev`, with a nonempty validated key, explicit valid sender and one valid `AUTH_RESEND_TEST_RECIPIENT`. The adapter compares the full normalized destination with that address before HTTP; aliases, display-address lists and other recipients are rejected. Provider failures remain generic. There is no fallback. `auth-test` accepts memory delivery only; the original production-startup prohibition remains in force.
+
+The existing Resend adapter sends through HTTPS with its existing timeout. Mailpit still rejects addresses outside `.test`/`.invalid`. The obsolete plain-text Stage B email wording is corrected. No email package, architecture, public endpoint, research contract or database schema changes are introduced.
+
+## Local entry
+
+Open `D:\PhD\phd-quest\phd-quest-auth-stage-b\infra\.env.auth` directly in the local editor. Edit the existing entries rather than replacing the file; preserve encryption/rate keys and every unrelated setting. Remove duplicate entries for edited names. Never paste credentials into chat, a command line, screenshots or tracked files.
+
+```dotenv
+AUTH_PUBLIC_ORIGIN=http://localhost:4300
+AUTH_ALLOWED_ORIGINS=http://localhost:4300
+AUTH_GOOGLE_CLIENT_ID=<enter locally>
+AUTH_GOOGLE_CLIENT_SECRET=<enter locally>
+AUTH_GOOGLE_REDIRECT_URI=http://localhost:4300/api/auth/google/callback
+AUTH_EMAIL_PROVIDER=resend
+AUTH_RESEND_API_KEY=<enter locally>
+AUTH_EMAIL_FROM=PhD Quest <onboarding@resend.dev>
+AUTH_RESEND_TEST_RECIPIENT=<enter the one permitted recipient locally>
+```
+
+Leave `AUTH_OIDC_TEST_ISSUER` unset. The test recipient must be both the existing account's email and the email permitted by the Resend shared testing sender. If those differ, stop before sending; a verified sending domain or separately approved provider configuration is required. The shared sender is not a public-registration configuration. See [Resend's shared-domain restriction](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
+
+Google's authorized JavaScript origin is `http://localhost:4300`. Signup, login and explicit Account linking all use the single authorized redirect `http://localhost:4300/api/auth/google/callback`. The linking command initiates that flow; `/auth/complete` is an internal return path. No redirect at port 3100 is required. Keep the external application in Testing with the authorized user and existing OpenID/email/profile scopes.
+
+The environment file is excluded by Git and Docker context ignore rules. `npm run auth:config:status` (Node 24, after `npm run build:auth`) validates the effective isolated settings internally and prints **booleans only**. Its exit status is 1 until all required activation settings are valid and present. It does not contact providers, send email, write configuration, restart services or mutate data. Do not use environment dumps to diagnose a failure.
+
+## Activation gate
+
+Wait for the user to confirm local entry and authorize activation. Then recheck sanitized status and rebuild/recreate **only** the existing isolated auth backend using the existing Compose project and service. Retain MongoDB, Mailpit, messages, volumes and the native frontend 4300 process. Do not start stopped original services. Do not change keys or accounts to repair configuration.
+
+After activation, pause for the user's manual verification, login, empty-workspace choice, explicit Google linking, Google login and recovery-delivery acceptance. Keep their research destination empty. Do not automate authentication, email action links, consent, reset, unlinking or account recreation. Separate live Google signup needs a separately authorized identity. Production proxy/domain/Secure-cookie verification remains deferred to deployment; deployment is not authorized.
+
+## Automated safety
+
+Provider tests use fake keys and injected HTTP; no live messages or Google calls. The disposable API harness rejects live email settings and external Google clients before reserving a database. Browser tests launch their own frontend on 4301 and a temporary API with signed mock OIDC and synthetic Mailpit recipients; they retain the user's 4300/3100 runtime. The child frontend receives no inherited provider environment variables. No new dependencies or infrastructure are introduced.
+
+## Backend verification
+
+The final server set passes **142 entries: 130 individual cases and 12 parent groups**, with zero failures/skips/cancellations/todos in 97.192 seconds. This includes the 11 new provider cases plus retained authentication, workspace authorization, transaction races, empty/default intent, research isolation, activity/timers and portability tests. `test:auth:unit` and the existing research-isolation runner now include provider tests.
+
+Auth TypeScript build, normal Nest production build, existing scoped ESLint with zero warnings, repository-wide formatting and diff checks pass under Node 24. The Docker image has not been rebuilt or applied; that waits for the user's confirmation. `auth:config:status` reports the existing file present/ignored and startup settings valid, but Google/Resend settings absent and activation not ready (expected exit 1).
+
+A fresh read-only comparison at 21:35 UTC preserves every sorted record digest, ownership count and index in both persistent databases: real research remains 141 records / 13 collections / 30 indexes / revision 463; auth-dev remains 10 records / 21 collections / 54 indexes. No transient expiry difference was observed in this comparison. The permanent account remains pending verification with password identity and no workspace membership. All 53 pre-existing Mailpit messages remain. Final browser, screenshot, preservation and manual/live acceptance evidence is recorded in the frontend worktree's Stage E Mission 3 verification report.

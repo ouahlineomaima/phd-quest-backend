@@ -23,7 +23,7 @@ export function authEmail(
     (verification ? '/auth/verify-email' : '/auth/reset-password') +
     '#token=' +
     encodeURIComponent(token);
-  const text = `PhD Quest — Research. Progress. Achieve.\n\nHello ${name},\n${purpose}: ${url}\nThis action expires in ${expiry}. It does not sign you in automatically.\nIf you did not request this, ignore this email. Never share this link.\nStage B local testing: use the documented confirmation API; frontend pages are deferred.`;
+  const text = `PhD Quest — Research. Progress. Achieve.\n\nHello ${name},\n${purpose}: ${url}\nThis action expires in ${expiry}. It does not sign you in automatically.\nIf you did not request this, ignore this email. Never share this link.\nOpen the link in the browser that requested it and confirm the action.`;
   const html = `<!doctype html><html><body style="background:#0b1020;color:#edf0ff;font-family:Arial,sans-serif;padding:32px"><main style="max-width:560px;margin:auto;border:1px solid #343052;border-radius:16px;padding:28px"><h1 style="color:#a78bfa">PhD Quest</h1><p>Research. Progress. Achieve.</p><h2>${purpose}</h2><p>Hello ${escapeHtml(name)},</p><p><a style="color:#c4b5fd" href="${escapeHtml(url)}">${purpose}</a></p><p>This link expires in ${expiry}. Confirmation is explicit and does not sign you in automatically.</p><p>If you did not request this, ignore this email. Never share this link.</p></main></body></html>`;
   return { to, subject: 'PhD Quest — ' + purpose, text, html };
 }

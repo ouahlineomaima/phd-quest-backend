@@ -52,10 +52,13 @@ export class ResendEmail implements EmailDelivery {
     private readonly apiKey: string,
     private readonly from: string,
     private readonly sendRequest: typeof fetch = fetch,
+    private readonly testRecipient?: string,
   ) {}
   async send(message: AuthEmail) {
     if (!this.apiKey || /\r|\n/.test(this.from))
       throw new Error('Email provider configuration required');
+    if (this.testRecipient && message.to.toLowerCase() !== this.testRecipient)
+      throw new Error('Email recipient is not enabled for development delivery');
     try {
       const response = await this.sendRequest('https://api.resend.com/emails', {
         method: 'POST',
@@ -76,13 +79,14 @@ export class ResendEmail implements EmailDelivery {
     }
   }
 }
-// Reserved for a later, explicitly enabled production composition. No dev fallback.
+// Explicit configuration only. The development runtime always supplies a recipient restriction.
 export function resendFromEnvironment(
   env: Record<string, unknown>,
   sendRequest: typeof fetch = fetch,
 ): EmailDelivery {
   const apiKey = env.AUTH_RESEND_API_KEY,
-    from = env.AUTH_EMAIL_FROM;
+    from = env.AUTH_EMAIL_FROM,
+    testRecipient = env.AUTH_RESEND_TEST_RECIPIENT;
   if (
     typeof apiKey !== 'string' ||
     apiKey.length < 16 ||
@@ -90,15 +94,40 @@ export function resendFromEnvironment(
     /\s/.test(apiKey) ||
     typeof from !== 'string' ||
     /\r|\n/.test(from) ||
-    !isEmail(from.match(/<([^>]+)>$/)?.[1] ?? from)
+    !isEmail(from.match(/<([^>]+)>$/)?.[1] ?? from) ||
+    (testRecipient !== undefined &&
+      (typeof testRecipient !== 'string' ||
+        testRecipient.length > 254 ||
+        /\s/.test(testRecipient) ||
+        !isEmail(testRecipient)))
   )
     throw new Error('Resend credentials and sender configuration are required');
-  return new ResendEmail(apiKey, from, sendRequest);
+  return new ResendEmail(
+    apiKey,
+    from,
+    sendRequest,
+    typeof testRecipient === 'string' ? testRecipient.toLowerCase() : undefined,
+  );
 }
-export function createEmailDelivery(settings: AuthSettings): EmailDelivery {
+export function createEmailDelivery(
+  settings: AuthSettings,
+  sendRequest: typeof fetch = fetch,
+): EmailDelivery {
   if (settings.value.mode === 'auth-test' && settings.value.emailProvider === 'memory')
     return new InMemoryEmail();
   if (settings.value.mode === 'auth-dev' && settings.value.emailProvider === 'mailpit')
     return new MailpitEmail(settings);
+  if (settings.value.mode === 'auth-dev' && settings.value.emailProvider === 'resend') {
+    if (!settings.value.resend?.testRecipient)
+      throw new Error('Development email recipient required');
+    return resendFromEnvironment(
+      {
+        AUTH_RESEND_API_KEY: settings.value.resend.apiKey,
+        AUTH_EMAIL_FROM: settings.value.emailFrom,
+        AUTH_RESEND_TEST_RECIPIENT: settings.value.resend.testRecipient,
+      },
+      sendRequest,
+    );
+  }
   throw new Error('No safe email adapter configured; fallback refused.');
 }
