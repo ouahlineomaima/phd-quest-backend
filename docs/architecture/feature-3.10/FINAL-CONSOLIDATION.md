@@ -49,6 +49,20 @@ The user chose to update Google Cloud Console **after** local consolidation. In 
 - Authorized redirect URI: `http://localhost:4200/api/auth/google/callback`.
 - Login and explicit identity linking share this callback. Keep old entries until new-origin Google verification succeeds, then retire them manually if desired.
 
-No provider key/client was replaced and no live Google/Resend test automated. Google login at 4200 is **PENDING external configuration and user verification**, not passed. The prior application's user acceptance is recorded; final new-address verification and explicit GitHub push approval remain pending.
+No provider key/client was replaced and no live Google/Resend test automated. The pending manual gate above was subsequently resolved by the user's final runtime acceptance on 2026-12-01. This records the user's validation, without claiming an independent Google Console inspection or new provider test.
 
-Confirm permanent-account history/dashboard and logout/login, second-account isolation, then return to the permanent account. No research writes are required for this check. No push, cloud deployment, real rollback or Feature 3.11 implementation. Feature 3.10 final synchronization/closure remains gated on user acceptance and explicit push approval.
+## Final user acceptance — Feature 3.10 closed locally
+
+The Feature 3.11 authorization explicitly accepts Feature 3.10 and its five passed final runtime checks:
+
+| Final runtime check                                                                | Result                |
+| ---------------------------------------------------------------------------------- | --------------------- |
+| Permanent-account login, dashboard and preserved research history                  | PASS — user validated |
+| Weekly plans, goals, roadmap, skills, supervisors and focus navigation             | PASS — user validated |
+| Logout/login continuity                                                            | PASS — user validated |
+| Second Google account and independent workspace, without original-account research | PASS — user validated |
+| Logout from the second account and return to the permanent account                 | PASS — user validated |
+
+The canonical daily application remains http://localhost:4200 with the authenticated backend on port 3000. Existing preservation, recovery and automated-check evidence above is reused; no new database inspection, research mutation, provider test or regression suite was needed for documentation closure. Local-only recovery (no off-host verification), the accepted Docker/Mailpit exception without exact affected-email preservation, historical contact information and browser/accessibility coverage limits remain disclosed.
+
+**Feature 3.10 is officially accepted and closed locally.** GitHub synchronization is explicitly deferred until Feature 3.11 acceptance; no push is claimed. Feature 3.11 is authorized separately. Public deployment remains deferred to Feature 3.12. Later legitimate research activity can change the historical migration baseline and invalidate guarded compensation eligibility; recovery artifacts and the protected original database must remain preserved.
