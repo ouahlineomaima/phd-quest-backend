@@ -8,6 +8,7 @@ export default defineConfig([
   { ignores: ['node_modules/**', 'dist/**', '.artifacts/**', 'out-tsc/**'] },
   {
     files: [
+      'test/research-migration/angular.browser.cjs',
       'test/stage3/browser.check.cjs',
       'test/stage4/browser-workflow.cjs',
       'test/focus/timer-browser-workflow.cjs',

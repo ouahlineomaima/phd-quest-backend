@@ -60,7 +60,9 @@
     "test/plans/import.test.cjs",
     "test/plans/api.smoke.cjs",
     "test/progress/api.check.cjs",
-    "scripts/verify-research-isolation.mjs"
+    "scripts/verify-research-isolation.mjs",
+    "scripts/research-migration/*.cjs",
+    "test/research-migration/*.cjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",

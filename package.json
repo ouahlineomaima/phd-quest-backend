@@ -4,6 +4,9 @@
   "private": true,
   "scripts": {
     "auth:config:status": "node scripts/auth-config-status.cjs",
+    "migration:rehearsal": "node scripts/research-migration/cli.cjs",
+    "test:migration": "node --test --test-concurrency=1 test/research-migration/*.test.cjs",
+    "test:migration:browser": "node --test test/research-migration/angular.browser.cjs",
     "build": "nest build",
     "start": "nest start",
     "start:dev": "nest start --watch",
