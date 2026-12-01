@@ -1,9 +1,15 @@
-# Mission 4 handoff - not authorized
+# Mission 4 handoff - deferred at manual acceptance
 
-Mission 3 is at its **first authorization gate**, not complete. Real migration, postmigration verification, authenticated runtime restart, both-account manual acceptance and daily-app designation remain pending. Do not start Mission 4 or infer permission from the implemented gate.
+Mission 3 is **READY FOR MANUAL ACCEPTANCE**, not finally closed. The approved real migration committed 142 records into the original immutable permanent workspace; full source/history/identifier/relationship/ownership/account verification passed. Runtime is available at **http://localhost:4300**, backend 3100. Daily-app designation awaits user approval.
 
-Preserve the original database, both personal workspaces and all three stored user records. The user confirmed a successful separate direct Google signup; no repeated live provider test is needed solely to prove that manual result. Accepted Stage E Docker/Mailpit evidence remains closed and unchanged.
+Preserve the original database (143 records, revision 468), both actual authenticated accounts/two workspaces and all three stored user records. The second workspace remains independent and empty. Destination migration control revision is 3 with durable signed provenance and restored initialization. Do not remigrate, seed, remap IDs or recalculate historical rewards.
 
-Use the Mission 3 acceptance matrix and protected local evidence for continuation. Require off-host read-back/key accessibility confirmation and explicit authorization of the current immutable destination/preview before executing. Preview freshness, writer suspension and backup integrity must be revalidated. Backend 3100 is intentionally stopped; original services remain stopped/restart-disabled, MongoDB/rs0 and the persistent volume remain intact. No real migration/rollback, deployment, merge or push occurred in preparation.
+Recovery: fresh 169-document/84-index isolated restore and encryption/decryption/checksums passed. The user explicitly accepted local-only recovery and instructed that `D:\PhD\recovery` remain untouched; its contents are unchanged. Off-host verification was **not performed**. Required preparation/key/configuration steps were user-confirmed. Retain private backups, separate key/configuration and signed evidence; none belongs in Git.
 
-After separately authorized migration and user-approved manual acceptance, update this handoff with actual committed integrity/isolation results, final runtime state, local commits and any outstanding checks. Do not mark unexecuted checks passed or begin another mission automatically.
+Only the existing authenticated backend was restarted. Original writers/frontend and Mailpit remain stopped/restart-disabled; MongoDB and volume remain intact. No permanent research writes were made for verification. Routine session timestamp renewal/rate counters are documented; credentials, identities and membership/workspace records remain preserved. Accepted Stage E Docker/Mailpit exceptions remain closed without claiming exact affected-email preservation.
+
+Pending: original-account UI/history checks, second-account UI isolation, logout/login continuity, user manual approval, daily-app designation and final Mission 3 closure. Fresh authenticated HTTP checks as a permanent user were not automated; no user impersonation was performed. Accepted Mission 2 evidence and targeted Mission 3 tests are distinguished from these pending checks.
+
+Local implementation commits: `19b8834` (real gate), `1f8d12d` (explicit local-only waiver); preparation documentation `e226772`. The final acceptance-documentation commit is reported in the delivery message. Frontend remains unchanged at `d5ba8a7`.
+
+**Do not implement Mission 4, deploy, merge or push.** No real rollback is authorized. Continue only after the user reports manual acceptance, and update the acceptance matrix honestly before declaring Mission 3 complete.
