@@ -1,0 +1,58 @@
+# Migration mapping and offline administrative design
+
+**Proposal for Mission 2; no migration mechanism or persistent change is implemented here.** Use the existing backend repository/driver and replica set. Build a dedicated offline administrative command with explicit private approval input; no browser endpoint, owner selector, automatic adoption or fabricated authenticated session. Ordinary portable workspace restoration is unsuitable because it remaps identifiers and checkpoint generations.
+
+## Collection mapping
+
+Let `W` and `U` be the immutable approved workspace/user BSON ObjectIds. Copy from `phd_quest` to the same collection names in `phd_quest_auth_dev` using lossless BSON, preserving every original field and value except the explicitly enumerated ownership additions below. Never run Mongoose creation/default/timestamp hooks, reward services, seeders or completion commands during copying.
+
+| Source -> destination  | Ownership additions                      | Preservation contract                                                                                                                                                                                                                  |
+| ---------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `weekly_plans`         | `workspaceId=W`                          | Root ID, week identity, embedded task IDs/dates/statuses/description/actual minutes, edit/goal-migration versions, retired IDs, objective details/mappings.                                                                            |
+| `goals`                | `workspaceId=W`                          | Root ID, manual completion/archive state and dates, linked `weekId:taskId` references, contextual level references and historical migration-source IDs.                                                                                |
+| `roadmap_levels`       | `workspaceId=W`                          | All levels including preparation camp, year/title overrides, root/checkpoint IDs, immutable generation UUIDs, goal IDs, validations/evidence/dates. No reimport/replacement.                                                           |
+| `skill_categories`     | `workspaceId=W`                          | Root ID, ordering, archive state and edit version.                                                                                                                                                                                     |
+| `research_skills`      | `workspaceId=W`                          | Root/category/prerequisite IDs, checkpoint generation links, associations, evidence/history embedded IDs, proficiency, dates and versions.                                                                                             |
+| `skill_tree_state`     | `workspaceId=W`                          | Preserve existing singleton root ID and initialization state; do not regenerate the fixed template ID.                                                                                                                                 |
+| `supervisors`          | `workspaceId=W`                          | Root IDs and complete profile/archive data.                                                                                                                                                                                            |
+| `supervisor_meetings`  | `workspaceId=W`                          | Root/supervisor/goal references, generation-aware checkpoints, embedded documents/actions/task links, manual states, dates and versions; currently zero rows.                                                                          |
+| `focus_sessions`       | `workspaceId=W`, `userId=U`              | Root ID and global session UUID, historical owner/lease fields, start/end/durations/manual policy, task composite, apply/discard timestamps, applied minutes/effective seconds and before/after application receipt. No reapplication. |
+| `xp_transactions`      | `workspaceId=W`, `userId=U`              | Root ID, source type/source ID, amount, awarded time, description and plan/week/task provenance. Never regenerate awards.                                                                                                              |
+| `daily_activity`       | `workspaceId=W`, `userId=U`              | Root ID, local date, count, first/last activity and all event IDs/source/plan/task/timestamps. Streaks remain derived; no date rebucketing.                                                                                            |
+| `achievements`         | `workspaceId=W`, `userId=U`              | Root ID, code, original unlock date and stored historical snapshot; no reevaluation or new unlocks.                                                                                                                                    |
+| `_application_control` | Transform existing scoped row; see below | Never insert legacy global `_id: 'writes'` or copy its revision into workspace revision.                                                                                                                                               |
+
+These follow [`research-scope.ts`](../../../../../src/database/research-scope.ts): eight workspace-only research collections and four user/workspace activity collections, plus workspace control. Embedded references inherit parent scope. Beneficiary ownership is an explicit personal-workspace migration decision, not invented historical authorship. Do not rewrite provenance, actor fields or string occurrences resembling IDs.
+
+Current expected copy is **142 research records** (67 workspace-only, 75 user/workspace). Destination database would have 175 records if the current 33-record baseline were frozen, with no new control row. These are illustrative counts only; regenerate the plan from fresh Mission 3 evidence.
+
+## Control and initialization transformation
+
+Require the existing destination control row, exact workspace binding, no previous migration receipt, empty research and the approved expected revision `r` (currently 2). Preserve its `_id` and `workspaceId`; compare-and-set it in the migration transaction:
+
+- Advance operational workspace revision **once**, `r -> r+1`; never assign source revision 468 or rewind a revision.
+- Set `journeyInitialization` to `{templateVersion:1,source:'restore',initializedAt:cutoverTime}` using the existing allowed initialization-state shape. This records an externally established journey and prevents duplicate defaults. It does not invoke portable restoration. Preserve the former `empty` intent in private rollback evidence.
+- Proposed optional embedded `migrationReceipt`: format version, run ID, approved immutable binding, source/backup/plan fingerprints, source revision, predecessor destination revision and commit timestamp. Keep it on the existing control row; no new relationship collection or index is needed. Mission 2 approval must cover this proposed field before implementation.
+
+The receipt, inserts, initialization and revision advance commit atomically. Commit-time approval may allow the existing user `authFence` and membership `authorizationFence` to increment once, using their current-value predicates, to coordinate account/membership revocation safely. These are monotonic operational fences, not identity/credential changes. Preserve all other account/security fields and document these two potential counter changes explicitly in Mission 3's write allowlist. Do not mint sessions, change credential versions or impersonate a web request. No such change occurred in Mission 1.
+
+## Index and schema policy
+
+Existing destination indexes already implement the required ownership scopes; **no persistent DDL is proposed for the observed dataset**. Reinspect exact definitions before execution rather than copying source indexes over destination indexes. Abort on drift or missing/incompatible indexes; any needed transition requires a separately reviewed plan.
+
+| Constraint                                             | Preflight and transaction rule                                                                                                   |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| All collection `_id` indexes                           | Check preserved root IDs against **all** destination workspaces, not just `W`; any collision refuses execution.                  |
+| Workspace week/roadmap/skill-state/control uniqueness  | Check workspace/natural keys and singleton row; never insert a second control or silently replace another workspace's singleton. |
+| User/workspace XP source, daily date, achievement code | Check the full scoped tuples; duplicates or destination research refuse execution, never merge/deduplicate reward history.       |
+| Global `focus_session_identity`                        | Check every source session UUID against all destination users/workspaces.                                                        |
+| Partial unique `one_user_timer`                        | Check every active session for `U` across workspaces, plus all unfinished source sessions; active timers refuse the migration.   |
+| Auth/workspace creator and membership uniqueness       | Preserve existing indexes and identity records; no account creation or provider reattachment.                                    |
+
+Source and destination research shapes are otherwise compatible: destination adds immutable ObjectId scope fields; control initialization/revision differs deliberately. Preserve BSON types, missing-versus-null distinctions and stored edit versions. A previously missing checkpoint generation must remain unverified under the accepted conservative identity policy; never infer it from a title or silently repair legacy history. Current inventory found no such unresolved edge. New inconsistent data means refusal and an explicit decision, not a migration-time cleanup.
+
+## Administrative command contract
+
+Mission 2 should provide read-only plan, explicit execute, verify/status and guarded compensation modes, with private structured outputs. Execution defaults off; it requires the approved immutable binding file/digest, exact database names, fresh baseline hashes/revisions, a unique run ID, explicit maintenance acknowledgement and verified backup locations. Recheck active/verified account, both provider records, creator, active OWNER membership, empty target, indexes and collisions. Any ambiguity/nonempty scope/mismatch aborts without persistent changes.
+
+Use a single snapshot/majority destination transaction for all scoped inserts, scoped revision/receipt/initialization and explicitly approved fence increments. Verify transformed BSON against the plan inside that transaction. Never replay external side effects in transaction retries. An unknown commit result is resolved by the immutable run receipt and complete postcommit verification, not by another blind insert attempt. Same committed run plus identical receipt/dataset returns verified already-applied status without writes; changed inputs, partial data, another receipt or later workspace activity refuse. See [consistency](04-maintenance-and-consistency-strategy.md).
