@@ -16,10 +16,10 @@ const live = () => ({
   APP_RUNTIME_MODE: 'auth-dev',
   NODE_ENV: 'development',
   AUTH_MONGODB_URI: 'mongodb://127.0.0.1:27017/phd_quest_auth_dev?replicaSet=rs0',
-  AUTH_PUBLIC_ORIGIN: 'http://localhost:4300',
+  AUTH_PUBLIC_ORIGIN: 'http://localhost:4200',
   AUTH_GOOGLE_CLIENT_ID: 'mock-client',
   AUTH_GOOGLE_CLIENT_SECRET: 'mock-client-secret',
-  AUTH_GOOGLE_REDIRECT_URI: 'http://localhost:4300/api/auth/google/callback',
+  AUTH_GOOGLE_REDIRECT_URI: 'http://localhost:4200/api/auth/google/callback',
   AUTH_EMAIL_PROVIDER: 'resend',
   AUTH_RESEND_API_KEY: fakeKey(),
   AUTH_EMAIL_FROM: 'PhD Quest <onboarding@resend.dev>',
@@ -38,7 +38,7 @@ test('explicit development Resend validates shared sender, recipient and the com
   const options = validateAuthEnvironment(live());
   assert.equal(options.emailProvider, 'resend');
   assert.equal(options.resend.testRecipient, 'allowed@example.test');
-  assert.equal(options.google.redirect, 'http://localhost:4300/api/auth/google/callback');
+  assert.equal(options.google.redirect, 'http://localhost:4200/api/auth/google/callback');
   assert.equal(options.secureCookies, false);
 });
 for (const [name, value] of Object.entries({
@@ -174,6 +174,6 @@ test('Compose delegates provider selection to the ignored env file and corrected
   assert.match(example, /AUTH_RESEND_TEST_RECIPIENT/);
   assert.match(
     example,
-    /AUTH_GOOGLE_REDIRECT_URI=http:\/\/localhost:4300\/api\/auth\/google\/callback/,
+    /AUTH_GOOGLE_REDIRECT_URI=http:\/\/localhost:4200\/api\/auth\/google\/callback/,
   );
 });

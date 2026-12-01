@@ -89,11 +89,18 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
   )
     fail();
   if (mode === 'auth-test' && !/^[a-f0-9-]{36}$/.test(setting(env.AUTH_TEST_OWNER))) fail();
-  const port = Number(env.AUTH_PORT ?? 3100);
-  if (!Number.isInteger(port) || port < 1024 || port > 65535 || [3000, 4200, 27017].includes(port))
+  const port = Number(env.AUTH_PORT ?? (mode === 'auth-dev' ? 3000 : 3100));
+  if (
+    !Number.isInteger(port) ||
+    port < 1024 ||
+    port > 65535 ||
+    [4200, 4300, 27017].includes(port) ||
+    (mode === 'auth-test' && port === 3000)
+  )
     fail();
-  const origin = localUrl(env.AUTH_PUBLIC_ORIGIN ?? 'http://localhost:3100');
-  if (origin.origin !== setting(env.AUTH_PUBLIC_ORIGIN ?? 'http://localhost:3100')) fail();
+  const defaultOrigin = mode === 'auth-dev' ? 'http://localhost:4200' : 'http://localhost:3100';
+  const origin = localUrl(env.AUTH_PUBLIC_ORIGIN ?? defaultOrigin);
+  if (origin.origin !== setting(env.AUTH_PUBLIC_ORIGIN ?? defaultOrigin)) fail();
   const origins = setting(env.AUTH_ALLOWED_ORIGINS ?? origin.origin)
     .split(',')
     .map((s) => s.trim());

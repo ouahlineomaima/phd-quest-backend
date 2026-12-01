@@ -6,12 +6,12 @@ const { assertRuntime } = require('./runtime.cjs');
 const LOCAL_AUTH = Object.freeze({
   APP_RUNTIME_MODE: 'auth-dev',
   NODE_ENV: 'development',
-  AUTH_PORT: '3100',
+  AUTH_PORT: '3000',
   AUTH_MONGODB_URI:
     'mongodb://127.0.0.1:27017/phd_quest_auth_dev?replicaSet=rs0&directConnection=true',
-  AUTH_PUBLIC_ORIGIN: 'http://localhost:4300',
-  AUTH_ALLOWED_ORIGINS: 'http://localhost:4300',
-  AUTH_GOOGLE_REDIRECT_URI: 'http://localhost:4300/api/auth/google/callback',
+  AUTH_PUBLIC_ORIGIN: 'http://localhost:4200',
+  AUTH_ALLOWED_ORIGINS: 'http://localhost:4200',
+  AUTH_GOOGLE_REDIRECT_URI: 'http://localhost:4200/api/auth/google/callback',
 });
 const CONFIG = path.resolve(__dirname, '../infra/.env.auth');
 

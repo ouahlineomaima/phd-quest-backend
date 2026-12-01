@@ -8,21 +8,22 @@ services:
       - '127.0.0.1:1025:1025'
     networks: [auth]
   auth-backend:
-    image: phd-quest-auth-stage-b
+    image: phd-quest-backend-auth
     build:
       context: ..
       dockerfile: infra/Dockerfile.auth
     working_dir: /app
     command: [node, dist-auth/auth-main.js]
-    ports: ['127.0.0.1:3100:3100']
+    ports: ['127.0.0.1:3000:3000']
     env_file: .env.auth
     environment:
       APP_RUNTIME_MODE: auth-dev
       NODE_ENV: development
-      AUTH_PORT: 3100
+      AUTH_PORT: 3000
       AUTH_MONGODB_URI: mongodb://mongodb:27017/phd_quest_auth_dev?replicaSet=rs0
-      AUTH_PUBLIC_ORIGIN: http://localhost:4300
-      AUTH_ALLOWED_ORIGINS: http://localhost:4300
+      AUTH_PUBLIC_ORIGIN: http://localhost:4200
+      AUTH_ALLOWED_ORIGINS: http://localhost:4200
+      AUTH_GOOGLE_REDIRECT_URI: http://localhost:4200/api/auth/google/callback
       AUTH_SMTP_HOST: mailpit
       AUTH_SMTP_PORT: 1025
     networks: [auth, research_mongo]
@@ -32,7 +33,7 @@ services:
           CMD,
           node,
           -e,
-          'fetch("http://localhost:3100/api/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))',
+          'fetch("http://localhost:3000/api/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))',
         ]
       interval: 10s
       timeout: 5s

@@ -45,15 +45,15 @@ test('canonical email preserves provider-specific dot/plus identity', () => {
 
 test('Stage E trusts only the exact frontend origin and keeps callback/cookie boundaries', () => {
   const env = environment({
-    AUTH_PUBLIC_ORIGIN: 'http://localhost:4300',
-    AUTH_ALLOWED_ORIGINS: 'http://localhost:4300',
+    AUTH_PUBLIC_ORIGIN: 'http://localhost:4200',
+    AUTH_ALLOWED_ORIGINS: 'http://localhost:4200',
     AUTH_GOOGLE_CLIENT_ID: 'mock-client',
     AUTH_GOOGLE_CLIENT_SECRET: 'mock-client-secret',
   });
   const options = validateAuthEnvironment(env);
-  assert.equal(options.origin, 'http://localhost:4300');
-  assert.deepEqual(options.origins, ['http://localhost:4300']);
-  assert.equal(options.google.redirect, 'http://localhost:4300/api/auth/google/callback');
+  assert.equal(options.origin, 'http://localhost:4200');
+  assert.deepEqual(options.origins, ['http://localhost:4200']);
+  assert.equal(options.google.redirect, 'http://localhost:4200/api/auth/google/callback');
   assert.equal(options.secureCookies, false);
   assert.throws(() => validateAuthEnvironment({ ...env, AUTH_ALLOWED_ORIGINS: '*' }));
   assert.throws(() =>

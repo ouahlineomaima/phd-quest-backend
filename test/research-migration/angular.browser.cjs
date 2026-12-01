@@ -12,7 +12,7 @@ test(
   { timeout: 240000 },
   async (t) => {
     const root = fs.realpathSync(
-      path.resolve(__dirname, '../../../phd-quest-frontend-auth-stage-e/dist/phd-quest/browser'),
+      path.resolve(__dirname, '../../../phd-quest-frontend/dist/phd-quest/browser'),
     );
     assert.ok(
       fs.existsSync(path.join(root, 'index.html')),

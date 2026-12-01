@@ -13,5 +13,5 @@ WORKDIR /app
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist-auth ./dist-auth
 USER node
-EXPOSE 3100
+EXPOSE 3000
 CMD ["node", "dist-auth/auth-main.js"]

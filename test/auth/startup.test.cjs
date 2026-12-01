@@ -32,9 +32,39 @@ test('host defaults bind only the existing authenticated database and ports', ()
   const input = settings(),
     env = localEnvironment(input);
   for (const [key, value] of Object.entries(LOCAL_AUTH)) assert.equal(env[key], value);
+  assert.equal(env.AUTH_PORT, '3000');
+  assert.equal(env.AUTH_PUBLIC_ORIGIN, 'http://localhost:4200');
   assert.equal(env.AUTH_ENCRYPTION_KEY, input.AUTH_ENCRYPTION_KEY);
   assert.equal(env.AUTH_RATE_KEY, input.AUTH_RATE_KEY);
   assert.equal(env.AUTH_SMTP_HOST, 'localhost');
+});
+
+test('canonical port is auth-dev only and email actions use the 4200 origin', () => {
+  const { validateAuthEnvironment } = require('../../dist-auth/auth/auth-settings');
+  const { authEmail } = require('../../dist-auth/modules/email/business/services/auth-email');
+  const env = localEnvironment(settings());
+  assert.equal(validateAuthEnvironment(env).port, 3000);
+  assert.throws(() =>
+    validateAuthEnvironment({
+      ...env,
+      APP_RUNTIME_MODE: 'auth-test',
+      NODE_ENV: 'test',
+      AUTH_TEST_OWNER: '00000000-0000-4000-8000-000000000000',
+      AUTH_MONGODB_URI: 'mongodb://127.0.0.1:27017/phd_quest_auth_test_' + 'a'.repeat(32),
+    }),
+  );
+  for (const kind of ['verification', 'reset']) {
+    const email = authEmail(
+      env.AUTH_PUBLIC_ORIGIN,
+      'reader@example.test',
+      'Researcher',
+      'synthetic-token',
+      kind,
+    );
+    assert.ok(email.text.includes('http://localhost:4200/auth/'));
+    assert.ok(email.html.includes('http://localhost:4200/auth/'));
+    assert.ok(!email.text.includes(':4300'));
+  }
 });
 
 test('legacy database, origin and port variables refuse instead of falling back', () => {

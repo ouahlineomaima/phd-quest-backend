@@ -7,10 +7,14 @@ const { validateAuthEnvironment } = require('../dist-auth/auth/auth-settings');
 const root = path.resolve(__dirname, '..');
 const file = path.join(root, 'infra/.env.auth');
 const ignored =
-  spawnSync('git', ['check-ignore', '--quiet', '--', 'infra/.env.auth'], {
-    cwd: root,
-    windowsHide: true,
-  }).status === 0;
+  spawnSync(
+    'git',
+    ['-c', 'safe.directory=' + root, 'check-ignore', '--quiet', '--', 'infra/.env.auth'],
+    {
+      cwd: root,
+      windowsHide: true,
+    },
+  ).status === 0;
 if (!ignored || !fs.existsSync(file)) {
   process.stdout.write(
     JSON.stringify({
@@ -27,10 +31,10 @@ if (!ignored || !fs.existsSync(file)) {
       ...local,
       APP_RUNTIME_MODE: 'auth-dev',
       NODE_ENV: 'development',
-      AUTH_PORT: '3100',
+      AUTH_PORT: '3000',
       AUTH_MONGODB_URI: 'mongodb://mongodb:27017/phd_quest_auth_dev?replicaSet=rs0',
-      AUTH_PUBLIC_ORIGIN: 'http://localhost:4300',
-      AUTH_ALLOWED_ORIGINS: 'http://localhost:4300',
+      AUTH_PUBLIC_ORIGIN: 'http://localhost:4200',
+      AUTH_ALLOWED_ORIGINS: 'http://localhost:4200',
       AUTH_SMTP_HOST: 'mailpit',
       AUTH_SMTP_PORT: '1025',
     };
@@ -50,7 +54,7 @@ if (!ignored || !fs.existsSync(file)) {
       googleCredentialsPresent: google,
       googleCallbackCorrect:
         !local.AUTH_GOOGLE_REDIRECT_URI ||
-        local.AUTH_GOOGLE_REDIRECT_URI === 'http://localhost:4300/api/auth/google/callback',
+        local.AUTH_GOOGLE_REDIRECT_URI === 'http://localhost:4200/api/auth/google/callback',
       testIssuerAbsent: !local.AUTH_OIDC_TEST_ISSUER,
       liveEmailExplicitlySelected: resend,
       resendKeyPresent: Boolean(local.AUTH_RESEND_API_KEY),
