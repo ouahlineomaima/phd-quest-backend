@@ -1,6 +1,8 @@
-# Mission 3 - Authorized execution and manual acceptance gate
+# Mission 3 - Authorized execution and accepted cutover
 
-The user explicitly authorized migration into the confirmed original permanent workspace, preservation of both accounts/source/history, and restoration of the authenticated app on port 4300. The subsequent instruction accepted local-only recovery and required leaving the recovery folder untouched. **Migration committed on 2026-12-01; stop at READY FOR MANUAL ACCEPTANCE.** Daily-app designation and Mission 3 final closure still require user acceptance.
+The user explicitly authorized migration into the confirmed original permanent workspace, preservation of both accounts/source/history, and restoration of the authenticated app on port 4300. The subsequent instruction accepted local-only recovery and required leaving the recovery folder untouched. Migration committed on 2026-12-01 and stopped for manual acceptance. On **2026-12-01**, the user officially approved all 15 manual checks and authenticated cutover with no issues or additional feedback. **Mission 3 is closed; http://localhost:4300 is the approved daily application.**
+
+Closure changes documentation only. Existing execution/recovery evidence is retained without fresh database inspection, tests, builds, provider flows, service changes or account/research mutations. Subsequent legitimate research activity can advance revisions and invalidate the original guarded compensation eligibility; the migration baseline is historical evidence, not a permanent writable-state invariant.
 
 ## Narrow execution gate
 
@@ -18,4 +20,4 @@ Affected CommonJS syntax, scoped ESLint/Prettier and diff checks pass. No applic
 
 Gate implementation: `19b8834`; explicit user-waiver policy: `1f8d12d`. Preparation documentation: `e226772`. All commits are local. Private IDs, records, keys, approvals, receipts and evidence remain ignored and outside Git.
 
-See [recovery and authorization](01-recovery-and-authorization-gate.md), [acceptance matrix](02-authorization-status.md), [runtime/manual acceptance](03-cutover-and-rollback-readiness.md) and [deferred handoff](04-mission-4-handoff.md).
+See [recovery and authorization](01-recovery-and-authorization-gate.md), [final acceptance matrix](02-authorization-status.md), [user-validated manual acceptance](03-cutover-and-rollback-readiness.md) and [Mission 4 requirements-review handoff](04-mission-4-handoff.md). Mission 4 implementation remains unauthorized.
