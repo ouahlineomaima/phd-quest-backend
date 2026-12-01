@@ -1,19 +1,34 @@
-# Verification and preservation plan
+# Targeted verification and preservation results
 
-## Actual Phase 1 evidence
+**Phases 2-3 completed locally on 2026-12-01.** Existing Stage E (268 entries), Mission 2 (61 entries) and Mission 3 (11 gate tests plus the separately retained encryption test) evidence was reused. No broad regression suite or live provider flow was repeated. Mission 3's 15 user passes remain prior acceptance, not new postintegration acceptance.
 
-- Both canonical and authentication worktrees clean before review; ancestry and live remote tips inspected. No canonical branches changed. Current feature branch receives only these preparation documents.
-- Limited Docker/process inspection: auth backend running/healthy, existing accepted image; native frontend 4300 listening; MongoDB healthy on loopback 27017; original backend/frontend and Mailpit stopped with restart policy `no`. Backend binds loopback 3100 and has no host mounts. No restart or recreation performed.
-- Configuration validated read-only with booleans only: existing keys/providers match the running container, auth database/origins/ports retained, Resend single-recipient restriction present. No secret values disclosed.
-- Tracked/outgoing blob security scan performed; the one already-published contact-address finding and scan limits are in [security review](00-security-review.md). No database query was needed; Mission 3's three-user/two-workspace preservation evidence is reused.
-- **New application tests/builds/provider tests: 0.** Accepted evidence retained: Stage E 268 passing entries; Mission 2 61 passing entries; Mission 3 11 final gate tests plus the separately retained encryption test; all 15 Mission 3 manual checks user-validated. These are different stage scopes, not additive new coverage or newly executed results.
+| Executed check                              | Actual result                                                                                                                                 |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Canonical backend build                     | PASS: default npm run build delegates to auth TypeScript output dist-auth.                                                                    |
+| Canonical frontend production build         | PASS: 309.63 kB initial raw bundle.                                                                                                           |
+| Backend startup tests                       | PASS: 8 cases; zero failures/skips/cancellations/todos.                                                                                       |
+| Frontend startup tests                      | PASS: 3 cases; zero failures/skips/cancellations/todos.                                                                                       |
+| Affected lint/format, links and diff checks | PASS; existing frontend tooling reused without changing its active worktree.                                                                  |
+| Compose validation                          | PASS: Mongo-only, auth default, auth with Mailpit profile; never applied. MongoDB service/project/external volume identical to original.      |
+| Secure configuration                        | PASS: byte-identical copy, inheritance disabled, operator/SYSTEM only, Git/Docker exclusions; actual launcher --check passes without startup. |
+| Native dependency                           | Existing locked Argon2 addon loads; no hash benchmark or account action. No dependency/lockfile version changes.                              |
+| Existing runtime HTTP                       | Six checks PASS: frontend, backend health and proxied health 200; direct/proxied goals and proxied auth/me 401 without credentials.           |
 
-## After integration approval only
+The **11 new targeted cases** cover authenticated script/host defaults; legacy/environment/production refusal; conflicting secret/provider-test settings; missing/invalid local files; sanitized errors; executed legacy refusal; removed frontend proxy/container startup; and private build-context exclusions. Tests use synthetic settings/temp files, no persistent database/provider calls. Domain/auth/ownership application source and accepted migration code are unchanged.
 
-Run operations sequentially when resource-intensive. Review exact integrated commits/clean states and final ignored/trackable paths. Build affected backend auth/normal artifacts as required by the final script changes, then frontend. Use only focused launcher/configuration checks: authentic defaults, wrong database/origin refusal, missing secrets, no legacy fallback, no startup migration; synthetic inputs, no permanent writes. Counts/results stay PENDING until actually run. Do not repeat accepted Stage A-F corpora or live Google/Resend flows.
+## Read-only preservation window
 
-Check frontend and direct/proxied backend health and anonymous authorization refusal without copying sessions or impersonating users. User-controlled authenticated UI checks remain a later acceptance gate; a public health 200 is not database-readiness/isolation proof. Verify the continuing daily runtime without restarting it solely for these checks. Canonical files/builds and the retained live-runtime paths must be reported separately; canonical process handover remains outside this proposal.
+Pinned majority snapshots: **18:12:52.093 -> 18:25:08.072 UTC, 2026-12-01**. Raw BSON/digests/catalogs remain in a new restricted ignored Mission 4 directory within the existing backend auth worktree. No recovery files moved or changed.
 
-Capture lightweight read-only preservation evidence immediately around any later approved runtime-affecting step. Record current counts/owner/control/catalog facts and inspect differences within that interval. Existing migration baseline (142 copied records, historical revision 3) is not a frozen live-database assertion: legitimate user research, login/logout/session activity and evidenced TTL expiry can explain changes. Do not label unexplained differences PASS, replace baselines to hide failures or restore old data. Preserve all accounts, the original database and later legitimate work.
+| Database           | Before -> after                                       | Preservation result                                                                                                                      |
+| ------------------ | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Original phd_quest | 143 total / 142 research; 13 collections / 30 indexes | Every record and catalog unchanged.                                                                                                      |
+| phd_quest_auth_dev | 171 total / 142 research; 21 collections / 54 indexes | Research, controls, users, credentials, identities, memberships, workspaces and catalogs unchanged; three users/two workspaces retained. |
 
-Record local commits, actual targeted counts, manual checklist and final outgoing ranges; stop **READY FOR FINAL ACCEPTANCE AND PUSH APPROVAL**. Any required runtime interruption/configuration departure from the approved contract must be presented before execution.
+Runtime effects only: auth_rate_limits had two new rows, two counter/update changes and two removals proven expired by captured dates and the existing TTL index. One existing session changed only lastActivityAt/idleExpiresAt/expiresAt/updatedAt. No session creation/deletion or security-field change occurred during this window. Whole-auth-database byte equality is not claimed. No research change was observed; future legitimate activity is not constrained to this historical snapshot.
+
+Container image/start time/restart count/state/policy/mount identities match. An initial order-sensitive comparison differed only because Docker reordered a stopped frontend container's mounts; separate normalized reconciliation passed and original raw evidence is retained. No restart/recreation or Compose apply occurred. MongoDB/volume remain intact; legacy writers/Mailpit remain stopped.
+
+Existing backend image/native frontend continue serving the accepted runtime. Canonical build/configuration success does **not** claim live canonical process handover, a rebuilt image or public deployment readiness. No permanent-user impersonation, copied session, research/account mutation, migration, rollback, restore or worktree removal occurred.
+
+User-controlled postintegration acceptance, explicit push permission, GitHub synchronization and final Feature 3.10 closure remain **PENDING**. Later legitimate research may invalidate guarded compensation; never restore an old baseline over new work.

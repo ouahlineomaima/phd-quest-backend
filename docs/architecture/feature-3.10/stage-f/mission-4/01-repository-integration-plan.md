@@ -1,6 +1,8 @@
-# Proposed repository integration - not executed
+# Approved repository integration - executed locally
 
-## Inspected state
+The user explicitly approved Phases 2-3. All four clean checkouts, approved tips and live remote ancestry were rechecked without differences. Both `--ff-only` operations below succeeded; all accepted commits, including Stage A `99bc64d`, were preserved. No conflicts/history rewrite occurred. Implementation commits: backend **`82a03cd`**, frontend **`5f3ca54`**. Final gate documentation is committed separately; authentication branches/worktrees remain unchanged. Stop **READY FOR FINAL ACCEPTANCE AND PUSH APPROVAL**.
+
+## Historical Phase 1 inspected state
 
 All four checkouts were clean. Live `git ls-remote --heads origin main` confirmed the remote tips; no fetch or remote-tracking update was needed.
 
@@ -11,9 +13,9 @@ All four checkouts were clean. Live `git ls-remote --heads origin main` confirme
 
 The backend's unpushed Stage A commit is already an ancestor of the accepted feature branch and will be preserved. Both integrations are fast-forwards: no current content merge conflict, cherry-pick, squash, rebase or history rewrite is needed. Phase 1's local documentation commit increases backend counts by one; subsequent integration commits will add to them. Final hashes/counts must be recomputed before push.
 
-## Exact proposed Git operations after explicit approval
+## Approved Git operations performed
 
-Run in PowerShell from `D:\PhD\phd-quest`. Recheck all four worktrees are clean, `main` is checked out in each canonical repository, feature tips match the approved review, and live remote tips remain known ancestors. Stop and revise the plan if any check differs; never discard unrelated edits.
+Performed from `D:\PhD\phd-quest` after checking clean canonical mains, exact backend feature `7e5fffb`/frontend feature `d5ba8a7` and live remote tips `de31233`/`f6c800c`. No unrelated edits were present.
 
 ```powershell
 git -C phd-quest-backend merge-base --is-ancestor main feat/auth-stage-b
@@ -24,7 +26,7 @@ git -C phd-quest-frontend merge --ff-only feat/auth-stage-e
 
 Check each exit code before the next operation. There is no `git switch` in feature worktrees: `main` is already checked out canonically. Retain all accepted branches/commits and worktrees. Do not run reset/clean, pruning, removal, compose teardown, migration, restore or push.
 
-Then implement only the [approved startup/configuration changes](02-canonical-configuration.md) and current contact-report redaction in canonical checkouts, consolidate the two READMEs and local infrastructure guidance, and create separate local Conventional Commits, staging explicit related paths. Suggested messages: `fix(runtime): make authenticated startup the canonical default`, `docs(auth): consolidate canonical setup and recovery guidance`. No dependency upgrades or application authorization/domain redesign.
+The [approved startup/configuration changes](02-canonical-configuration.md), contact redaction and setup/recovery consolidation were implemented with explicit staging/local Conventional Commits. No dependency versions, lockfiles, domain/authorization source or migration safeguards changed. Canonical backend's missing accepted dependencies were installed from its unchanged lockfile; existing frontend tools were reused.
 
 ## Risks and recovery
 

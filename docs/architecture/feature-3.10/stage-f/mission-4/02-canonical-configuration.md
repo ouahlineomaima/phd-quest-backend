@@ -1,4 +1,6 @@
-# Canonical authenticated configuration proposal
+# Canonical authenticated configuration - integrated
+
+Implemented after explicit Phases 2-3 approval: backend `82a03cd`, frontend `5f3ca54`. The approved source changes below are complete. Source/build verification is distinct from the retained daily runtime; no container rebuild/recreation, frontend handover or service restart occurred.
 
 ## Preserved contract
 
@@ -14,9 +16,9 @@
 | MongoDB          | Existing `rs0`, network `phd-quest_default`, external volume `phd-quest_mongo_data`; no topology, marker or volume changes                                           |
 | Provider secrets | Existing ignored `phd-quest-auth-stage-b/infra/.env.auth`; preserve encryption/rate keys, Google client/secret, Resend key/sender/recipient and restrictions exactly |
 
-Read-only inspection confirms running settings validate, secrets/effective provider configuration match the ignored file, no test issuer is configured and the image has no host mounts. No canonical `infra/.env.auth` exists yet. No provider values are printed or copied in Phase 1.
+Phase 1 confirmed running settings validate, secrets/providers match the ignored file, no test issuer and no image host mounts. After approval, absent canonical `infra/.env.auth` was created with operator/SYSTEM-only permissions before writing secret bytes, then verified byte-identical to source. Source/running configuration remain unchanged. Actual `auth:local:check` passes without starting the application/database/providers or printing values.
 
-## Proposed source/configuration edits after approval
+## Implemented source/configuration changes
 
 1. Backend `package.json`: default build targets the existing auth TypeScript build; start/start:dev/start:prod select only authenticated startup. Add a small local launcher that reads the ignored file in memory, binds the explicit host contract above, validates before launch and refuses contradictory/legacy configuration. Keep `src/main.ts` legacy refusal. Do not read legacy `MONGODB_URI` as fallback or generate keys, create database markers, seed journeys or invoke migration.
 2. Root backend Dockerfile: use the existing explicit-copy, non-root `infra/Dockerfile.auth` recipe for the default image entrypoint. This edits source only; do not rebuild/recreate the daily backend container merely to integrate Git.
@@ -26,8 +28,8 @@ Read-only inspection confirms running settings validate, secrets/effective provi
 
 ## Secure local transfer and retirement
 
-After approval, copy the existing backend worktree `infra/.env.auth` to canonical backend `infra/.env.auth` only if the destination is absent; otherwise compare privately and stop on disagreement. Restrict destination access to the operator/SYSTEM, verify byte equality in memory, and verify Git/Docker exclusion before use. Never overwrite, regenerate, rotate, echo or stage it. Do not copy local database files or private evidence into tracked locations. Existing container configuration is not updated by this copy.
+The approved copy used the absent destination, disabled inherited permissions and allowed only operator/SYSTEM before writing secrets. Byte equality and Git/Docker exclusion passed. No existing file was overwritten, key regenerated/rotated, or provider value staged. The source was retained and existing container settings are not updated by this copy. Future copies must refuse overwrites/disagreement; never place private evidence/database files in tracked locations.
 
 Retain both authentication worktrees, their ignored dependencies/builds and private artifacts. Native 4300 still uses its worktree; its Node executable is under canonical backend `.artifacts/tools/node24/`. Backend runs a self-contained accepted image. Compose labels and path-bound recovery approvals still reference the auth worktree. Do not move/rewrite signed evidence to pretend old path bindings remain valid.
 
-Eventual retirement requires a separate reviewed inventory, protected byte-verified copies of ignored configuration/recovery artifacts/keys in separate appropriate locations, path-dependency resolution, canonical runtime continuity and explicit removal approval. Leave `D:\PhD\recovery` untouched. No transfer, worktree removal, runtime restart or provider change was performed in Phase 1.
+Eventual retirement requires separate reviewed inventory, protected byte-verified copies, path-dependency resolution, canonical runtime continuity and explicit removal approval. `D:\PhD\recovery`/path-bound evidence remain untouched. Only the approved configuration copy occurred; no worktree removal, runtime restart or provider change. Three Compose configurations validate without apply; MongoDB service/project/volume match the approved original. Launcher is `scripts/start-auth.cjs`; frontend old proxy and Dockerfile are deleted, with authenticated host defaults retained.

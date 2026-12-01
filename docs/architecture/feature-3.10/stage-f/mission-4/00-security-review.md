@@ -1,6 +1,6 @@
-# Mission 4 Phase 1 - Security review
+# Mission 4 - Security review and local integration
 
-**2026-12-01: READY FOR REPOSITORY INTEGRATION APPROVAL.** Phase 1 only. Mission 3 and its 15 user-validated checks are closed. The approved daily application remains http://localhost:4300. No canonical branch, application behavior, database, provider configuration, service or recovery artifact was changed during review.
+**2026-12-01: READY FOR FINAL ACCEPTANCE AND PUSH APPROVAL.** The user explicitly approved Phases 2-3; canonical branches fast-forwarded and approved configuration changes were committed locally. Mission 3 and its 15 user-validated checks remain closed. Daily application http://localhost:4300 stays on its accepted image/worktree. No research/account writes, service restarts, runtime handover, migration replay, worktree removal or push occurred.
 
 ## Decisions and existing evidence
 
@@ -24,7 +24,9 @@ This reconciles the [original findings](../../10-findings-and-open-decisions.md)
 
 Read-only review covered canonical/feature tracked blobs and every outgoing reachable history blob: **644 backend and 374 frontend blobs** at the pre-documentation tips. Exact comparisons used local provider/key material, protected account identifiers and actual recovery/signing keys in memory; selected credential formats and sensitive/generated paths were also checked. No credentials, private IDs, private recovery files or raw evidence were found in those reviewed blobs. Git ignores the actual local environment and private artifacts; auth Docker context excludes them. The current auth image has no host mounts and copies only application dependencies/build output.
 
-One privacy finding remains for the integration commit: `infra/validation/PHASE1.5.md` contains a personal Git contact address, already reachable in live remote history. Redact the current report after approval; preserve history. Standard Git author metadata and already-published history are not erased. No credential exposure is inferred from this contact address. Public screenshot provenance is accepted synthetic Stage E evidence; this scan is not fresh OCR of every image. Recheck the final outgoing range before push approval.
+The contact in `infra/validation/PHASE1.5.md` was redacted from the current report in `82a03cd`. It remains in already-published history; standard author metadata/shared history were not rewritten. No credential exposure is inferred from this contact. Screenshot provenance is accepted synthetic Stage E evidence, not fresh OCR of every image. Final canonical outgoing blobs/messages are scanned separately; recheck after any future commits before push approval.
+
+Authenticated build/launcher/Docker defaults, removed legacy Compose services/frontend proxy/container startup, Mailpit opt-in and restricted byte-identical ignored configuration transfer are implemented. MongoDB definition, domain/auth/ownership source, migration safeguards and lockfile versions are unchanged. Canonical source verification does not imply a rebuilt live image or frontend handover.
 
 ## Accepted limitations
 
@@ -33,4 +35,4 @@ One privacy finding remains for the integration commit: `infra/validation/PHASE1
 - Firefox/WebKit and specific assistive-technology sessions remain unevidenced. Separate Google signup was subsequently user-confirmed in Mission 3; the earlier Stage E pending note is historical.
 - Local MongoDB lacks authentication; the app is loopback-only and production startup is refused. Resend remains development-only and restricted to one configured recipient. Owned sender/domain, TLS, least privilege, ingress/cookies/CSRF, capacity, operational backup retention and deployment testing remain **Feature 3.12 prerequisites**.
 
-See [integration proposal](01-repository-integration-plan.md) and [approval matrix](04-synchronization-and-acceptance.md). These limitations do not authorize cloud exposure.
+See [integration results](01-repository-integration-plan.md), [verification](03-verification-and-preservation.md) and [acceptance matrix](04-synchronization-and-acceptance.md). These limitations do not authorize cloud exposure or push.
