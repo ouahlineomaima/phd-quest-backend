@@ -1,5 +1,7 @@
 # Developer verification
 
+Current canonical authenticated setup is in [README](../README.md). `npm run build` now produces `dist-auth`; `npm run test:startup` checks launcher/defaults/legacy refusal without a database. Existing `verify` runners below retain their own historical Nest build commands for domain regression output; they are not the default application startup and must not be mistaken for live-runtime verification. For integration-only work, build affected canonical apps and run focused startup checks; do not repeat the full corpora or live providers.
+
 Use Node 24.15+ in the 24.x line. `.nvmrc`, package engines, the Docker images and CI share that policy. Node 22 can ship different timezone data; the runner rejects it before verification. Each repository has `verification.json` as the discoverable suite inventory and `scripts/verify.mjs` as its small orchestration entry point.
 
 ## Local build/lint/unit checks: no database

@@ -1,5 +1,7 @@
 # Isolated local development
 
+Historical Stage B instructions. Current daily application is authenticated localhost:4300; legacy writers remain stopped. Use [canonical setup](../../../../README.md) and [current infrastructure](../../../../infra/README.md), not the old simultaneous legacy startup or account-creation commands below.
+
 Use `D:\PhD\phd-quest\phd-quest-auth-stage-b`, branch `feat/auth-stage-b`. Keep the ordinary backend/frontend checkouts and their containers running. Node 24.15+ is required; verification used 24.22.3. The existing Mongo replica set and Docker network `phd-quest_default` must already be available.
 
 ## Start and stop

@@ -1,85 +1,34 @@
-# Shared development infrastructure
+# Local authenticated infrastructure
 
-Canonical Compose configuration lives here in the backend repository. Keep the frontend and backend as sibling clones:
+The approved daily application is http://localhost:4300; authenticated API is loopback 3100. Existing MongoDB 8/rs0, network phd-quest_default and external volume phd-quest_mongo_data are retained. The original database is recoverable, and legacy backend/frontend writers remain stopped. No integration command starts, rebuilds, recreates or removes them.
 
-```text
-phd-quest/                        not a Git repository
-  README.md, VALIDATION.md        local pointers
-  docs/                          existing local requirements PDF
-  phd-quest-frontend/             origin: ouahlineomaima/phd-quest-frontend
-    .git/, AGENTS.md, README.md
-    Dockerfile, .dockerignore, .gitignore
-    angular.json, package*.json, tsconfig*.json, proxy.conf.json
-    src/app/                     standalone workspace, core/shared/features
-  phd-quest-backend/              origin: ouahlineomaima/phd-quest-backend
-    .git/, AGENTS.md, README.md
-    Dockerfile, .dockerignore, .gitignore, .env.example
-    nest-cli.json, package*.json, tsconfig.json
-    src/config/, src/database/, src/common/, src/modules/health/
-    infra/
-      docker-compose.yml         only canonical Compose file
-      .env.example               Compose settings; .env stays untracked
-      README.md
-      scripts/verify.ps1
-      scripts/compass-check.cjs
-      validation/PHASE1.md
-      validation/PHASE1.5.md
-      validation/PHASE2.md
-```
+## Configuration and validation
 
-## Start and stop
-
-Use Docker Desktop's Linux engine and Compose v2. From the parent workspace:
+From the canonical backend checkout, these commands validate configuration only:
 
 ```powershell
-cd phd-quest-backend/infra
-# Optional overrides: Copy-Item .env.example .env
-# If Docker Desktop's Linux context is not already selected:
-# docker context use desktop-linux
-docker compose config --quiet
-docker compose up -d --build
-docker compose ps
-docker compose down
+docker compose -f infra/docker-compose.yml config --quiet
+docker compose -f infra/docker-compose.auth.yml config --quiet
+docker compose -f infra/docker-compose.auth.yml --profile mailpit config --quiet
+npm run auth:local:check
 ```
 
-Compose resolves build contexts and bind mounts relative to this directory. Its project name remains `phd-quest`; existing containers, network and database volume retain their identity. Compose automatically loads `infra/.env` when invoked here. Backend `.env` is only for running NestJS directly on the host; Compose supplies backend settings explicitly.
+Do not print rendered Compose configuration: it contains secrets. Default infra/docker-compose.yml now defines only the unchanged MongoDB service, its existing project name and external volume. Auth Compose retains project phd-quest-auth, backend/image/network/database/ports and reads ignored infra/.env.auth. Mailpit is opt-in through profile mailpit; Resend startup has no Mailpit dependency. No Compose configuration was applied to the daily runtime merely for integration.
 
-The existing volume `phd-quest_mongo_data` is declared external to prevent accidental Compose lifecycle deletion or silent creation of a different volume after this migration. It already exists on this workstation. On a brand-new workstation only, create the initial empty volume explicitly with `docker volume create phd-quest_mongo_data` before startup. Never delete or recreate the existing volume. Normal `docker compose down` preserves data. Never use volume removal during routine operation.
+## Lifecycle boundaries
 
-Frontend: http://localhost:4200. Help & Guide: http://localhost:4200/help. API health: http://localhost:3000/api/health. Proxy: http://localhost:4200/api/health. Host application ports and MongoDB bind only to 127.0.0.1.
+Keep the existing healthy MongoDB and accepted authenticated backend running. For an explicitly intended cold start of the already-configured backend only, first inspect the existing container/configuration and use the existing container; do not apply up --build merely because repository source changed. Source build configuration is not proof that the live image was replaced.
 
-## MongoDB Compass on Windows
+The root backend Dockerfile and infra/Dockerfile.auth both build the authenticated entrypoint with explicit source copies and non-root execution. Persistent migration/provisioning is never a build, install or startup command. App startup still ensures authorized collection/index definitions in the marked auth database; production least-privilege provisioning remains Feature 3.12 work.
 
-Use this connection URI in Compass:
+No compose down, --remove-orphans, database reset, volume removal, initialization replay or worktree removal is needed for repository integration. A future frontend handover off its active worktree requires separate brief-restart approval. Native frontend npm start remains on localhost:4300 and proxies /api to loopback 3100.
 
-```text
-mongodb://127.0.0.1:27017/phd_quest?replicaSet=rs0&directConnection=true
-```
+## Secrets, data and recovery
 
-`directConnection=true` is required for this host-side setup: rs0 advertises `mongodb:27017`, a Docker-only hostname. Direct connection keeps Compass on the published localhost address. The backend continues using `mongodb://mongodb:27017/phd_quest?replicaSet=rs0` internally, with no topology change.
+Canonical infra/.env.auth is ignored, restricted to operator/SYSTEM and copied byte-for-byte from the retained auth worktree. Preserve provider credentials, sender/single-recipient policy and distinct encryption/rate keys. Do not copy the example over it or rotate keys as setup. Do not put secrets in Docker arguments, rendered output, screenshots, Git or frontend configuration.
 
-MongoDB 8 remains a single-node rs0 with automatic initialization only when uninitialized, followed by a writable-primary health check. Backend startup waits for that readiness check. No credentials are needed for this local development database; do not publish it beyond localhost.
+Host read-only database tools use mongodb://127.0.0.1:27017/phd_quest_auth_dev?replicaSet=rs0&directConnection=true. Never use the original phd_quest as an auth/test fallback. Do not write through Compass for verification. Local MongoDB is unauthenticated and loopback-only; public deployment requires a separately approved security configuration.
 
-Before startup, check `Get-NetTCPConnection -LocalPort 27017 -State Listen -ErrorAction SilentlyContinue`. If an unrelated process occupies it, set `MONGO_HOST_PORT=27018` (or another free port) in `infra/.env` and change the Compass URI accordingly. The internal port remains 27017. For the host probe below also set `$env:MONGO_HOST_PORT` to the same override.
+Keep original/recovery files and path-bound evidence in their existing worktrees. Local-only recovery is an explicit accepted exception; D:\PhD\recovery is unchanged and no off-host read-back is claimed. Historical Docker/Mailpit loss remains accepted without reconstruction. Later legitimate activity can invalidate migration compensation; do not restore old snapshots over it.
 
-## Builds and verification
-
-Both applications build independently using Node 24.15+ (24.x): run `npm ci` and `npm run build` in the respective repository. Runtime/dependency versions are declared in the package manifests. Backend architecture, configuration and test commands are documented in ../README.md.
-
-From this directory:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1
-# Optional protocol-level Compass check, with host Node and backend npm dependencies installed:
-node scripts/compass-check.cjs
-```
-
-The verification script is now read-only. Start the services first; it checks frontend/API/proxy health, rs0 readiness, localhost TCP connectivity and the existing external volume configuration. It does not insert records or restart services. Transaction, restore and rollback checks belong to the owned disposable suites in [the verification guide](../docs/VERIFICATION.md). The host Compass probe only pings MongoDB and checks primary readiness.
-
-Source bind mounts and polling enable hot reload. Dependencies use anonymous container volumes so Windows node_modules never replace Linux dependencies. After changing a lockfile, use `docker compose up -d --build --renew-anon-volumes` to refresh only anonymous dependencies; the external database volume is unaffected.
-
-## Git workflow
-
-Both repositories use main. After each validated semantic unit: review changes, run relevant checks, stage related changes only, make a local Conventional Commit, and report its hash. Push only when GitHub authentication is already working; pushes are optional. Do not force-push, amend pushed commits or rewrite remote history. Keep secrets, .env files, database data, backups, dependencies, build outputs and temporary files untracked. If authentication is unavailable, retain local commits and continue without repeated authentication attempts or requests for credentials. Repository AGENTS.md files preserve these instructions for subsequent phases.
-
-See validation/PHASE1.md and validation/PHASE1.5.md for historical results, and validation/PHASE2.md for backend foundation validation. These phase reports are historical; current user workflows and planning tools are documented in the in-app Help & Guide.
+See [current setup](../README.md), [Mission 4](../docs/architecture/feature-3.10/stage-f/mission-4/02-canonical-configuration.md), [verification](../docs/VERIFICATION.md) and [recovery](../docs/architecture/feature-3.10/stage-f/mission-3/01-recovery-and-authorization-gate.md). infra/validation and earlier stage setup reports are historical evidence, not current startup instructions.

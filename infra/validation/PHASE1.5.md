@@ -30,7 +30,7 @@ No business features or dependency versions were changed. The parent remains out
 | Health and proxy after restart                        | Passed                                                                |
 | Windows localhost TCP reachability                    | Passed                                                                |
 | Windows MongoDB protocol connection using Compass URI | Passed; ping, rs0 and writable primary verified                       |
-| Git identity                                          | ouahlineomaima / omaimaouahline@gmail.com                             |
+| Git identity                                          | Configured locally; personal contact omitted                          |
 | Remote history before initialization                  | Both `git ls-remote` calls returned no advertised references          |
 | Git origin / primary branch                           | Correct provided URLs / main in each repository                       |
 | Ignore and staged-file review                         | Local env, dependencies, outputs, database dumps and backups excluded |

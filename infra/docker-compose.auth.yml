@@ -1,6 +1,7 @@
 name: phd-quest-auth
 services:
   mailpit:
+    profiles: [mailpit]
     image: axllent/mailpit:v1.34.0
     ports:
       - '127.0.0.1:8025:8025'
@@ -25,7 +26,6 @@ services:
       AUTH_SMTP_HOST: mailpit
       AUTH_SMTP_PORT: 1025
     networks: [auth, research_mongo]
-    depends_on: [mailpit]
     healthcheck:
       test:
         [

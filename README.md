@@ -1,6 +1,6 @@
 # PhD Quest backend
 
-A local research workspace for planning a PhD and recording progress. NestJS 11, Mongoose 8 and MongoDB 8 run on Node.js 24 (`^24.15.0`; `.nvmrc` selects the 24.x line). The sibling [Angular frontend](https://github.com/ouahlineomaima/phd-quest-frontend) uses the same supported runtime. There is no authentication, multi-user support or AI API integration.
+A local research workspace for planning a PhD and recording progress. NestJS 11, Mongoose 8 and MongoDB 8 run on Node.js 24 (`^24.15.0`; `.nvmrc` selects the 24.x line). The sibling [Angular frontend](https://github.com/ouahlineomaima/phd-quest-frontend) uses the same supported runtime. The canonical application uses email/password and Google authentication, revocable sessions and workspace-scoped research. The approved daily UI is http://localhost:4300 with authenticated API 3100 and database phd_quest_auth_dev. This is a loopback development runtime; public deployment remains deferred to Feature 3.12.
 
 ## Features and boundaries
 
@@ -15,48 +15,25 @@ A local research workspace for planning a PhD and recording progress. NestJS 11,
 
 Task identities are `weekId:taskId`. Derived progress never substitutes for manual goal completion, checkpoint validation, proficiency confirmation or meeting-action status. Focus application, skills and meeting actions do not automatically complete weekly tasks or award XP.
 
-## Start with Docker
+## Approved local startup
 
-Keep `phd-quest-backend` and `phd-quest-frontend` as siblings. From their parent workspace, with Docker Desktop's Linux engine running:
+The accepted application is already running from its retained backend image and authentication frontend worktree. Repository integration does not hand over or restart that runtime. Keep both worktrees, their dependencies, private artifacts and the Node executable under this repository's ignored .artifacts/tools directory.
 
-```powershell
-docker volume create phd-quest_mongo_data
-docker compose -f phd-quest-backend/infra/docker-compose.yml up -d --build --wait
-```
-
-Creating an already-existing volume leaves it intact. MongoDB runs as the single-node replica set `rs0`; transactions require a replica set. The existing **external** volume `phd-quest_mongo_data` stores research records. Never delete/recreate it, and never use a volume-deleting shutdown for recovery or testing.
-
-Frontend: http://localhost:4200. API: http://localhost:3000/api. Health: http://localhost:3000/api/health. The canonical Compose file and additional port/Compass guidance are in [infra](infra/README.md).
-
-Ordinary shutdown preserves the external database volume:
+Use Node 24.15+ within 24.x and the existing lockfile. For canonical build/configuration verification:
 
 ```powershell
-docker compose -f phd-quest-backend/infra/docker-compose.yml down
+npm ci --no-audit --no-fund
+npm run build
+npm run auth:local:check
 ```
 
-## Host development
+The check reads ignored infra/.env.auth and prints validity only; it opens no database or provider connection. Preserve the existing file byte-for-byte. Never overwrite it from an example or regenerate keys. For a new local setup only, use [the auth example](infra/.env.auth.example) and configure secrets locally. No credentials belong in Git or the frontend.
 
-Use Node 24.15+ within 24.x; `nvm install`/`nvm use` can read `.nvmrc` where your version manager supports them. Verification refuses unsupported Node versions rather than hiding timezone-data differences.
+After separately deciding to start a stopped host backend, npm start (also start:dev/start:prod/start:auth) uses the authenticated launcher. Do not start a duplicate while 3100 is occupied. The launcher refuses legacy variables, conflicting mode/database/origin/port/provider values, missing secrets and production mode. The legacy main entrypoint remains disabled. No .env fallback, migration, research seeding or source adoption runs from the launcher.
 
-```powershell
-npm ci
-Copy-Item .env.example .env
-npm run start:dev
-```
+Canonical Compose is split: [infra/docker-compose.yml](infra/docker-compose.yml) retains MongoDB only; [infra/docker-compose.auth.yml](infra/docker-compose.auth.yml) defines authenticated API 3100 with optional Mailpit. Root Dockerfile uses the explicit-copy non-root auth recipe. No current container was rebuilt/recreated. See [infra guidance](infra/README.md) before any lifecycle operation. Never remove the external phd-quest_mongo_data volume or use legacy 4200/3000 startup instructions.
 
-Review `.env` before startup; it is ignored by Git. MongoDB must already be available as a writable replica-set primary. The example host URI uses `directConnection=true` because the Compose replica set advertises its internal `mongodb` hostname.
-
-| Variable                                       | Purpose/default                                                                        |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `PORT`, `NODE_ENV`                             | API port 3000; development/test/production                                             |
-| `MONGODB_URI`                                  | Required application database connection; host example is in `.env.example`            |
-| `APP_TIMEZONE`                                 | Calendar attribution, default `Africa/Casablanca`                                      |
-| `CORS_ORIGINS`                                 | Exact trusted frontend origins, default `http://localhost:4200`                        |
-| `BODY_LIMIT_BYTES`                             | Ordinary JSON request limit, default 1 MiB; backup route has its own bounded allowance |
-| `MONGO_CONNECT_TIMEOUT_MS`                     | Connection timeout, default 5000                                                       |
-| `MONGO_RETRY_ATTEMPTS`, `MONGO_RETRY_DELAY_MS` | Bounded startup retries; defaults 3 and 1000                                           |
-
-Do not publish the local unauthenticated database/API beyond the intended machine. No credentials are required by the supplied local Compose setup; never commit connection secrets.
+The host launcher fixes APP_RUNTIME_MODE=auth-dev, NODE_ENV=development, AUTH_PORT=3100, AUTH_PUBLIC_ORIGIN/AUTH_ALLOWED_ORIGINS=http://localhost:4300 and the loopback phd_quest_auth_dev rs0 URI. The existing Docker definition uses mongodb:27017 for that same database. Google login and linking share http://localhost:4300/api/auth/google/callback. Provider secrets, sender, recipient restriction and encryption/rate keys remain in infra/.env.auth. Production stays refused; this is not a cloud deployment recipe.
 
 ## Architecture and API
 
@@ -77,7 +54,7 @@ HTTP routes use `/api`. Main groups are `/health`, `/weekly-plans`, `/gamificati
 
 Existing Skill/category, Supervisor/Meeting, action and evidence mutations require the version originally loaded: `If-Match: "<editVersion>"` (actions expose the parent's `meetingVersion`). Missing versions return 428, malformed versions 400 and stale versions 409 `STALE_RECORD`. Clients retain their draft and require explicit discard/reload; they must never retry automatically with a new token. Restore rotates editor tokens.
 
-Browser mutations require JSON content type and a trusted exact Origin. Originless JSON CLI requests remain supported; this boundary is not authentication. Public errors stay sanitized. `X-Request-ID` correlates safe route/category/code-location diagnostics; request bodies, research content and credentials are excluded from logs.
+Research routes require authenticated sessions, explicit workspace permissions and scoped queries. Mutations also require trusted Origin, JSON and the authentication/CSRF headers; authentication is not replaced by the browser boundary. Public errors and auth events omit credentials and private content.
 
 Dashboard, roadmap and achievement GETs are read-only. Eligibility is evaluated within guarded commands; `POST /api/achievements/evaluate` with `{}` explicitly reconciles older eligible awards. Startup initialization hooks may advance the operational write revision separately from ordinary reads.
 
@@ -90,16 +67,17 @@ Checkpoint associations use immutable `checkpointIdentity` UUIDs as well as publ
 ## Verification
 
 ```powershell
-npm test                 # Build once, then safe tests; no MongoDB required
-npm run verify           # Build, scoped lint, full maintained-file format check, safe tests
-npm run lint
-npm run format:check
-npm run format           # Deliberate formatting, not a check
+npm run build          # Canonical authenticated TypeScript output: dist-auth
+npm run test:startup   # Changed launcher/defaults/legacy refusal only; no database
 ```
 
-Database-writing checks require a separate opt-in and `TEST_MONGODB_URI`; the ordinary application `MONGODB_URI` is ignored by the verification runner. [The verification guide](docs/VERIFICATION.md) documents integration, performance, browser and full-regression commands, supported browsers, Docker usage, troubleshooting and fail-closed ownership checks. [Stage 4](docs/STAGE4.md) records measurements and the AUD-001?016 closure table.
+Use [the verification guide](docs/VERIFICATION.md) for accepted auth/isolation tests and historical domain suites. Do not run database tests against persistent databases or repeat whole corpora for configuration-only work. Existing lockfiles and dependency versions are retained. Migration remains a separate operator CLI with explicit signed approval; never add it to startup, install scripts or CI.
 
-The GitHub Actions workflow uses Node 24 to run `npm ci` and `npm run verify`, without a database or production secrets. Integration/performance/browser suites are intentionally excluded from this lightweight workflow. Scripts return nonzero on failed checks; `--no-build` is only for a known fresh build.
+## Migration, recovery and integration
+
+Mission 3 migrated research without changing root/embedded identifiers or historical rewards; both actual accounts/two workspaces and the additional preexisting user were preserved. [Mission 3 acceptance](docs/architecture/feature-3.10/stage-f/mission-3/02-authorization-status.md) records all 15 user-validated checks. Subsequent legitimate research changes the historical migration baseline and can invalidate guarded compensation eligibility. Never replay migration or restore an old authenticated snapshot over later work.
+
+Retain original phd_quest, the external volume, stopped legacy writers and all protected recovery evidence. Local-only encrypted recovery was explicitly accepted; no off-host verification is claimed and D:\PhD\recovery remains untouched. The accepted Docker/Mailpit exception includes missing synthetic emails; no exact preservation is claimed. Keys remain separate from the archive. Real rollback needs separate approval and successful guards. See [recovery evidence](docs/architecture/feature-3.10/stage-f/mission-3/01-recovery-and-authorization-gate.md) and [Mission 4 status](docs/architecture/feature-3.10/stage-f/mission-4/04-synchronization-and-acceptance.md).
 
 ## Feature references
 
