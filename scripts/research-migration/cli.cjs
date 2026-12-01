@@ -10,7 +10,7 @@ const { restoreBackups } = require('./recovery.cjs');
 const files = require('./private-files.cjs');
 const engine = require('./engine.cjs');
 const usage =
-  'Offline rehearsal only. Commands: create, restore, prepare-inspection, inspect, preview, confirm, execute, verify, status, rollback, cleanup. Options: --out <private file>, --proof <private file>, --backups <verified recovery directory>, --binding <explicit private IDs>, --preview <signed file>, --confirmation <signed file>, --digest <approved preview SHA-256>, --source <read-only DB>, --destination <read-only DB>. Connection: MIGRATION_MONGODB_URI (local existing replica set only). Persistent mutation is hard-disabled; no override exists.';
+  'Offline migration CLI. Commands: create, restore, prepare-inspection, inspect, preview, confirm, confirm-real, confirm-rollback, execute, verify, status, rollback, cleanup. Options: --out <private file>, --proof <private file>, --backups <verified recovery directory>, --binding <explicit private IDs>, --preview <signed file>, --confirmation <signed file>, --authorization <explicit private Mission 3 decision>, --digest <approved preview SHA-256>, --source <read-only DB>, --destination <read-only DB>. Connection: MIGRATION_MONGODB_URI (local existing replica set only). Real migration and rollback require separate signed decisions and verified recovery. Restore/cleanup remain permanently rehearsal-only.';
 async function main() {
   assertRuntime();
   const { values, positionals } = parseArgs({
@@ -24,6 +24,7 @@ async function main() {
         'binding',
         'preview',
         'confirmation',
+        'authorization',
         'digest',
         'source',
         'destination',
@@ -43,6 +44,8 @@ async function main() {
     'inspect',
     'preview',
     'confirm',
+    'confirm-real',
+    'confirm-rollback',
     'execute',
     'verify',
     'status',
@@ -76,7 +79,7 @@ async function main() {
         JSON.stringify({
           operation: command,
           outcome: 'local_read_only_proof_prepared',
-          persistentExecutionDisabled: true,
+          realAuthorizationRequired: true,
         }),
       );
       return;
@@ -123,6 +126,13 @@ async function main() {
         files.read(values.preview),
         files.read(values.binding),
         values.digest,
+      );
+    if (['confirm-real', 'confirm-rollback'].includes(command))
+      result = engine.confirmReal(
+        proof,
+        files.read(values.preview),
+        files.read(values.authorization),
+        command === 'confirm-real' ? 'execute' : 'rollback',
       );
     if (['execute', 'verify', 'status', 'rollback'].includes(command)) {
       const p = files.read(values.preview);

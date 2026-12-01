@@ -11,7 +11,13 @@ const {
   signature,
   equalSignature,
 } = require('./common.cjs');
-const { assertOwned, assertReadable } = require('./safety.cjs');
+const { assertReadable } = require('./safety.cjs');
+const {
+  PURPOSES,
+  isPersistent,
+  validateApproval,
+  assertMutationScope,
+} = require('./real-execution.cjs');
 const { snapshot, datasetDigest, catalogSignature } = require('./snapshot.cjs');
 const { inspect, records, transform, graph, projection, binding } = require('./inspection.cjs');
 const PREVIEW_LIFETIME_MS = 30 * 60 * 1000;
@@ -94,7 +100,21 @@ function confirm(proof, previewFile, selected, digest) {
     confirmedAt: new Date(),
   });
 }
-function checkConfirmation(proof, previewFile, confirmation) {
+function confirmReal(proof, previewFile, authorization, operation = 'execute') {
+  validatePreview(proof, previewFile, operation === 'rollback');
+  validateApproval(proof, previewFile, authorization, operation);
+  requireThat(previewFile.payload.report.errors.length === 0, 'PREVIEW_NOT_EXECUTABLE');
+  return signed(proof, {
+    purpose: PURPOSES[operation],
+    previewDigest: previewFile.digest,
+    previewCreatedAt: previewFile.payload.createdAt,
+    selected: previewFile.payload.selected,
+    authorization,
+    exclusiveWritersAcknowledged: true,
+    confirmedAt: new Date(),
+  });
+}
+function checkConfirmation(proof, previewFile, confirmation, operation = 'execute') {
   requireThat(
     confirmation?.payload &&
       equalSignature(confirmation.signature, signature(proof.secret, confirmation.payload)) &&
@@ -102,12 +122,15 @@ function checkConfirmation(proof, previewFile, confirmation) {
     'DESTINATION_CONFIRMATION_REQUIRED',
   );
   requireThat(
-    confirmation.payload.purpose === 'CONFIRM ISOLATED MIGRATION' &&
+    confirmation.payload.purpose ===
+      (isPersistent(proof) ? PURPOSES[operation] : 'CONFIRM ISOLATED MIGRATION') &&
       confirmation.payload.exclusiveWritersAcknowledged === true &&
       confirmation.payload.previewDigest === previewFile.digest &&
       canonical(confirmation.payload.selected) === canonical(previewFile.payload.selected),
     'DESTINATION_CONFIRMATION_MISMATCH',
   );
+  if (isPersistent(proof))
+    validateApproval(proof, previewFile, confirmation.payload.authorization, operation);
 }
 function unchanged(bundle, proof, p) {
   requireThat(datasetDigest(bundle, proof.source) === p.sourceFingerprint, 'STALE_SOURCE');
@@ -156,7 +179,7 @@ function receiptFor(proof, p, previewFile) {
   });
 }
 async function verify(client, proof, previewFile, { session, strictUnrelated = false } = {}) {
-  await assertOwned(client, proof, session);
+  await assertReadable(client, proof, session);
   const p = validatePreview(proof, previewFile, true),
     bundle = await snapshot(client, [proof.source, proof.destination], session);
   requireThat(datasetDigest(bundle, proof.source) === p.sourceFingerprint, 'SOURCE_CHANGED');
@@ -263,7 +286,7 @@ async function verify(client, proof, previewFile, { session, strictUnrelated = f
   };
 }
 async function execute(client, proof, previewFile, confirmation, hooks = {}) {
-  await assertOwned(client, proof);
+  await assertMutationScope(client, proof, confirmation, 'execute');
   const p = validatePreview(proof, previewFile);
   checkConfirmation(proof, previewFile, confirmation);
   requireThat(p.report.errors.length === 0, 'PREVIEW_NOT_EXECUTABLE');
@@ -286,7 +309,7 @@ async function execute(client, proof, previewFile, confirmation, hooks = {}) {
       writeConcern: { w: 'majority', wtimeoutMS: 10000 },
       maxCommitTimeMS: 10000,
     });
-    await assertOwned(client, proof, session);
+    await assertReadable(client, proof, session);
     const baseline = await snapshot(client, [proof.source, proof.destination], session);
     unchanged(baseline, proof, p);
     const checked = inspect(baseline, proof.source, proof.destination, p.selected);
@@ -318,7 +341,7 @@ async function execute(client, proof, previewFile, confirmation, hooks = {}) {
     }
     await verify(client, proof, previewFile, { session, strictUnrelated: true });
     await hooks.beforeCommit?.();
-    await assertOwned(client, proof);
+    await assertMutationScope(client, proof, confirmation, 'execute');
     // Fresh independent snapshot: transaction isolation is NOT a source writer barrier.
     unchanged(await snapshot(client, [proof.source, proof.destination]), proof, p);
     requireThat(Date.now() < deadline, 'TRANSACTION_DEADLINE');
@@ -352,9 +375,9 @@ async function execute(client, proof, previewFile, confirmation, hooks = {}) {
   };
 }
 async function rollback(client, proof, previewFile, confirmation, hooks = {}) {
-  await assertOwned(client, proof);
+  await assertMutationScope(client, proof, confirmation, 'rollback');
   const p = validatePreview(proof, previewFile, true);
-  checkConfirmation(proof, previewFile, confirmation);
+  checkConfirmation(proof, previewFile, confirmation, 'rollback');
   const session = client.startSession();
   try {
     session.startTransaction({
@@ -363,6 +386,13 @@ async function rollback(client, proof, previewFile, confirmation, hooks = {}) {
       maxCommitTimeMS: 10000,
     });
     const verified = await verify(client, proof, previewFile, { session });
+    if (isPersistent(proof))
+      requireThat(
+        confirmation.payload.authorization.rollbackReceiptSignature ===
+          verified.receipt.signature &&
+          new Date(confirmation.payload.authorization.approvedAt) >= verified.receipt.committedAt,
+        'SEPARATE_ROLLBACK_AUTHORIZATION_REQUIRED',
+      );
     const receipt = sealReceipt(proof, {
       ...verified.receipt,
       outcome: 'rolled_back',
@@ -396,6 +426,7 @@ async function rollback(client, proof, previewFile, confirmation, hooks = {}) {
       requireThat(deleted.deletedCount === ids.length, 'ROLLBACK_RECORD_MISMATCH');
     }
     await hooks.beforeCommit?.();
+    await assertMutationScope(client, proof, confirmation, 'rollback');
     await verify(client, proof, previewFile);
     try {
       await session.commitTransaction();
@@ -430,7 +461,7 @@ async function rollback(client, proof, previewFile, confirmation, hooks = {}) {
   }
 }
 async function status(client, proof, previewFile) {
-  await assertOwned(client, proof);
+  await assertReadable(client, proof);
   const p = validatePreview(proof, previewFile, true),
     bundle = await snapshot(client, [proof.source, proof.destination]);
   const controls = bundle.data[proof.destination]._application_control ?? [],
@@ -475,6 +506,7 @@ async function status(client, proof, previewFile) {
 module.exports = {
   preview,
   confirm,
+  confirmReal,
   execute,
   verify,
   rollback,
