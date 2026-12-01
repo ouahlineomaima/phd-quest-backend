@@ -106,6 +106,54 @@ test('preparation and ordinary rehearsal confirmation cannot authorize a real wr
   );
   assert.equal(touched, false);
 });
+function localApproval(f) {
+  const a = {
+    ...f.approval,
+    recoveryStoragePolicy: 'local-only-explicit-user-waiver',
+    encryptedOffHostCopyVerified: false,
+    offHostVerification: 'not-performed-user-waived',
+    encryptedLocalCopyVerified: true,
+    localEncryptedRecoveryCopyPath: 'synthetic-local-archive',
+    localEncryptedRecoveryCopySHA256: '3'.repeat(64),
+    localOnlyRecoveryWaiver: {
+      accepted: true,
+      sameHostLossRiskAccepted: true,
+      preserveRecoveryFolderUnchanged: true,
+      authority: 'explicit-user-instruction',
+      userInstruction: 'Proceed with local-only recovery and leave the recovery folder unchanged.',
+    },
+  };
+  delete a.offHostEncryptedCopyPath;
+  delete a.offHostEncryptedCopySHA256;
+  return a;
+}
+test('explicit informed local-only waiver is signed without claiming off-host verification', () => {
+  const f = fixture(),
+    a = localApproval(f);
+  validateApproval(f.proof, f.preview, a, 'execute');
+  const c = engine.confirmReal(f.proof, f.preview, a);
+  assert.equal(c.payload.authorization.encryptedOffHostCopyVerified, false);
+  assert.equal(c.payload.authorization.localOnlyRecoveryWaiver.accepted, true);
+});
+test('local-only policy refuses absent waiver, unaccepted same-host risk and false off-host claims', () => {
+  const f = fixture(),
+    a = localApproval(f);
+  for (const waiver of [
+    undefined,
+    { ...a.localOnlyRecoveryWaiver, accepted: false },
+    { ...a.localOnlyRecoveryWaiver, sameHostLossRiskAccepted: false },
+  ])
+    code(
+      () =>
+        validateApproval(f.proof, f.preview, { ...a, localOnlyRecoveryWaiver: waiver }, 'execute'),
+      'EXPLICIT_LOCAL_RECOVERY_WAIVER_REQUIRED',
+    );
+  code(
+    () =>
+      validateApproval(f.proof, f.preview, { ...a, encryptedOffHostCopyVerified: true }, 'execute'),
+    'LOCAL_ONLY_RECOVERY_MUST_NOT_CLAIM_OFFHOST',
+  );
+});
 test('real gate refuses changed immutable user/workspace binding and dataset fingerprints', () => {
   const f = fixture();
   for (const changed of [

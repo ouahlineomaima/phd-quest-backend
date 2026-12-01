@@ -13,6 +13,19 @@ const { assertOwned, assertReadable } = require('./safety.cjs');
 const { verifyBackupFiles } = require('./recovery.cjs');
 const files = require('./private-files.cjs');
 const PURPOSES = { execute: 'AUTHORIZE REAL MIGRATION', rollback: 'AUTHORIZE REAL ROLLBACK' };
+function localOnlyRecovery(approval) {
+  return approval.recoveryStoragePolicy === 'local-only-explicit-user-waiver';
+}
+function recoveryCopyPath(approval) {
+  return localOnlyRecovery(approval)
+    ? approval.localEncryptedRecoveryCopyPath
+    : approval.offHostEncryptedCopyPath;
+}
+function recoveryCopyHash(approval) {
+  return localOnlyRecovery(approval)
+    ? approval.localEncryptedRecoveryCopySHA256
+    : approval.offHostEncryptedCopySHA256;
+}
 
 function isPersistent(proof) {
   return proof?.purpose === 'persistent-read-only';
@@ -51,28 +64,55 @@ function validateApproval(proof, preview, approval, operation, now = Date.now())
     'exclusiveWritersConfirmed',
     'applicationBackendsSuspended',
     'legacyRestartPrevented',
-    'encryptedOffHostCopyVerified',
     'requiredConfigurationAndKeysAccessible',
   ])
     requireThat(approval[field] === true, 'REAL_RECOVERY_PREREQUISITE_MISSING');
-  for (const field of [
-    'backupChecksumManifestSHA256',
-    'restoreVerificationSHA256',
-    'offHostEncryptedCopySHA256',
-  ])
+  for (const field of ['backupChecksumManifestSHA256', 'restoreVerificationSHA256'])
     requireThat(
       typeof approval[field] === 'string' && /^[a-f0-9]{64}$/.test(approval[field]),
       'REAL_RECOVERY_EVIDENCE_REQUIRED',
     );
-  for (const field of ['backupDirectory', 'restoreVerificationFile', 'offHostEncryptedCopyPath'])
+  requireThat(
+    typeof recoveryCopyHash(approval) === 'string' &&
+      /^[a-f0-9]{64}$/.test(recoveryCopyHash(approval)),
+    'REAL_RECOVERY_EVIDENCE_REQUIRED',
+  );
+  for (const field of ['backupDirectory', 'restoreVerificationFile'])
     requireThat(
       typeof approval[field] === 'string' && approval[field].length > 0,
       'REAL_RECOVERY_EVIDENCE_REQUIRED',
     );
   requireThat(
-    ['external-drive-confirmed', 'cloud-upload-confirmed'].includes(approval.offHostVerification),
-    'REAL_OFFHOST_CONFIRMATION_REQUIRED',
+    typeof recoveryCopyPath(approval) === 'string' && recoveryCopyPath(approval).length > 0,
+    'REAL_RECOVERY_EVIDENCE_REQUIRED',
   );
+  if (localOnlyRecovery(approval)) {
+    const waiver = approval.localOnlyRecoveryWaiver;
+    requireThat(
+      approval.encryptedOffHostCopyVerified === false &&
+        approval.offHostVerification === 'not-performed-user-waived',
+      'LOCAL_ONLY_RECOVERY_MUST_NOT_CLAIM_OFFHOST',
+    );
+    requireThat(
+      approval.encryptedLocalCopyVerified === true &&
+        waiver?.accepted === true &&
+        waiver.sameHostLossRiskAccepted === true &&
+        waiver.preserveRecoveryFolderUnchanged === true &&
+        waiver.authority === 'explicit-user-instruction' &&
+        typeof waiver.userInstruction === 'string' &&
+        waiver.userInstruction.trim().length >= 20,
+      'EXPLICIT_LOCAL_RECOVERY_WAIVER_REQUIRED',
+    );
+  } else {
+    requireThat(
+      approval.encryptedOffHostCopyVerified === true,
+      'REAL_RECOVERY_PREREQUISITE_MISSING',
+    );
+    requireThat(
+      ['external-drive-confirmed', 'cloud-upload-confirmed'].includes(approval.offHostVerification),
+      'REAL_OFFHOST_CONFIRMATION_REQUIRED',
+    );
+  }
   if (operation === 'rollback')
     requireThat(
       typeof approval.rollbackReceiptSignature === 'string' &&
@@ -85,7 +125,7 @@ function validateRecoveryEvidence(approval, evidence) {
   requireThat(
     evidence.backupHash === approval.backupChecksumManifestSHA256 &&
       evidence.restoreHash === approval.restoreVerificationSHA256 &&
-      evidence.offHostHash === approval.offHostEncryptedCopySHA256,
+      (evidence.recoveryCopyHash ?? evidence.offHostHash) === recoveryCopyHash(approval),
     'REAL_RECOVERY_CHECKSUM_CHANGED',
   );
   const report = evidence.restoreReport;
@@ -110,16 +150,16 @@ function verifyRecovery(approval) {
     restoreFile.startsWith(backup.root + path.sep),
     'REAL_RESTORE_EVIDENCE_OUTSIDE_BACKUP',
   );
-  const offHost = fs.realpathSync(approval.offHostEncryptedCopyPath),
+  const recoveryCopy = fs.realpathSync(recoveryCopyPath(approval)),
     workspace = fs.realpathSync(path.resolve(__dirname, '../../..'));
   requireThat(
-    offHost !== workspace && !offHost.startsWith(workspace + path.sep),
+    recoveryCopy !== workspace && !recoveryCopy.startsWith(workspace + path.sep),
     'OFFHOST_COPY_IS_WORKSPACE_LOCAL',
   );
   validateRecoveryEvidence(approval, {
     backupHash: backup.checksumManifestSHA256,
     restoreHash: hash(fs.readFileSync(restoreFile)),
-    offHostHash: hash(fs.readFileSync(offHost)),
+    recoveryCopyHash: hash(fs.readFileSync(recoveryCopy)),
     restoreReport: files.read(restoreFile),
   });
 }
