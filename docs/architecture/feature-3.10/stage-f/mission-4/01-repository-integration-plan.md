@@ -1,5 +1,7 @@
 # Approved repository integration - executed locally
 
+> Current runtime and retirement details are superseded by the user-authorized [final consolidation](../../FINAL-CONSOLIDATION.md). Earlier snapshots/results below remain dated evidence.
+
 The user explicitly approved Phases 2-3. All four clean checkouts, approved tips and live remote ancestry were rechecked without differences. Both `--ff-only` operations below succeeded; all accepted commits, including Stage A `99bc64d`, were preserved. No conflicts/history rewrite occurred. Implementation commits: backend **`82a03cd`**, frontend **`5f3ca54`**. Final gate documentation is committed separately; authentication branches/worktrees remain unchanged. Stop **READY FOR FINAL ACCEPTANCE AND PUSH APPROVAL**.
 
 ## Historical Phase 1 inspected state

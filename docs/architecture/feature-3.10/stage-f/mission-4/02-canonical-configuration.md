@@ -1,5 +1,7 @@
 # Canonical authenticated configuration - integrated
 
+> Current runtime and retirement details are superseded by the user-authorized [final consolidation](../../FINAL-CONSOLIDATION.md). Earlier snapshots/results below remain dated evidence.
+
 Implemented after explicit Phases 2-3 approval: backend `82a03cd`, frontend `5f3ca54`. The approved source changes below are complete. Source/build verification is distinct from the retained daily runtime; no container rebuild/recreation, frontend handover or service restart occurred.
 
 ## Preserved contract

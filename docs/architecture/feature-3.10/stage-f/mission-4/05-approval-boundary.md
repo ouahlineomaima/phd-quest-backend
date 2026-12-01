@@ -1,5 +1,7 @@
 # Final acceptance and push approval boundary
 
+> Current runtime and retirement details are superseded by the user-authorized [final consolidation](../../FINAL-CONSOLIDATION.md). Earlier snapshots/results below remain dated evidence.
+
 **READY FOR FINAL ACCEPTANCE AND PUSH APPROVAL.** The user explicitly approved Phases 2-3. Review [integration](01-repository-integration-plan.md), [canonical configuration](02-canonical-configuration.md), [actual verification/preservation](03-verification-and-preservation.md) and [acceptance matrix](04-synchronization-and-acceptance.md).
 
 Both fast-forwards, approved startup/Docker/Compose hardening, current contact redaction, restricted byte-identical ignored configuration transfer and focused verification completed locally. No worktree removal, provider change, live backend rebuild/recreation, frontend handover/restart, research/account/database mutation, migration replay, real rollback, restore, deployment or push occurred.

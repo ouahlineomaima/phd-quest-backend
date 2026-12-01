@@ -1,5 +1,7 @@
 # Mission 4 - Security review and local integration
 
+> Current runtime and retirement details are superseded by the user-authorized [final consolidation](../../FINAL-CONSOLIDATION.md). Earlier snapshots/results below remain dated evidence.
+
 **2026-12-01: READY FOR FINAL ACCEPTANCE AND PUSH APPROVAL.** The user explicitly approved Phases 2-3; canonical branches fast-forwarded and approved configuration changes were committed locally. Mission 3 and its 15 user-validated checks remain closed. Daily application http://localhost:4300 stays on its accepted image/worktree. No research/account writes, service restarts, runtime handover, migration replay, worktree removal or push occurred.
 
 ## Decisions and existing evidence

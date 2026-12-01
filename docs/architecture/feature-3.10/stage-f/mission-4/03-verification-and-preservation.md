@@ -1,5 +1,7 @@
 # Targeted verification and preservation results
 
+> Current runtime and retirement details are superseded by the user-authorized [final consolidation](../../FINAL-CONSOLIDATION.md). Earlier snapshots/results below remain dated evidence.
+
 **Phases 2-3 completed locally on 2026-12-01.** Existing Stage E (268 entries), Mission 2 (61 entries) and Mission 3 (11 gate tests plus the separately retained encryption test) evidence was reused. No broad regression suite or live provider flow was repeated. Mission 3's 15 user passes remain prior acceptance, not new postintegration acceptance.
 
 | Executed check                              | Actual result                                                                                                                                 |
