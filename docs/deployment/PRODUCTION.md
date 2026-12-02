@@ -84,6 +84,8 @@ Pages Functions share the Workers Free quota of 100,000 requests/day; only API r
 
 No export, import, database rename, migration code execution or real-data connection is part of this preparation.
 
+The implemented guarded adapter, exact secure-access instructions and separate execution gates are documented in [Research transfer](RESEARCH-TRANSFER.md). Its isolated synthetic rehearsal does not authorize real-data transfer or certify the current Atlas inventory. See also [dependency remediation](DEPENDENCY-SECURITY.md).
+
 ## Verification and next gate
 
 See [verification](VERIFICATION.md) for actual builds, targeted check counts, publication review and pending external checks. Do not deploy until the missing hostnames, independent secrets, Atlas access, provider/consent settings and beta delivery policy are configured, and branch creation/push/deployment are separately approved. No paid resource or unrestricted launch is authorized.
