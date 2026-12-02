@@ -5,6 +5,8 @@
   "scripts": {
     "auth:config:status": "node scripts/auth-config-status.cjs",
     "migration:rehearsal": "node scripts/research-migration/cli.cjs",
+    "migration:atlas": "node scripts/research-migration/atlas-cli.cjs",
+    "test:migration:atlas": "node --test --test-concurrency=1 test/research-migration/atlas.cjs",
     "test:migration": "node --test --test-concurrency=1 test/research-migration/*.test.cjs",
     "test:migration:browser": "node --test test/research-migration/angular.browser.cjs",
     "build": "npm run build:auth",
