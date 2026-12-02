@@ -85,5 +85,9 @@
   },
   "engines": {
     "node": "^24.15.0"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.0",
+    "terser": "5.51.3"
   }
 }
