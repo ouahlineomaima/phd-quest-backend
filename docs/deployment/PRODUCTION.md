@@ -1,10 +1,10 @@
 # Feature 3.12 — Initial restricted beta preparation
 
-2026-12-02. Features 3.10 and 3.11 are accepted locally. This change prepares the two canonical `main` branches only. No production branch, cloud resource, push, deployment, account or database transfer was performed. Local UI/API remain 4200/3000; both local databases, MongoDB volume, ignored provider configuration and recovery artifacts stay untouched.
+2026-12-02. **Features 3.10 and 3.11 are completed; Feature 3.12 production preparation is accepted.** The user now authorizes publishing the accepted canonical `main` branches and creating/publishing matching `production` branches. This is Git synchronization only: cloud provisioning, deployment and account/research transfer remain unauthorized. Local UI/API remain 4200/3000; both local databases, MongoDB volume, ignored provider configuration and recovery artifacts stay untouched.
 
-## Hosting setup after separate authorization
+## Hosting setup after separate deployment authorization
 
-Choose an available Pages project slug **P** and Render service hostname **R**. These are placeholders, not provisioned hostnames. Replace them consistently below. After approval, create `production` from the accepted `main` commit in each existing repository; keep `main` for local development. Do not force-push or rewrite accepted history.
+Proposed names are **phd-quest** for Pages, **phd-quest-api** for Render and **phd_quest_auth_production** for the Atlas database. Configuration matches these names. The resulting proposed URLs are **https://phd-quest.pages.dev** and **https://phd-quest-api.onrender.com**; availability and ownership remain unverified because no resources are provisioned. Stop for review if a name is unavailable rather than silently accepting a different hostname. Git publication is authorized; create `production` from the accepted `main` HEAD in each existing repository and leave local checkouts on `main`. Never force-push or rewrite accepted history.
 
 1. **Atlas Free (M0):** create a separate cluster near the Render region, without sample data. Create a strong, separate database credential with `readWrite` on **phd_quest_auth_production** only. Allow the Render service's outbound CIDRs (Dashboard → service → Connect → Outbound), not unrestricted `0.0.0.0/0`. Do not enable paid backups/upgrades. Existing local databases are not Atlas sources during initial deployment. [Render network ranges](https://render.com/docs/outbound-ip-addresses).
 2. **Render Free web service:** existing backend repository, branch `production`, native Node **24.22.3**, build **npm ci --include=dev && npm run build**, start **npm run start:prod**, health **/api/health**, automatic deployment off, no previews or disk. `render.yaml` provides these settings; review its service name before applying. Render supplies `PORT` (normally 10000); production binds **0.0.0.0**. Do not set `AUTH_PORT` or use the local launcher. [Render port binding](https://render.com/docs/web-services#port-binding), [Blueprint specification](https://render.com/docs/blueprint-spec).
@@ -24,7 +24,7 @@ Enter values privately in hosting settings. Generate three independent 32-byte c
 | PORT                       | Render-managed; normally 10000                                                                              |
 | AUTH_MONGODB_URI           | mongodb+srv://USER:ENCODED_PASSWORD@ATLAS_HOST/phd_quest_auth_production?retryWrites=true&w=majority        |
 | AUTH_DATABASE_ID           | New UUID v4, stable for this production database                                                            |
-| AUTH_PUBLIC_ORIGIN         | https://P.pages.dev, no trailing slash                                                                      |
+| AUTH_PUBLIC_ORIGIN         | https://phd-quest.pages.dev, no trailing slash                                                              |
 | AUTH_ALLOWED_ORIGINS       | Same exact single origin                                                                                    |
 | AUTH_ENCRYPTION_KEY        | New independent 64-character lowercase hex secret                                                           |
 | AUTH_RATE_KEY              | Different new 64-character lowercase hex secret                                                             |
@@ -36,7 +36,7 @@ Enter values privately in hosting settings. Generate three independent 32-byte c
 | AUTH_BETA_EMAILS           | Empty when closed; comma-separated exact invited addresses when allowlist (max 50, no duplicates/wildcards) |
 | AUTH_GOOGLE_CLIENT_ID      | Production web client ID, if Google sign-in is enabled                                                      |
 | AUTH_GOOGLE_CLIENT_SECRET  | Matching separate production web client secret                                                              |
-| AUTH_GOOGLE_REDIRECT_URI   | https://P.pages.dev/api/auth/google/callback (also the default)                                             |
+| AUTH_GOOGLE_REDIRECT_URI   | https://phd-quest.pages.dev/api/auth/google/callback (also the default)                                     |
 | AUTH_RESEND_TEST_RECIPIENT | Normally absent; required for the single-recipient test-sender exception                                    |
 
 Do not set legacy `MONGODB_URI`/`CORS_ORIGINS`, local `AUTH_PORT`/SMTP settings, `AUTH_TEST_OWNER` or `AUTH_OIDC_TEST_ISSUER`. A production URI must use authenticated Atlas SRV/TLS, the explicit production database, retryable writes and majority concern. Insecure TLS/directConnection/alternative database options are refused. `npm run production:check` validates hosting environment without starting the app or connecting to a database; it requires a prior build.
@@ -46,8 +46,8 @@ Do not set legacy `MONGODB_URI`/`CORS_ORIGINS`, local `AUTH_PORT`/SMTP settings,
 | Binding             | Value                                                        |
 | ------------------- | ------------------------------------------------------------ |
 | PHDQ_DEPLOYMENT_ENV | production                                                   |
-| PHDQ_PUBLIC_ORIGIN  | https://P.pages.dev                                          |
-| PHDQ_API_ORIGIN     | https://R.onrender.com, origin only                          |
+| PHDQ_PUBLIC_ORIGIN  | https://phd-quest.pages.dev                                  |
+| PHDQ_API_ORIGIN     | https://phd-quest-api.onrender.com, origin only              |
 | PHDQ_PROXY_SECRET   | Encrypted secret, byte-identical to Render AUTH_PROXY_SECRET |
 
 These are **Function runtime** bindings, not Angular build substitutions. Put no secrets into browser environment files, public assets, Git or logs. Actual origins are intentionally not supplied in the committed Wrangler file. Preview API calls fail closed even if a production binding is accidentally inherited, because their hostname cannot equal the exact production origin. API caching must remain disabled in any dashboard rules too.
@@ -58,7 +58,7 @@ The proxy forwards the original Origin, session cookies, CSRF/auth headers, If-M
 
 Email signup outside the beta allowlist returns the same generic eligibility response and creates no account. Google may create a new account only for an invited email. Existing accounts can still sign in and explicitly link identities; no accounts are merged automatically. Email verification and existing Google authority rules remain unchanged. Changing the beta list controls **new registration**, not revocation of existing accounts. Public/unrestricted registration is deliberately unsupported by this production configuration.
 
-**Google:** use a separate OAuth web client. Authorized JavaScript origin: **https://P.pages.dev**. Authorized redirect URI for login **and identity linking**: **https://P.pages.dev/api/auth/google/callback**. Never use the Render hostname, preview hostname or localhost callback in this client. Use only existing `openid email profile` scopes. Configure consent/audience for beta testers and verify provider policy/branding requirements before public expansion. Do not remove the existing local OAuth configuration. [Google testing and brand verification](https://developers.google.com/identity/verification/authentication-verification).
+**Google:** use a separate OAuth web client. Authorized JavaScript origin: **https://phd-quest.pages.dev**. Authorized redirect URI for login **and identity linking**: **https://phd-quest.pages.dev/api/auth/google/callback**. Never use the Render hostname, preview hostname or localhost callback in this client. Use only existing `openid email profile` scopes. Configure consent/audience for beta testers and verify provider policy/branding requirements before public expansion. Do not remove the existing local OAuth configuration. [Google testing and brand verification](https://developers.google.com/identity/verification/authentication-verification).
 
 **Resend:** verified sender/domain and a separate sending key are required for delivery to other participants. `onboarding@resend.dev` is supported only in `allowlist` mode with exactly one beta address, matching `AUTH_RESEND_TEST_RECIPIENT`; that must be the Resend account owner's address. This is a provider test restriction, not a verification bypass. A free pages.dev website supplies no DNS ownership for verifying an email sender domain. Multi-recipient beta email is blocked until a domain you control is verified. [Resend restrictions](https://resend.com/docs/api-reference/errors#validation-error-6).
 

@@ -1,6 +1,6 @@
 # Feature 3.12 verification and release gate
 
-2026-12-02. Preparation only, on the two canonical `main` branches. No production branch, resource, push, deployment or real-data transfer was created. Features 3.10/3.11 acceptance and prior ownership/authentication/transaction evidence are reused.
+2026-12-02. Features 3.10 and 3.11 are **completed**, and Feature 3.12 production preparation is **accepted by the user**. The user separately authorizes Git publication of `main` and matching `production` branches in both existing repositories, retaining local checkouts on `main`. Prior ownership/authentication/transaction evidence is reused. Cloud resources, deployment and real-data transfer remain unauthorized and unexecuted. See [release acceptance](RELEASE-STATUS.md).
 
 | Check                                                               | Actual result                                                                                                                                                                                                                                                                    |
 | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
