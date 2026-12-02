@@ -1,13 +1,42 @@
-# Release acceptance — 2026-12-02
+# Feature 3.12 — Production deployment accepted
 
-| Scope                                                                    | User-accepted status |
-| ------------------------------------------------------------------------ | -------------------- |
-| Feature 3.10 — identity, workspace isolation and canonical consolidation | Completed            |
-| Feature 3.11 — premium landing page and onboarding                       | Completed            |
-| Feature 3.12 — restricted-beta production preparation                    | Accepted             |
+2026-12-02. The user accepts the completed deployment, security remediation, real-data transfer and **all eight final production manual checks**. **Production is the authoritative research environment.**
 
-Proposed hosting names: Pages `phd-quest`, Render `phd-quest-api`, Atlas database `phd_quest_auth_production`. The committed Wrangler/Render settings match. Hostname availability is not claimed; no cloud resource has been provisioned.
+| Scope                                                                      | Accepted result                                                                   |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Feature 3.10 — authentication, workspace isolation, canonical repositories | COMPLETED                                                                         |
+| Feature 3.11 — premium landing page and onboarding                         | COMPLETED                                                                         |
+| Feature 3.12 — production deployment                                       | COMPLETED — USER ACCEPTED                                                         |
+| Pages / Render / same-origin API proxy                                     | DEPLOYED; live integration passed by user confirmation                            |
+| Final manual production checks                                             | 8/8 PASS — user validated                                                         |
+| Google login and preserved research progress                               | Explicitly confirmed by user                                                      |
+| New instrumented migration attempt                                         | COMMITTED AND POST-COMMIT VERIFIED                                                |
+| Repository closure publication                                             | Authorized via `main` and PRs to `production`; merging/deployment remain separate |
 
-The user authorizes fetching and checking both existing repositories, auditing outgoing history/private-artifact exclusions, pushing `main`, creating `production` at the accepted `main` HEAD and pushing it. Both local checkouts stay on `main`. Stop on conflicts, divergence or unexpected remote changes. No force-push, history rewrite, new repository/worktree, cloud deployment or data transfer is authorized.
+The user did not provide separate descriptions for all eight manual checks; no missing details or independent reruns are invented. Automated evidence is reused in [verification](VERIFICATION.md).
 
-Exact final local/remote branch hashes and synchronization outcomes are reported in delivery; this acceptance record does not predeclare a successful push. Deployment still requires the hosting/provider/secrets configuration and separate authorization described in [PRODUCTION.md](PRODUCTION.md). Preserve local databases, account/research history, provider configuration, MongoDB volume and recovery artifacts. The accepted local-only recovery and Docker/Mailpit exceptions remain unchanged.
+## Authoritative application and migration receipt
+
+- Daily application: **https://phd-quest.pages.dev** (Pages `phd-quest`).
+- API: Render **phd-quest-api**, reached through the same-origin Pages Function; direct public health remains available.
+- Database: Atlas **phd_quest_auth_production**, retaining its existing production identity and independent secrets.
+
+The first real attempt failed without committing. Its original database exception remains unresolved; its journal, consumed authorization and recovery files are retained. Diagnostics were improved in **`f86a42b`**. Under new explicit approval, a fresh run with fresh encrypted source/destination backups and isolated restore verification invoked the guarded transfer **once**, receiving majority commit acknowledgement. Prepared/final signed receipts matched, and every imported BSON record passed post-commit comparison.
+
+The accepted receipt baseline was **160 transferred records**: 3 users, 4 identities (2 password and 2 Google), 2 workspaces, 2 memberships, 148 research/history records and 1 workspace control. Credentials, Google issuer/subject values, ownership, relationships, XP, streak history, achievements and focus durations were preserved. Production identity was retained; source environment controls and transient authentication records were excluded. Source fingerprints and 34 earlier artifacts were unchanged, with no discrepancies. All receipt identifiers, signatures, manifests, credentials, raw records and encryption keys remain in ignored restricted storage, not public documentation.
+
+These counts describe the verified migration moment. Production login and subsequent legitimate research change the baseline and can invalidate guarded compensation. Never replay the transfer, reuse consumed authorizations or restore an old local snapshot over production. Manual acceptance now supersedes temporary writer-suspension instructions from preparation; the local source backend remains stopped as a research writer.
+
+## Security and accepted limitations
+
+Compatible dependency fixes and the proxy cache-option correction are deployed and accepted. Latest recorded audits: **zero production-dependency findings in both repositories; zero total frontend findings; three moderate backend development-only findings** (`@nestjs/cli`, `glob`, `minimatch`) deferred because their complete fix requires incompatible major upgrades. Render's build installs development dependencies, so development-only classification does not claim physical absence from its filesystem. See [dependency findings](DEPENDENCY-SECURITY.md).
+
+The initial restricted beta remains in force. Broader Resend recipient delivery needs an owned verified sender domain when the test sender is used. Unrestricted registration, expanded Google/provider consent/privacy readiness, availability/recovery guarantees, scheduled full-account backups and manual screen-reader testing remain deferred/unexecuted as applicable. No automatic or breaking dependency upgrades are authorized by closure.
+
+The explicit **local-only recovery exception** remains accepted; no off-host verification is claimed. The accepted Docker/Mailpit exception does not claim exact preservation of affected test emails. Historical published author/contact information remains disclosed rather than rewritten. Preserve `phd_quest`, `phd_quest_auth_dev`, the MongoDB volume, ignored local/provider configuration, Node tools and all existing recovery artifacts. Temporary maintenance access retirement is an operator follow-up, not an unexecuted change presented as complete.
+
+## Operations and publication
+
+[Production configuration](PRODUCTION.md), [operations/runbook](OPERATIONS.md), [guarded transfer reference](RESEARCH-TRANSFER.md) and [failed-attempt diagnostic history](ATLAS-TRANSFER-DIAGNOSIS.md) cover deployment, backups, recovery and future development.
+
+Closure publishes diagnostic improvements and sanitized documentation through both existing `main` branches and `main` → `production` PRs. No merge, force-push, history rewrite, new migration, research mutation, recovery deletion or additional deployment belongs to this operation. Exact commit/PR references and final synchronization are reported after GitHub verification. Feature 3.12 functional/data acceptance is closed; PR review remains a separate release action.

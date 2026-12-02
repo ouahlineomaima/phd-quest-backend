@@ -1,6 +1,6 @@
 # Guarded authenticated research transfer to Atlas
 
-Status: implementation and synthetic rehearsal only. **No real transfer is authorized or executed by this change.** Keep both local databases, current runtime, recovery artifacts and the existing Stage F migration tooling intact. Do not use the old local migration CLI against Atlas or relax its guards.
+Status: **completed and user accepted on 2026-12-02**. One newly authorized instrumented attempt committed 160 records and passed post-commit integrity verification; all eight production manual checks subsequently passed by user confirmation. [Closure](RELEASE-STATUS.md) records the outcome. Production is authoritative. Preserve both local databases and all failed/successful-run evidence. The procedures below are an operator reference, **not authorization to repeat migration**. Never reuse consumed approvals or replay the old local migration CLI against Atlas. Use [operations](OPERATIONS.md) for ongoing backup/recovery policy.
 
 ## Secure access configuration
 
@@ -13,7 +13,7 @@ Status: implementation and synthetic rehearsal only. **No real transfer is autho
 {
   "mode": "atlas",
   "sourceUri": "mongodb://127.0.0.1:27017/phd_quest_auth_dev?replicaSet=rs0&directConnection=true",
-  "targetUri": "mongodb+srv://TEMP_USER:PERCENT_ENCODED_PASSWORD@YOUR_CLUSTER.mongodb.net/phd_quest_auth_production?retryWrites=true&w=majority",
+  "targetUri": "mongodb+srv://USER:ENCODED_PASSWORD@YOUR_CLUSTER.mongodb.net/phd_quest_auth_production?retryWrites=true&w=majority",
   "targetDatabaseId": "EXISTING_PRODUCTION_AUTH_DATABASE_ID"
 }
 ```
@@ -101,4 +101,4 @@ Any later research/account mutation, workspace revision change, catalog change o
 
 `npm run test:migration:atlas` requires explicit `ATLAS_SYNTHETIC_URI=mongodb://127.0.0.1:27017/admin?replicaSet=rs0&directConnection=true`, plus new restricted `ATLAS_TEST_EVIDENCE` and `ATLAS_TEST_KEYS` directories. It creates only random `phd_quest_atlas_test_<nonce>_{source,target}` databases and owned local restore databases. Synthetic mode cannot be selected through the operator CLI. The dedicated `atlas.cjs` entry stays outside the old migration suite's `*.test.cjs` glob so its environment and recovery requirements remain independent. Never point tests at persistent databases or supply live provider credentials.
 
-Real Atlas inventory, account-collision resolution, production backup/restore evidence, writer-freeze approval and real cutover/manual acceptance remain pending. Synthetic success does not assert these passed.
+The original preparation, real Atlas inspection, collision checks, backup/restore evidence, writer exclusion, newly approved transfer and production manual acceptance are complete. Any future transfer requires a fresh reviewed scope, evidence and explicit authorization; existing production identities must not be overwritten or automatically merged. See [verification](VERIFICATION.md) for reused evidence and remaining deferred checks.

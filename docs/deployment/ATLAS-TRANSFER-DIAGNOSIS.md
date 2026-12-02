@@ -1,6 +1,6 @@
 # Failed Atlas transfer: diagnostic findings
 
-Status: investigation only. No real transfer was retried, no consumed approval was reused, and no real database was modified. Keep the local backend stopped and Render suspended. The original journal, authorization, encrypted backups and keys remain preserved.
+Historical scope: the first failed-attempt investigation did not retry migration or reuse its consumed approval. The original exception remains unrecovered. A **later, separately authorized new instrumented attempt succeeded**, followed by post-commit integrity verification and eight user-validated production acceptance checks; see [closure](RELEASE-STATUS.md). Production is now authoritative. The original failed journal, authorization, encrypted backups and keys remain preserved; keep the local source writer stopped. The investigation's temporary Render suspension is historical, not an instruction to suspend accepted production daily use.
 
 ## Confirmed failure of error reporting
 
