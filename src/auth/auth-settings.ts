@@ -6,7 +6,7 @@ export const SESSION_IDLE = 7 * DAY;
 export const SESSION_ABSOLUTE = 30 * DAY;
 export const SESSION_TOUCH = 15 * 60000;
 export const RECENT_AUTH = 5 * 60000;
-export type AuthMode = 'auth-dev' | 'auth-test';
+export type AuthMode = 'auth-dev' | 'auth-test' | 'auth-production';
 export const RATE_DEFAULTS = {
   flow: [60, 0, 15],
   register: [10, 3, 60],
@@ -33,7 +33,13 @@ export interface AuthOptions {
   encryptionKey: string;
   rateKey: string;
   emailProvider: 'memory' | 'mailpit' | 'resend';
-  resend?: { apiKey: string; testRecipient: string };
+  resend?: { apiKey: string; testRecipient?: string };
+  production?: {
+    databaseId: string;
+    proxySecret: string;
+    registration: 'closed' | 'allowlist';
+    betaEmails: readonly string[];
+  };
   smtpHost: string;
   smtpPort: number;
   emailFrom: string;
@@ -67,8 +73,10 @@ function localUrl(input: unknown): URL {
 }
 export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptions {
   const mode = env.APP_RUNTIME_MODE;
-  if (env.NODE_ENV === 'production' || !['auth-dev', 'auth-test'].includes(setting(mode))) fail();
-  if (mode === 'auth-test' ? env.NODE_ENV !== 'test' : env.NODE_ENV !== 'development') fail();
+  const production = mode === 'auth-production';
+  if (!['auth-dev', 'auth-test', 'auth-production'].includes(setting(mode))) fail();
+  if (env.NODE_ENV !== (production ? 'production' : mode === 'auth-test' ? 'test' : 'development'))
+    fail();
   let uri: URL;
   try {
     uri = new URL(setting(env.AUTH_MONGODB_URI));
@@ -78,33 +86,71 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
   const database = decodeURIComponent(uri.pathname.slice(1));
   if (
     !['mongodb:', 'mongodb+srv:'].includes(uri.protocol) ||
-    !['localhost', '127.0.0.1', 'mongodb'].includes(uri.hostname) ||
+    (!production && !['localhost', '127.0.0.1', 'mongodb'].includes(uri.hostname)) ||
     uri.searchParams.has('dbName')
   )
     fail();
   if (
-    mode === 'auth-dev'
-      ? database !== 'phd_quest_auth_dev'
-      : !/^phd_quest_auth_test_[a-f0-9]{32}$/.test(database)
+    production &&
+    (uri.protocol !== 'mongodb+srv:' ||
+      !/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.mongodb\.net$/.test(uri.hostname) ||
+      !uri.username ||
+      !uri.password ||
+      uri.hash ||
+      database !== 'phd_quest_auth_production' ||
+      [...uri.searchParams.keys()].some((key) => !['retryWrites', 'w', 'appName'].includes(key)) ||
+      uri.searchParams.get('retryWrites') !== 'true' ||
+      uri.searchParams.get('w') !== 'majority' ||
+      [...uri.searchParams.keys()].some((key) => uri.searchParams.getAll(key).length !== 1) ||
+      env.AUTH_TEST_OWNER ||
+      env.AUTH_OIDC_TEST_ISSUER ||
+      env.AUTH_PORT ||
+      env.MONGODB_URI ||
+      env.CORS_ORIGINS ||
+      env.AUTH_SMTP_HOST ||
+      env.AUTH_SMTP_PORT)
+  )
+    fail();
+  if (
+    production
+      ? database !== 'phd_quest_auth_production'
+      : mode === 'auth-dev'
+        ? database !== 'phd_quest_auth_dev'
+        : !/^phd_quest_auth_test_[a-f0-9]{32}$/.test(database)
   )
     fail();
   if (mode === 'auth-test' && !/^[a-f0-9-]{36}$/.test(setting(env.AUTH_TEST_OWNER))) fail();
-  const port = Number(env.AUTH_PORT ?? (mode === 'auth-dev' ? 3000 : 3100));
+  const port = Number(
+    production ? (env.PORT ?? 10000) : (env.AUTH_PORT ?? (mode === 'auth-dev' ? 3000 : 3100)),
+  );
   if (
     !Number.isInteger(port) ||
     port < 1024 ||
     port > 65535 ||
-    [4200, 4300, 27017].includes(port) ||
+    [4200, 4300, 27017, ...(production ? [3000, 3100, 18012, 18013, 19099] : [])].includes(port) ||
     (mode === 'auth-test' && port === 3000)
   )
     fail();
   const defaultOrigin = mode === 'auth-dev' ? 'http://localhost:4200' : 'http://localhost:3100';
-  const origin = localUrl(env.AUTH_PUBLIC_ORIGIN ?? defaultOrigin);
+  const origin = production
+    ? new URL(setting(env.AUTH_PUBLIC_ORIGIN))
+    : localUrl(env.AUTH_PUBLIC_ORIGIN ?? defaultOrigin);
+  if (
+    production &&
+    !/^https:\/\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.pages\.dev$/.test(setting(env.AUTH_PUBLIC_ORIGIN))
+  )
+    fail();
   if (origin.origin !== setting(env.AUTH_PUBLIC_ORIGIN ?? defaultOrigin)) fail();
   const origins = setting(env.AUTH_ALLOWED_ORIGINS ?? origin.origin)
     .split(',')
     .map((s) => s.trim());
-  if (!origins.length || origins.some((value) => localUrl(value).origin !== value)) fail();
+  if (
+    !origins.length ||
+    (production
+      ? origins.length !== 1 || origins[0] !== origin.origin
+      : origins.some((value) => localUrl(value).origin !== value))
+  )
+    fail();
   const encryptionKey = setting(env.AUTH_ENCRYPTION_KEY ?? ''),
     rateKey = setting(env.AUTH_RATE_KEY ?? '');
   if (
@@ -117,9 +163,11 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
     fail();
   const emailProvider = env.AUTH_EMAIL_PROVIDER ?? (mode === 'auth-test' ? 'memory' : 'mailpit');
   if (
-    mode === 'auth-test'
-      ? emailProvider !== 'memory'
-      : emailProvider !== 'mailpit' && emailProvider !== 'resend'
+    production
+      ? emailProvider !== 'resend'
+      : mode === 'auth-test'
+        ? emailProvider !== 'memory'
+        : emailProvider !== 'mailpit' && emailProvider !== 'resend'
   )
     fail();
   const smtpHost = setting(env.AUTH_SMTP_HOST ?? 'localhost'),
@@ -143,11 +191,11 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
       apiKey.length > 512 ||
       /\s/.test(apiKey) ||
       testRecipient.length > 254 ||
-      !isEmail(testRecipient) ||
+      ((!production || testRecipient !== '') && !isEmail(testRecipient)) ||
       /\s/.test(testRecipient)
     )
       fail();
-    resend = { apiKey, testRecipient: testRecipient.toLowerCase() };
+    resend = { apiKey, ...(testRecipient ? { testRecipient: testRecipient.toLowerCase() } : {}) };
   }
   const clientId = setting(env.AUTH_GOOGLE_CLIENT_ID ?? ''),
     secret = setting(env.AUTH_GOOGLE_CLIENT_SECRET ?? '');
@@ -160,6 +208,43 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
   )
     fail();
   if (env.AUTH_OIDC_TEST_ISSUER && mode !== 'auth-test') fail();
+  let productionOptions: AuthOptions['production'];
+  if (production) {
+    const proxySecret = setting(env.AUTH_PROXY_SECRET ?? '');
+    const databaseId = setting(env.AUTH_DATABASE_ID ?? '');
+    const registration = setting(env.AUTH_REGISTRATION_MODE ?? '');
+    const raw = setting(env.AUTH_BETA_EMAILS ?? '');
+    const betaEmails = raw ? raw.split(',').map((email) => email.trim().toLowerCase()) : [];
+    if (
+      !/^[a-f0-9]{64}$/.test(proxySecret) ||
+      /^([a-f0-9])\1+$/.test(proxySecret) ||
+      [rateKey, encryptionKey].includes(proxySecret) ||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(databaseId) ||
+      !['closed', 'allowlist'].includes(registration) ||
+      betaEmails.length > 50 ||
+      new Set(betaEmails).size !== betaEmails.length ||
+      betaEmails.some((email) => !isEmail(email) || /\s/.test(email)) ||
+      (registration === 'allowlist' ? betaEmails.length === 0 : betaEmails.length !== 0)
+    )
+      fail();
+    if (
+      (emailFrom.match(/<([^>]+)>$/)?.[1] ?? emailFrom).toLowerCase().endsWith('@resend.dev') &&
+      ((emailFrom.match(/<([^>]+)>$/)?.[1] ?? emailFrom).toLowerCase() !==
+        'onboarding@resend.dev' ||
+        !resend?.testRecipient ||
+        registration !== 'allowlist' ||
+        betaEmails.length !== 1 ||
+        betaEmails[0] !== resend.testRecipient)
+    )
+      fail();
+    if (resend?.testRecipient && betaEmails.some((email) => email !== resend.testRecipient)) fail();
+    productionOptions = {
+      proxySecret,
+      databaseId,
+      registration: registration as 'closed' | 'allowlist',
+      betaEmails,
+    };
+  }
   const issuer = env.AUTH_OIDC_TEST_ISSUER
     ? localUrl(env.AUTH_OIDC_TEST_ISSUER).href.replace(/\/$/, '')
     : 'https://accounts.google.com';
@@ -191,6 +276,7 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
     rateKey,
     emailProvider: emailProvider as AuthOptions['emailProvider'],
     ...(resend ? { resend } : {}),
+    ...(productionOptions ? { production: productionOptions } : {}),
     smtpHost,
     smtpPort,
     emailFrom,

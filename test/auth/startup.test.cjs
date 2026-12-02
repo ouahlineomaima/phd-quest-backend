@@ -23,8 +23,9 @@ function settings() {
 test('canonical scripts build and start only the authenticated entrypoint', () => {
   const { scripts } = require('../../package.json');
   assert.equal(scripts.build, 'npm run build:auth');
-  for (const name of ['start', 'start:dev', 'start:prod', 'start:auth'])
+  for (const name of ['start', 'start:dev', 'start:auth'])
     assert.equal(scripts[name], 'node scripts/start-auth.cjs');
+  assert.equal(scripts['start:prod'], 'node scripts/start-production.cjs');
   assert.equal(scripts['build:auth'], 'tsc -p tsconfig.auth.json');
 });
 

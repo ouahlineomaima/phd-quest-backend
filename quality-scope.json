@@ -33,6 +33,9 @@
   ],
   "templates": [],
   "javascript": [
+    "scripts/start-production.cjs",
+    "scripts/scan-outgoing.cjs",
+    "test/production/*.cjs",
     "scripts/start-auth.cjs",
     "scripts/auth-config-status.cjs",
     "test/safety/toast-browser-workflow.cjs",

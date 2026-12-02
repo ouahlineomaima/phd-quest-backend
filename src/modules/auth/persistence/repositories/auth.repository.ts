@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types } from 'mongoose';
 import { AuthSettings, AuthClock } from '../../../../auth/auth-settings';
+import { ensureProductionBoundary, PRODUCTION_MARKER } from '../../../../auth/production-boundary';
 import { UsersRepository } from '../../../users/persistence/repositories/users.repository';
 import { WorkspacesRepository } from '../../../workspaces/persistence/repositories/workspaces.repository';
 import { WORKSPACE_COLLECTIONS } from '../../../workspaces/persistence/models/workspace.model';
@@ -52,6 +53,7 @@ export class AuthRepository implements OnModuleInit {
               ...ACTIVITY_COLLECTIONS,
               '_auth_development',
               '_test_owner',
+              ...(cfg.mode === 'auth-production' ? [PRODUCTION_MARKER] : []),
             ] as string[]
           ).includes(name),
       )
@@ -64,6 +66,8 @@ export class AuthRepository implements OnModuleInit {
           .findOne({ _id: cfg.testOwner! }))
       )
         throw new Error('Authentication test ownership proof required.');
+    } else if (cfg.mode === 'auth-production') {
+      await ensureProductionBoundary(this.connection, cfg);
     } else {
       const marker = await this.connection
         .collection<{ _id: string; application: string; version: number }>('_auth_development')

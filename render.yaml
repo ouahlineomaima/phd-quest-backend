@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: phd-quest-api
+    runtime: node
+    plan: free
+    branch: production
+    autoDeployTrigger: off
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_RUNTIME_MODE
+        value: auth-production
+      - key: NODE_VERSION
+        value: 24.22.3
+      - key: AUTH_EMAIL_PROVIDER
+        value: resend
+      - key: AUTH_MONGODB_URI
+        sync: false
+      - key: AUTH_DATABASE_ID
+        sync: false
+      - key: AUTH_PUBLIC_ORIGIN
+        sync: false
+      - key: AUTH_ALLOWED_ORIGINS
+        sync: false
+      - key: AUTH_ENCRYPTION_KEY
+        sync: false
+      - key: AUTH_RATE_KEY
+        sync: false
+      - key: AUTH_PROXY_SECRET
+        sync: false
+      - key: AUTH_REGISTRATION_MODE
+        value: closed
+      - key: AUTH_EMAIL_FROM
+        sync: false
+      - key: AUTH_RESEND_API_KEY
+        sync: false

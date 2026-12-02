@@ -1,3 +1,4 @@
+import { ensureProductionBoundary, PRODUCTION_MARKER } from '../auth/production-boundary';
 import {
   XP_TRANSACTION_MODEL,
   xpTransactionSchema,
@@ -236,7 +237,9 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
       !!(await this.connection
         .db!.collection<{ _id: string; application: string; version: number }>('_auth_development')
         .findOne({ _id: 'auth-dev', application: 'phd-quest-auth', version: 1 }));
-    if (!test && !development)
+    const production = c.mode === 'auth-production';
+    if (production) await ensureProductionBoundary(this.connection, c);
+    if (!test && !development && !production)
       throw new Error(
         'Research persistence requires an authorized isolated database and owner marker.',
       );
@@ -252,6 +255,7 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
       'workspace_memberships',
       '_test_owner',
       '_auth_development',
+      ...(production ? [PRODUCTION_MARKER] : []),
     ]);
     if (
       (await this.connection.db!.listCollections().toArray()).some((row) => !allowed.has(row.name))

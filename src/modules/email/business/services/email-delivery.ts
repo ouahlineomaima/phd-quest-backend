@@ -129,5 +129,20 @@ export function createEmailDelivery(
       sendRequest,
     );
   }
+  if (
+    settings.value.mode === 'auth-production' &&
+    settings.value.emailProvider === 'resend' &&
+    settings.value.resend
+  )
+    return resendFromEnvironment(
+      {
+        AUTH_RESEND_API_KEY: settings.value.resend.apiKey,
+        AUTH_EMAIL_FROM: settings.value.emailFrom,
+        ...(settings.value.resend.testRecipient
+          ? { AUTH_RESEND_TEST_RECIPIENT: settings.value.resend.testRecipient }
+          : {}),
+      },
+      sendRequest,
+    );
   throw new Error('No safe email adapter configured; fallback refused.');
 }

@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthSettings } from '../../../../auth/auth-settings';
+import { authenticationClientIp } from '../../../../auth/production-transport';
 import { SessionService, invalidSession } from '../../business/services/session.service';
 import { AuthTokens } from '../../business/services/token.service';
 import { AuthRateLimit } from '../../business/services/rate-limit.service';
@@ -58,7 +59,7 @@ export class AuthGuard implements CanActivate {
         : undefined;
     await this.rates.check(
       policy.action,
-      request.socket.remoteAddress ?? 'unknown',
+      authenticationClientIp(request, this.settings.value),
       resolved?.identity.userId ?? email,
     );
     if (policy.csrf === 'flow' || (policy.csrf === 'session' && !resolved)) {

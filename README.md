@@ -1,5 +1,7 @@
 # PhD Quest backend
 
+[Production preparation and required hosting settings](docs/deployment/PRODUCTION.md) — Feature 3.12 prepares a restricted beta; deployment, production branches and real-data transfer require separate approval.
+
 A local research workspace for planning a PhD and recording progress. NestJS 11, Mongoose 8 and MongoDB 8 run on Node.js 24 (`^24.15.0`; `.nvmrc` selects the 24.x line). The sibling [Angular frontend](https://github.com/ouahlineomaima/phd-quest-frontend) uses the same supported runtime. The canonical application uses email/password and Google authentication, revocable sessions and workspace-scoped research. The approved daily UI is http://localhost:4200 with authenticated API 3000 and database phd_quest_auth_dev. This is a loopback development runtime; public deployment remains deferred to Feature 3.12.
 
 ## Features and boundaries

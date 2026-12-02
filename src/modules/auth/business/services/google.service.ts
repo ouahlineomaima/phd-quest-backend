@@ -9,6 +9,7 @@ import { isEmail } from 'class-validator';
 import * as oidc from 'openid-client';
 import { Types } from 'mongoose';
 import { AuthClock, AuthSettings } from '../../../../auth/auth-settings';
+import { registrationAllowed } from '../../../../auth/registration-policy';
 import { AuthenticatedIdentity } from '../../api/contracts/auth-context';
 import { AuthRepository } from '../../persistence/repositories/auth.repository';
 import { IdentityProvider, TokenPurpose } from '../../persistence/enums/auth.enums';
@@ -226,6 +227,11 @@ export class GoogleService {
         let user = external ? await this.users.byId(external.userId, tx) : null;
         if (!external) {
           if (await this.users.byEmail(profile.email, tx)) conflict();
+          if (!registrationAllowed(this.settings.value, profile.email))
+            throw new ForbiddenException({
+              code: 'REGISTRATION_RESTRICTED',
+              message: 'New accounts are restricted during the beta.',
+            });
           user = await this.users.create(
             profile.email,
             profile.name,

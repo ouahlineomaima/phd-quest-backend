@@ -5,10 +5,14 @@ import {
   Global,
   Module,
   PayloadTooLargeException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { MongooseModule } from '@nestjs/mongoose';
+import { InjectConnection, MongooseModule } from '@nestjs/mongoose';
+import type { Connection } from 'mongoose';
+import { STATES } from 'mongoose';
+import { productionTransport } from './production-transport';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { json } from 'express';
 import type { Request, Response, NextFunction } from 'express';
@@ -64,7 +68,10 @@ class AuthConfigurationModule {
 }
 @Controller('health')
 class AuthHealthController {
+  constructor(@InjectConnection() private readonly connection: Connection) {}
   @Get() health() {
+    if (this.connection.readyState !== STATES.connected)
+      throw new ServiceUnavailableException('Database unavailable');
     return { status: 'ok', application: 'phd-quest-auth' };
   }
 }
@@ -141,6 +148,7 @@ export async function createAuthApplication(
     response.setHeader('X-Content-Type-Options', 'nosniff');
     next();
   });
+  app.use(productionTransport(options));
   const authJson = json({ limit: 8192, strict: true });
   const researchJson = json({ limit: 20 * 1024 * 1024 + 65536, strict: true });
   app.use((request: Request, response: Response, next: NextFunction) =>

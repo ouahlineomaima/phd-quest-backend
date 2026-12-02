@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { AuthClock } from '../../../../auth/auth-settings';
+import { AuthClock, AuthSettings } from '../../../../auth/auth-settings';
+import { registrationAllowed } from '../../../../auth/registration-policy';
 import { UsersRepository } from '../../../users/persistence/repositories/users.repository';
 import { UserStatus } from '../../../users/persistence/enums/user-status.enum';
 import { AuthEmailService } from '../../../email/business/services/auth-email';
@@ -34,6 +35,7 @@ export class AuthService {
     private readonly clock: AuthClock,
     private readonly events: AuthEvents,
     private readonly workspaces: WorkspacesService,
+    private readonly settings: AuthSettings,
   ) {}
   async me(identity: AuthenticatedIdentity) {
     return {
@@ -46,6 +48,7 @@ export class AuthService {
     browser: string,
   ) {
     validatePassword(input.password, input.passwordConfirmation);
+    if (!registrationAllowed(this.settings.value, input.email)) return accepted();
     const email = canonicalEmail(input.email),
       hash = await this.passwords.hash(input.password);
     try {

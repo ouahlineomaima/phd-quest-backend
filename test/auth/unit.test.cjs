@@ -312,6 +312,8 @@ test('registration validates before hashing and delivers only after atomic persi
     },
     { now: () => new Date() },
     { record() {} },
+    null,
+    new AuthSettings(validateAuthEnvironment(environment())),
   );
   await assert.rejects(() =>
     service.register(
