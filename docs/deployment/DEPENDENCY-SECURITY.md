@@ -1,5 +1,7 @@
 # Dependency remediation — 2026-12-02
 
+Status at Feature 3.12 closure: these compatible fixes are deployed and user accepted. The recorded audits/builds/tests below are reused; no additional audit, build, suite or provider test is run for documentation closure. [Release acceptance](RELEASE-STATUS.md) records the completed real transfer and eight passed manual checks. The earlier separate deployment/transfer gates below describe remediation-time scope.
+
 Compatible overrides: `cross-spawn` 7.0.6 → 7.1.0 and Terser 5.51.2 → 5.51.3. No direct dependency major upgrade, forced audit fix or runtime behavior change. The cross-spawn issue affects untrusted Windows batch arguments; no affected execution path was identified in the Linux Render API. It remains worth fixing for Windows development/install tooling.
 
 Backend audit after remediation: **3 moderate, development-only** findings (`@nestjs/cli`, `glob`, `minimatch`); production-only audit: **0**. Current CLI 11's Glob/Minimatch chain needs incompatible major upgrades for a complete fix. CLI is still used by research-isolation tooling. Defer its upgrade/removal to a separately reviewed toolchain change; do not force overrides across those majors. Build/pattern inputs remain trusted. Render's existing build installs development dependencies; this classification does not claim those packages are absent from its filesystem.

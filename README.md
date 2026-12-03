@@ -1,8 +1,8 @@
 # PhD Quest backend
 
-[Production preparation and required hosting settings](docs/deployment/PRODUCTION.md) — Feature 3.12 prepares a restricted beta; deployment, production branches and real-data transfer require separate approval.
+[Production operations and hosting settings](docs/deployment/PRODUCTION.md) — **Feature 3.12 is completed and user accepted.** [Closure and migration acceptance](docs/deployment/RELEASE-STATUS.md), [backup/recovery and future development](docs/deployment/OPERATIONS.md).
 
-A local research workspace for planning a PhD and recording progress. NestJS 11, Mongoose 8 and MongoDB 8 run on Node.js 24 (`^24.15.0`; `.nvmrc` selects the 24.x line). The sibling [Angular frontend](https://github.com/ouahlineomaima/phd-quest-frontend) uses the same supported runtime. The canonical application uses email/password and Google authentication, revocable sessions and workspace-scoped research. The approved daily UI is http://localhost:4200 with authenticated API 3000 and database phd_quest_auth_dev. This is a loopback development runtime; public deployment remains deferred to Feature 3.12.
+A research workspace for planning a PhD and recording progress. NestJS 11, Mongoose 8 and MongoDB 8 run on Node.js 24 (`^24.15.0`; `.nvmrc` selects the 24.x line). The sibling [Angular frontend](https://github.com/ouahlineomaima/phd-quest-frontend) uses the same supported runtime. The application uses email/password and Google authentication, revocable sessions and workspace-scoped research. **https://phd-quest.pages.dev is the authoritative daily research application**, backed by Render and Atlas `phd_quest_auth_production`. Local ports 4200/3000, database `phd_quest_auth_dev` and ignored development configuration remain preserved; local data is a separate recovery/development snapshot, not a source to replay over production.
 
 ## Features and boundaries
 
@@ -17,9 +17,9 @@ A local research workspace for planning a PhD and recording progress. NestJS 11,
 
 Task identities are `weekId:taskId`. Derived progress never substitutes for manual goal completion, checkpoint validation, proficiency confirmation or meeting-action status. Focus application, skills and meeting actions do not automatically complete weekly tasks or award XP.
 
-## Approved local startup
+## Preserved local development configuration
 
-The authenticated daily application runs directly from the original canonical backend and frontend repositories on ports 3000/4200. MongoDB and phd_quest_auth_dev are unchanged. Temporary worktrees and obsolete app containers are retired only after complete verified preservation; see [final consolidation](docs/architecture/feature-3.10/FINAL-CONSOLIDATION.md). Keep the Node executable under this repository's ignored .artifacts/tools directory.
+The original canonical backend/frontend repositories retain the authenticated local configuration on ports 3000/4200. The local backend was stopped for cutover; keep it stopped as a research writer. Preserve MongoDB, `phd_quest`, `phd_quest_auth_dev`, the external volume and ignored provider settings. Use owned disposable databases for testing. See [operations](docs/deployment/OPERATIONS.md) before intentionally resuming local development, and [historical consolidation](docs/architecture/feature-3.10/FINAL-CONSOLIDATION.md). Keep the Node executable under this repository's ignored `.artifacts/tools` directory.
 
 Use Node 24.15+ within 24.x and the existing lockfile. For canonical build/configuration verification:
 
@@ -31,11 +31,11 @@ npm run auth:local:check
 
 The check reads ignored infra/.env.auth and prints validity only; it opens no database or provider connection. Preserve the existing file byte-for-byte. Never overwrite it from an example or regenerate keys. For a new local setup only, use [the auth example](infra/.env.auth.example) and configure secrets locally. No credentials belong in Git or the frontend.
 
-After separately deciding to start a stopped host backend, npm start (also start:dev/start:prod/start:auth) uses the authenticated launcher. Do not start a duplicate while 3000 is occupied. The launcher refuses legacy variables, conflicting mode/database/origin/port/provider values, missing secrets and production mode. The legacy main entrypoint remains disabled. No .env fallback, migration, research seeding or source adoption runs from the launcher.
+After separately deciding on a local development data policy, `npm start` (also `start:dev`/`start:auth`) uses the authenticated development launcher. Do not start a duplicate while 3000 is occupied. It refuses legacy variables, conflicting mode/database/origin/port/provider values, missing secrets and production mode. Render uses the separate `npm run start:prod` launcher with its existing production environment. The legacy entrypoint remains disabled. No `.env` fallback, migration, research seeding or source adoption runs from either startup path.
 
 Canonical Compose is split: [infra/docker-compose.yml](infra/docker-compose.yml) retains MongoDB only; [infra/docker-compose.auth.yml](infra/docker-compose.auth.yml) defines authenticated API 3000 with optional Mailpit. Root Dockerfile uses the explicit-copy non-root auth recipe. Both applications use native Node processes from their canonical directories; MongoDB stays in its existing container. Do not start a duplicate Docker API on 3000. See [infra guidance](infra/README.md) before any lifecycle operation. Never remove the external phd-quest_mongo_data volume or start legacy unauthenticated entrypoints.
 
-The host launcher fixes APP_RUNTIME_MODE=auth-dev, NODE_ENV=development, AUTH_PORT=3000, AUTH_PUBLIC_ORIGIN/AUTH_ALLOWED_ORIGINS=http://localhost:4200 and the loopback phd_quest_auth_dev rs0 URI. The existing Docker definition uses mongodb:27017 for that same database. Google login and linking share http://localhost:4200/api/auth/google/callback. Provider secrets, sender, recipient restriction and encryption/rate keys remain in infra/.env.auth. Production stays refused; this is not a cloud deployment recipe.
+The host launcher fixes APP_RUNTIME_MODE=auth-dev, NODE_ENV=development, AUTH_PORT=3000, AUTH_PUBLIC_ORIGIN/AUTH_ALLOWED_ORIGINS=http://localhost:4200 and the loopback phd_quest_auth_dev rs0 URI. The existing Docker definition uses mongodb:27017 for that same database. Local Google login/linking share http://localhost:4200/api/auth/google/callback. Local provider secrets, sender, recipient restriction and encryption/rate keys remain in infra/.env.auth. Production is refused by this development launcher; the separate [Render configuration](docs/deployment/PRODUCTION.md) uses independent secrets and Atlas.
 
 ## Architecture and API
 

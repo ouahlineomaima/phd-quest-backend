@@ -5,6 +5,7 @@ const files = require('./private-files.cjs');
 const { requireThat } = require('./common.cjs');
 const engine = require('./atlas-transfer.cjs');
 const recovery = require('./atlas-recovery.cjs');
+const { atStage, observe, failure, cleanup } = require('./atlas-diagnostics.cjs');
 
 async function main() {
   const { positionals, values: v } = parseArgs({
@@ -64,16 +65,21 @@ async function main() {
     maxPoolSize: 2,
     serverSelectionTimeoutMS: 10000,
     writeConcern: { w: 'majority' },
+    monitorCommands: true,
   });
   const target = new MongoClient(config.targetUri, {
     maxPoolSize: 2,
     serverSelectionTimeoutMS: 10000,
     writeConcern: { w: 'majority' },
     tls: true,
+    monitorCommands: true,
   });
+  observe(source, 'source');
+  observe(target, 'target');
+  let primaryError;
   try {
-    await source.connect();
-    await target.connect();
+    await atStage('connect-source', () => source.connect());
+    await atStage('connect-target', () => target.connect());
     let result;
     if (command === 'inspect') result = await engine.inspect(source, target, config);
     else if (command === 'prepare') {
@@ -129,25 +135,24 @@ async function main() {
           read('approval'),
         );
     }
-    files.write(v.out, result);
+    await atStage('write-output', () => files.write(v.out, result));
     // No connection strings, identifiers, email addresses, hashes or key material.
     console.log(
       JSON.stringify({ command, outputWritten: true, ...(command === 'verify' ? result : {}) }),
     );
+  } catch (error) {
+    primaryError = error;
+    throw error;
   } finally {
-    await source.close();
-    await target.close();
+    await cleanup(primaryError, [
+      ['close-source', () => source.close()],
+      ['close-target', () => target.close()],
+    ]);
   }
 }
 if (require.main === module)
   main().catch((error) => {
-    console.error(
-      JSON.stringify({
-        failed: true,
-        code: /^[A-Z][A-Z0-9_]+$/.test(error.code ?? '') ? error.code : 'ATLAS_OPERATION_FAILED',
-        note: 'No automatic retry. Preserve private outputs and reconcile any prepared receipt before another attempt.',
-      }),
-    );
+    console.error(JSON.stringify(failure(error)));
     process.exitCode = 1;
   });
 module.exports = { main };

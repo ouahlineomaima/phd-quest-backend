@@ -10,6 +10,7 @@ const {
 } = require('./common.cjs');
 const { snapshot, datasetDigest } = require('./snapshot.cjs');
 const files = require('./private-files.cjs');
+const { atStage, cleanup } = require('./atlas-diagnostics.cjs');
 const {
   AUTH_INDEXES,
   TRANSFER,
@@ -302,7 +303,9 @@ async function transfer(
       r.restoreVerified === true,
     'VERIFIED_RECOVERY_REQUIRED',
   );
-  await require('./atlas-recovery.cjs').verifyRecoveryFiles(proof, recovery);
+  await atStage('verify-recovery-files', () =>
+    require('./atlas-recovery.cjs').verifyRecoveryFiles(proof, recovery),
+  );
   // Consume authorization before any write. Unknown commit results are reconciled,
   // never automatically retried. The prepared receipt survives process failure.
   files.write(
@@ -314,19 +317,28 @@ async function transfer(
       approvalDigest: approval.digest,
     }),
   );
-  await assertPins(sourceClient, targetClient, config, proof.pins);
+  await atStage('verify-transfer-pins', () =>
+    assertPins(sourceClient, targetClient, config, proof.pins),
+  );
   const cfg = settings(config),
-    source = await capture(sourceClient, cfg.sourceName);
+    source = await atStage('capture-source-before-transfer', () =>
+      capture(sourceClient, cfg.sourceName),
+    );
   requireThat(source.fingerprint === p.sourceFingerprint, 'SOURCE_CHANGED');
   const session = targetClient.startSession();
+  let primaryError;
   try {
     session.startTransaction({
       readConcern: { level: 'snapshot' },
       writeConcern: { w: 'majority' },
       maxCommitTimeMS: 10000,
     });
-    await assertPins(sourceClient, targetClient, config, proof.pins, session);
-    const target = await capture(targetClient, cfg.targetName, session);
+    await atStage('verify-transaction-pins', () =>
+      assertPins(sourceClient, targetClient, config, proof.pins, session),
+    );
+    const target = await atStage('capture-target-before-insert', () =>
+      capture(targetClient, cfg.targetName, session),
+    );
     requireThat(target.fingerprint === p.targetFingerprint, 'TARGET_CHANGED');
     assertIndexes(source, target);
     validateGraph(transferRows(source));
@@ -334,15 +346,20 @@ async function transfer(
     for (const name of TRANSFER) {
       const docs = insertedDocuments(source, name);
       if (docs.length)
-        await targetClient
-          .db(cfg.targetName)
-          .collection(name)
-          .insertMany(docs, { session, ordered: true });
+        await atStage(`insert:${name}`, () =>
+          targetClient
+            .db(cfg.targetName)
+            .collection(name)
+            .insertMany(docs, { session, ordered: true }),
+        );
     }
-    const post = await capture(targetClient, cfg.targetName, session);
+    const post = await atStage('capture-target-after-insert', () =>
+      capture(targetClient, cfg.targetName, session),
+    );
     requireThat(sameRows(post.rows, expectedTarget(source, target)), 'TRANSFER_BSON_MISMATCH');
     requireThat(
-      (await capture(sourceClient, cfg.sourceName)).fingerprint === p.sourceFingerprint,
+      (await atStage('verify-source-before-commit', () => capture(sourceClient, cfg.sourceName)))
+        .fingerprint === p.sourceFingerprint,
       'SOURCE_CHANGED',
     );
     const receipt = signed(proof, {
@@ -357,14 +374,16 @@ async function transfer(
         TRANSFER.map((c) => [c, transferRows(source)[c].map((row) => String(row._id))]),
       ),
     });
-    files.write(journalFile + '.receipt', receipt);
-    await session.commitTransaction();
+    await atStage('write-prepared-receipt', () => files.write(journalFile + '.receipt', receipt));
+    await atStage('commit-transfer', () => session.commitTransaction());
     return receipt;
   } catch (error) {
-    if (session.inTransaction()) await session.abortTransaction().catch(() => {});
+    primaryError = error;
+    if (session.inTransaction())
+      await cleanup(error, [['abort-transfer-transaction', () => session.abortTransaction()]]);
     throw error;
   } finally {
-    await session.endSession();
+    await cleanup(primaryError, [['end-transfer-session', () => session.endSession()]]);
   }
 }
 async function verifyTransfer(sourceClient, targetClient, config, proof, receipt) {
