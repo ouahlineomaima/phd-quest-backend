@@ -1,5 +1,8 @@
 # PhD Quest backend
 
+[Feature 3.13 isolated UX/UI demo](docs/feature-3.13/UX-DEMO.md): use `npm run ux:start`
+for synthetic review data on 4200/3000; the ordinary launcher remains pinned to preserved research.
+
 [Production operations and hosting settings](docs/deployment/PRODUCTION.md) — **Feature 3.12 is completed and user accepted.** [Closure and migration acceptance](docs/deployment/RELEASE-STATUS.md), [backup/recovery and future development](docs/deployment/OPERATIONS.md).
 
 A research workspace for planning a PhD and recording progress. NestJS 11, Mongoose 8 and MongoDB 8 run on Node.js 24 (`^24.15.0`; `.nvmrc` selects the 24.x line). The sibling [Angular frontend](https://github.com/ouahlineomaima/phd-quest-frontend) uses the same supported runtime. The application uses email/password and Google authentication, revocable sessions and workspace-scoped research. **https://phd-quest.pages.dev is the authoritative daily research application**, backed by Render and Atlas `phd_quest_auth_production`. Local ports 4200/3000, database `phd_quest_auth_dev` and ignored development configuration remain preserved; local data is a separate recovery/development snapshot, not a source to replay over production.

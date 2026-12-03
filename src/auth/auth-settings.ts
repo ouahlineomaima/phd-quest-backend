@@ -84,6 +84,27 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
     return fail();
   }
   const database = decodeURIComponent(uri.pathname.slice(1));
+  // Explicit local UX fixtures use their own database and never inherit live providers.
+  const uxDemo = env.AUTH_UX_DEMO === '1';
+  if (env.AUTH_UX_DEMO !== undefined && !uxDemo) fail();
+  if (
+    uxDemo &&
+    (mode !== 'auth-dev' ||
+      env.AUTH_MONGODB_URI !==
+        'mongodb://127.0.0.1:27017/phd_quest_ux_demo?replicaSet=rs0&directConnection=true' ||
+      env.AUTH_PORT !== '3000' ||
+      env.AUTH_PUBLIC_ORIGIN !== 'http://localhost:4200' ||
+      env.AUTH_ALLOWED_ORIGINS !== 'http://localhost:4200' ||
+      env.AUTH_EMAIL_PROVIDER !== 'memory' ||
+      env.AUTH_GOOGLE_CLIENT_ID ||
+      env.AUTH_GOOGLE_CLIENT_SECRET ||
+      env.AUTH_OIDC_TEST_ISSUER ||
+      env.AUTH_TEST_OWNER ||
+      env.AUTH_RESEND_API_KEY ||
+      env.AUTH_DATABASE_ID ||
+      env.AUTH_PROXY_SECRET)
+  )
+    fail();
   if (
     !['mongodb:', 'mongodb+srv:'].includes(uri.protocol) ||
     (!production && !['localhost', '127.0.0.1', 'mongodb'].includes(uri.hostname)) ||
@@ -115,7 +136,7 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
     production
       ? database !== 'phd_quest_auth_production'
       : mode === 'auth-dev'
-        ? database !== 'phd_quest_auth_dev'
+        ? database !== (uxDemo ? 'phd_quest_ux_demo' : 'phd_quest_auth_dev')
         : !/^phd_quest_auth_test_[a-f0-9]{32}$/.test(database)
   )
     fail();
@@ -165,7 +186,7 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
   if (
     production
       ? emailProvider !== 'resend'
-      : mode === 'auth-test'
+      : mode === 'auth-test' || uxDemo
         ? emailProvider !== 'memory'
         : emailProvider !== 'mailpit' && emailProvider !== 'resend'
   )

@@ -113,7 +113,11 @@ export function createEmailDelivery(
   settings: AuthSettings,
   sendRequest: typeof fetch = fetch,
 ): EmailDelivery {
-  if (settings.value.mode === 'auth-test' && settings.value.emailProvider === 'memory')
+  if (
+    settings.value.emailProvider === 'memory' &&
+    (settings.value.mode === 'auth-test' ||
+      (settings.value.mode === 'auth-dev' && settings.value.database === 'phd_quest_ux_demo'))
+  )
     return new InMemoryEmail();
   if (settings.value.mode === 'auth-dev' && settings.value.emailProvider === 'mailpit')
     return new MailpitEmail(settings);

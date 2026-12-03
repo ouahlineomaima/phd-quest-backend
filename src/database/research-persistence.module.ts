@@ -233,10 +233,17 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
         .findOne({ _id: c.testOwner! }));
     const development =
       c.mode === 'auth-dev' &&
-      c.database === 'phd_quest_auth_dev' &&
+      ['phd_quest_auth_dev', 'phd_quest_ux_demo'].includes(c.database) &&
       !!(await this.connection
         .db!.collection<{ _id: string; application: string; version: number }>('_auth_development')
-        .findOne({ _id: 'auth-dev', application: 'phd-quest-auth', version: 1 }));
+        .findOne({
+          _id: 'auth-dev',
+          application: 'phd-quest-auth',
+          version: 1,
+          ...(c.database === 'phd_quest_ux_demo'
+            ? { uxDemoOwner: { $type: 'string' }, fixtureVersion: 1 }
+            : {}),
+        }));
     const production = c.mode === 'auth-production';
     if (production) await ensureProductionBoundary(this.connection, c);
     if (!test && !development && !production)

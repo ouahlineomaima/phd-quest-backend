@@ -70,7 +70,13 @@ export class AuthRepository implements OnModuleInit {
       await ensureProductionBoundary(this.connection, cfg);
     } else {
       const marker = await this.connection
-        .collection<{ _id: string; application: string; version: number }>('_auth_development')
+        .collection<{
+          _id: string;
+          application: string;
+          version: number;
+          uxDemoOwner?: string;
+          fixtureVersion?: number;
+        }>('_auth_development')
         .findOne({ _id: 'auth-dev' });
       if (!marker && existing.length)
         throw new Error('Nonempty authentication development database lacks its marker.');
@@ -80,6 +86,11 @@ export class AuthRepository implements OnModuleInit {
           .insertOne({ _id: 'auth-dev', application: 'phd-quest-auth', version: 1 });
       else if (marker.application !== 'phd-quest-auth' || marker.version !== 1)
         throw new Error('Authentication development marker mismatch.');
+      if (
+        cfg.database === 'phd_quest_ux_demo' &&
+        (!marker || typeof marker.uxDemoOwner !== 'string' || marker.fixtureVersion !== 1)
+      )
+        throw new Error('UX demo ownership marker required.');
     }
     for (const model of [this.users.model, this.identities, this.sessions, this.tokens, this.rates])
       await model.createCollection();
