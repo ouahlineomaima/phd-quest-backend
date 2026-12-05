@@ -118,7 +118,7 @@ export class RoadmapManagementService {
               );
               if (!level || (goal.relatedRoadmapLevelId && goal.relatedRoadmapLevelId !== level.id))
                 roadmapConflict(
-                  'A goal chapter context is missing or contradictory. Resolve it explicitly before upgrading.',
+                  'A goal level context is missing or contradictory. Resolve it explicitly before upgrading.',
                 );
             }
         }
@@ -193,9 +193,7 @@ export class RoadmapManagementService {
         if (typeof goal.relatedRoadmapLevel === 'number') {
           const level = current.find((level) => level.levelNumber === goal.relatedRoadmapLevel);
           if (!level)
-            roadmapConflict(
-              'A goal references a missing chapter. Inspect the migration inventory.',
-            );
+            roadmapConflict('A goal references a missing level. Inspect the migration inventory.');
           await this.connection
             .collection('goals')
             .updateOne(
@@ -348,7 +346,7 @@ export class RoadmapManagementService {
           ? ['Only an empty year can be deleted.']
           : [];
     const level = levels.find((level) => level.id === command.levelId);
-    if (!level) return ['Chapter no longer exists.'];
+    if (!level) return ['Level no longer exists.'];
     const checkpoint = command.checkpointIdentity
       ? level.checkpoints.find(
           (checkpoint) => checkpoint.checkpointIdentity === command.checkpointIdentity,
@@ -360,9 +358,9 @@ export class RoadmapManagementService {
       command.type === 'delete-level' &&
       (level.phase === 'preparation' || level.status !== RoadmapStatus.Locked)
     )
-      result.push('Only a future research chapter can be deleted.');
+      result.push('Only a future research level can be deleted.');
     if (level.status === RoadmapStatus.Completed)
-      result.push('Completed chapter structure is protected.');
+      result.push('Completed level structure is protected.');
     const checkpoints = checkpoint ? [checkpoint] : level.checkpoints;
     if (
       checkpoints.some(
@@ -382,7 +380,7 @@ export class RoadmapManagementService {
           goal.relatedRoadmapLevelId === level.id || goal.relatedRoadmapLevel === level.levelNumber,
       )
     )
-      result.push('A goal still uses this chapter as context.');
+      result.push('A goal still uses this level as context.');
     const matches = (alias: number, id: string, identity: unknown, levelId: unknown) =>
       (levelId === level.id && !checkpoint) ||
       ((levelId === level.id || alias === level.levelNumber) &&
@@ -467,7 +465,7 @@ export class RoadmapManagementService {
     }
     if (type === 'add-level') {
       if (levels.length >= ROADMAP_LIMITS.levels + 1)
-        roadmapConflict('Research chapter limit reached.');
+        roadmapConflict('Research level limit reached.');
       if (
         levels.some(
           (level) =>
@@ -483,7 +481,7 @@ export class RoadmapManagementService {
         !levels.some((level) => level.status === RoadmapStatus.Current) &&
         levels.every((level) => level.status === RoadmapStatus.Completed);
       if (activate && !command.activate)
-        roadmapConflict('Confirm activation of the first new chapter after the completed journey.');
+        roadmapConflict('Confirm activation of the first new level after the completed journey.');
       await this.repository.insert(
         {
           levelNumber: state.nextLevelNumber++,
@@ -508,7 +506,7 @@ export class RoadmapManagementService {
       return;
     }
     const level = levels.find((level) => level.id === command.levelId);
-    if (!level) throw new NotFoundException('Chapter not found in this workspace.');
+    if (!level) throw new NotFoundException('Level not found in this workspace.');
     if (type === 'delete-level') {
       await this.repository.delete(level.id!, session, research);
       return;

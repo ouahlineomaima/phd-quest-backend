@@ -39,12 +39,17 @@ export class AchievementsService {
     };
     const codes = Object.keys(conditions).filter((code) => conditions[code]);
     if (codes.length) await this.repository.unlock(codes, this.clock.now(), session, research);
-    return this.repository.list(session, research);
+    return this.list(session, research);
   }
-  list(session: ClientSession, research: ResearchContext = missingResearchScope()) {
+  async list(session: ClientSession, research: ResearchContext = missingResearchScope()) {
     requireResearchScope(research);
 
-    return this.repository.list(session, research);
+    const records = await this.repository.list(session, research);
+    return records.map((record) =>
+      record.code === 'first_level'
+        ? { ...record, description: 'Confirm completion of your first research level.' }
+        : record,
+    );
   }
   read(research: ResearchContext = missingResearchScope()) {
     requireResearchScope(research);

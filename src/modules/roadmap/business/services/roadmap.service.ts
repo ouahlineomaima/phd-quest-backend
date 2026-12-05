@@ -148,7 +148,7 @@ export class RoadmapService {
   ) {
     const level = await this.record(number, session, research);
     if (level.status !== RoadmapStatus.Current)
-      throw new ConflictException('Only the current chapter can change validation or evidence.');
+      throw new ConflictException('Only the current level can change validation or evidence.');
     const index = level.checkpoints.findIndex((checkpoint) => checkpoint.id === id);
     if (index < 0) throw new NotFoundException('Checkpoint not found.');
     const checkpoint = level.checkpoints[index],
@@ -275,7 +275,7 @@ export class RoadmapService {
       required.some((checkpoint) => !checkpoint.completed)
     )
       throw new ConflictException(
-        'Validate at least one required checkpoint and all required outcomes before completing this chapter.',
+        'Validate at least one required checkpoint and all required outcomes before completing this level.',
       );
     await this.repository.update(
       number,
@@ -290,7 +290,7 @@ export class RoadmapService {
     );
     if (next) {
       if (next.status !== RoadmapStatus.Locked)
-        throw new ConflictException('The next chapter must be locked.');
+        throw new ConflictException('The next level must be locked.');
       await this.repository.update(
         next.levelNumber,
         { status: RoadmapStatus.Current },

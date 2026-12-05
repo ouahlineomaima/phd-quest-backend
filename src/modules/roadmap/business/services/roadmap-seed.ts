@@ -22,12 +22,12 @@ export function initialRoadmap() {
       year: Math.floor(index / 4) + 1,
       title,
       description:
-        'Provisional chapter: edit this description to reflect your agreed research direction.',
-      objectives: ['Review the chapter outcomes and agree the next research steps.'],
+        'Provisional level: edit this description to reflect your agreed research direction.',
+      objectives: ['Review the level outcomes and agree the next research steps.'],
       checkpoints: [
         {
           id: `chapter-${index + 1}-review`,
-          title: 'Review and validate chapter outcomes',
+          title: 'Review and validate level outcomes',
           description:
             'Provisional checkpoint: record the agreed outcomes and supporting references before validation.',
           mandatory: true,

@@ -72,7 +72,7 @@ export class RoadmapImportService {
           resetsProgress: true,
           blockers: linkedContexts
             ? [
-                'Remove chapter context from related goals before replacing the roadmap. Existing research relationships cannot be silently retargeted.',
+                'Remove level context from related goals before replacing the roadmap. Existing research relationships cannot be silently retargeted.',
               ]
             : [],
           preservesHistoricalAchievements: true,
@@ -113,7 +113,7 @@ export class RoadmapImportService {
           )
         )
           throw new ConflictException(
-            'Related goal chapter contexts protect this roadmap. Detach them explicitly and preview again before replacement.',
+            'Related goal level contexts protect this roadmap. Detach them explicitly and preview again before replacement.',
           );
         await this.repository.replace(importedLevels(roadmap), session, research, roadmap);
         const levels = await this.repository.list(session, research),

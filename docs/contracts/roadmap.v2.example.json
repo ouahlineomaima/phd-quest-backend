@@ -41,12 +41,12 @@
       "phase": "research",
       "yearId": "year-1",
       "title": "Find your direction",
-      "description": "Generic sample content. Adapt this chapter to your agreed research direction.",
-      "objectives": ["Review chapter outcomes and agree the next research steps."],
+      "description": "Generic sample content. Adapt this level to your agreed research direction.",
+      "objectives": ["Review level outcomes and agree the next research steps."],
       "checkpoints": [
         {
           "id": "chapter-1-review",
-          "title": "Review agreed outcomes for chapter 1",
+          "title": "Review agreed outcomes for level 1",
           "description": "Generic sample checkpoint. Replace this guidance with your own academic requirements.",
           "required": true
         }
@@ -56,12 +56,12 @@
       "phase": "research",
       "yearId": "year-1",
       "title": "Explore the literature",
-      "description": "Generic sample content. Adapt this chapter to your agreed research direction.",
-      "objectives": ["Review chapter outcomes and agree the next research steps."],
+      "description": "Generic sample content. Adapt this level to your agreed research direction.",
+      "objectives": ["Review level outcomes and agree the next research steps."],
       "checkpoints": [
         {
           "id": "chapter-2-review",
-          "title": "Review agreed outcomes for chapter 2",
+          "title": "Review agreed outcomes for level 2",
           "description": "Generic sample checkpoint. Replace this guidance with your own academic requirements.",
           "required": true
         }
@@ -71,12 +71,12 @@
       "phase": "research",
       "yearId": "year-1",
       "title": "Ask better questions",
-      "description": "Generic sample content. Adapt this chapter to your agreed research direction.",
-      "objectives": ["Review chapter outcomes and agree the next research steps."],
+      "description": "Generic sample content. Adapt this level to your agreed research direction.",
+      "objectives": ["Review level outcomes and agree the next research steps."],
       "checkpoints": [
         {
           "id": "chapter-3-review",
-          "title": "Review agreed outcomes for chapter 3",
+          "title": "Review agreed outcomes for level 3",
           "description": "Generic sample checkpoint. Replace this guidance with your own academic requirements.",
           "required": true
         }
@@ -86,12 +86,12 @@
       "phase": "research",
       "yearId": "year-1",
       "title": "Shape the approach",
-      "description": "Generic sample content. Adapt this chapter to your agreed research direction.",
-      "objectives": ["Review chapter outcomes and agree the next research steps."],
+      "description": "Generic sample content. Adapt this level to your agreed research direction.",
+      "objectives": ["Review level outcomes and agree the next research steps."],
       "checkpoints": [
         {
           "id": "chapter-4-review",
-          "title": "Review agreed outcomes for chapter 4",
+          "title": "Review agreed outcomes for level 4",
           "description": "Generic sample checkpoint. Replace this guidance with your own academic requirements.",
           "required": true
         }
@@ -101,12 +101,12 @@
       "phase": "research",
       "yearId": "year-2",
       "title": "Test the waters",
-      "description": "Generic sample content. Adapt this chapter to your agreed research direction.",
-      "objectives": ["Review chapter outcomes and agree the next research steps."],
+      "description": "Generic sample content. Adapt this level to your agreed research direction.",
+      "objectives": ["Review level outcomes and agree the next research steps."],
       "checkpoints": [
         {
           "id": "chapter-5-review",
-          "title": "Review agreed outcomes for chapter 5",
+          "title": "Review agreed outcomes for level 5",
           "description": "Generic sample checkpoint. Replace this guidance with your own academic requirements.",
           "required": true
         }
@@ -116,12 +116,12 @@
       "phase": "research",
       "yearId": "year-2",
       "title": "Gather the evidence",
-      "description": "Generic sample content. Adapt this chapter to your agreed research direction.",
-      "objectives": ["Review chapter outcomes and agree the next research steps."],
+      "description": "Generic sample content. Adapt this level to your agreed research direction.",
+      "objectives": ["Review level outcomes and agree the next research steps."],
       "checkpoints": [
         {
           "id": "chapter-6-review",
-          "title": "Review agreed outcomes for chapter 6",
+          "title": "Review agreed outcomes for level 6",
           "description": "Generic sample checkpoint. Replace this guidance with your own academic requirements.",
           "required": true
         }
@@ -131,12 +131,12 @@
       "phase": "research",
       "yearId": "year-2",
       "title": "Make sense of it",
-      "description": "Generic sample content. Adapt this chapter to your agreed research direction.",
-      "objectives": ["Review chapter outcomes and agree the next research steps."],
+      "description": "Generic sample content. Adapt this level to your agreed research direction.",
+      "objectives": ["Review level outcomes and agree the next research steps."],
       "checkpoints": [
         {
           "id": "chapter-7-review",
-          "title": "Review agreed outcomes for chapter 7",
+          "title": "Review agreed outcomes for level 7",
           "description": "Generic sample checkpoint. Replace this guidance with your own academic requirements.",
           "required": true
         }
@@ -146,12 +146,12 @@
       "phase": "research",
       "yearId": "year-2",
       "title": "Connect the findings",
-      "description": "Generic sample content. Adapt this chapter to your agreed research direction.",
-      "objectives": ["Review chapter outcomes and agree the next research steps."],
+      "description": "Generic sample content. Adapt this level to your agreed research direction.",
+      "objectives": ["Review level outcomes and agree the next research steps."],
       "checkpoints": [
         {
           "id": "chapter-8-review",
-          "title": "Review agreed outcomes for chapter 8",
+          "title": "Review agreed outcomes for level 8",
           "description": "Generic sample checkpoint. Replace this guidance with your own academic requirements.",
           "required": true
         }
@@ -161,12 +161,12 @@
       "phase": "research",
       "yearId": "year-3",
       "title": "Tell the story",
-      "description": "Generic sample content. Adapt this chapter to your agreed research direction.",
-      "objectives": ["Review chapter outcomes and agree the next research steps."],
+      "description": "Generic sample content. Adapt this level to your agreed research direction.",
+      "objectives": ["Review level outcomes and agree the next research steps."],
       "checkpoints": [
         {
           "id": "chapter-9-review",
-          "title": "Review agreed outcomes for chapter 9",
+          "title": "Review agreed outcomes for level 9",
           "description": "Generic sample checkpoint. Replace this guidance with your own academic requirements.",
           "required": true
         }
@@ -176,12 +176,12 @@
       "phase": "research",
       "yearId": "year-3",
       "title": "Refine the argument",
-      "description": "Generic sample content. Adapt this chapter to your agreed research direction.",
-      "objectives": ["Review chapter outcomes and agree the next research steps."],
+      "description": "Generic sample content. Adapt this level to your agreed research direction.",
+      "objectives": ["Review level outcomes and agree the next research steps."],
       "checkpoints": [
         {
           "id": "chapter-10-review",
-          "title": "Review agreed outcomes for chapter 10",
+          "title": "Review agreed outcomes for level 10",
           "description": "Generic sample checkpoint. Replace this guidance with your own academic requirements.",
           "required": true
         }
@@ -191,12 +191,12 @@
       "phase": "research",
       "yearId": "year-3",
       "title": "Share your contribution",
-      "description": "Generic sample content. Adapt this chapter to your agreed research direction.",
-      "objectives": ["Review chapter outcomes and agree the next research steps."],
+      "description": "Generic sample content. Adapt this level to your agreed research direction.",
+      "objectives": ["Review level outcomes and agree the next research steps."],
       "checkpoints": [
         {
           "id": "chapter-11-review",
-          "title": "Review agreed outcomes for chapter 11",
+          "title": "Review agreed outcomes for level 11",
           "description": "Generic sample checkpoint. Replace this guidance with your own academic requirements.",
           "required": true
         }
@@ -206,12 +206,12 @@
       "phase": "research",
       "yearId": "year-3",
       "title": "Defend your discovery",
-      "description": "Generic sample content. Adapt this chapter to your agreed research direction.",
-      "objectives": ["Review chapter outcomes and agree the next research steps."],
+      "description": "Generic sample content. Adapt this level to your agreed research direction.",
+      "objectives": ["Review level outcomes and agree the next research steps."],
       "checkpoints": [
         {
           "id": "chapter-12-review",
-          "title": "Review agreed outcomes for chapter 12",
+          "title": "Review agreed outcomes for level 12",
           "description": "Generic sample checkpoint. Replace this guidance with your own academic requirements.",
           "required": true
         }

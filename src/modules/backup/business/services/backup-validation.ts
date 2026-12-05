@@ -474,7 +474,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
   if (!flexible && ![0, 12, 13].includes(data.roadmapLevels.length))
     invalid(
       'roadmapLevels',
-      'Twelve research chapters, optionally preceded by Preparation Camp, are required.',
+      'Twelve research levels, optionally preceded by Preparation Camp, are required.',
     );
   unique(data.roadmapLevels, (row) => row.levelNumber, 'roadmapLevels.levelNumber');
   unique(
@@ -523,7 +523,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       if (!flexible && ![1, 5, 9].includes(row.levelNumber))
         invalid(
           'roadmapLevels.yearTitle',
-          'Year headings belong on the first chapter of each research year.',
+          'Year headings belong on the first level of each research year.',
         );
       text(row.yearTitle, 'roadmapLevels.yearTitle', 160);
     }
@@ -539,7 +539,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       (!flexible || row.status === RoadmapStatus.Completed) &&
       !checkpoints.some((c) => c.mandatory === true)
     )
-      invalid('checkpoints', 'A chapter must contain a mandatory checkpoint.');
+      invalid('checkpoints', 'A level must contain a mandatory checkpoint.');
     oneOf(row.status, Object.values(RoadmapStatus), 'roadmapLevels.status');
     timestamp(row.completedAt, 'roadmapLevels.completedAt', end, true);
     interval(row.completedAt, row, 'roadmapLevels.completedAt');
@@ -551,14 +551,14 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         invalid('roadmapLevels', 'Preparation Camp is independently current or completed.');
     } else if (row.status === RoadmapStatus.Completed) {
       if (currentSeen || !row.completedAt)
-        invalid('roadmapLevels', 'Completed chapters must form a prefix.');
+        invalid('roadmapLevels', 'Completed levels must form a prefix.');
     } else {
       if (
         row.completedAt ||
         (row.status !== (currentSeen ? RoadmapStatus.Locked : RoadmapStatus.Current) &&
           !(preparationPending && !currentSeen && row.status === RoadmapStatus.Locked))
       )
-        invalid('roadmapLevels', 'Only the next uncompleted chapter may be current.');
+        invalid('roadmapLevels', 'Only the next uncompleted level may be current.');
       currentSeen = true;
     }
     for (const checkpoint of checkpoints) {
@@ -617,7 +617,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       levels[index - 1].completedAt &&
       row.completedAt < levels[index - 1].completedAt!
     )
-      invalid('roadmapLevels', 'Research completion dates must follow chapter order.');
+      invalid('roadmapLevels', 'Research completion dates must follow level order.');
   }
   for (const row of data.goals) {
     shape(
@@ -1022,10 +1022,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         ) &&
         level.id !== levelId)
     )
-      invalid(
-        'checkpoint.levelId',
-        'Stable chapter identity contradicts its checkpoint reference.',
-      );
+      invalid('checkpoint.levelId', 'Stable level identity contradicts its checkpoint reference.');
   };
   for (const meeting of data.supervisorMeetings ?? [])
     for (const ref of meeting.checkpointRefs)

@@ -52,3 +52,7 @@ Focused authenticated integration: `AUTH_TEST_MONGODB_URI` must point to the exp
 - Demo inventory after fixture cleanup: 3 weekly plans, 25 XP entries, 13 activity days, 13 chapters, 1 roadmap state, 11 goals, 8 achievements, 8 focus records, 2 supervisors, 3 meetings, 6 skill categories, 24 skills and 1 skill-tree state.
 
 Only isolated synthetic databases were migrated/restored. Existing personal databases, production and prior recovery material were not modified. No deployment, transfer, push or automatic migration was performed. Existing local-only recovery limitations remain; no off-host verification is claimed.
+
+## Review 05B final terminology refinements
+
+User-facing validation messages and new template/example descriptions use Level; stable checkpoint IDs, command contracts and stored research are unchanged. The historical first-level achievement definition remains unchanged for strict backup compatibility. Achievement read/evaluation responses project the updated description without modifying persistence or unlock history. The owned UX demo backup/export validation and research fingerprints passed after this change. No migration or real research write was performed.

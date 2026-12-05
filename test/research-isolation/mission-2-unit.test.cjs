@@ -10,6 +10,39 @@ const { ResearchPreviewService } = require('../../dist-auth/database/research-pr
 const {
   remapBackup,
 } = require('../../dist-auth/modules/backup/business/services/backup-remapping');
+test('level display copy preserves historical achievement backup definitions and records', async () => {
+  const {
+    AchievementsService,
+  } = require('../../dist-auth/modules/achievements/business/services/achievements.service');
+  const {
+    ACHIEVEMENT_DEFINITIONS,
+  } = require('../../dist-auth/modules/achievements/business/services/achievement-definitions');
+  const definition = ACHIEVEMENT_DEFINITIONS.find((entry) => entry.code === 'first_level');
+  assert.equal(definition.description, 'Confirm completion of your first research chapter.');
+  const record = Object.freeze({
+    ...definition,
+    id: new Types.ObjectId().toString(),
+    unlockedAt: '2026-12-01T12:00:00.000Z',
+  });
+  const session = {};
+  const userId = new Types.ObjectId().toString();
+  const research = {
+    userId,
+    workspaceId: new Types.ObjectId().toString(),
+    identity: { userId, sessionId: new Types.ObjectId().toString() },
+  };
+  const service = new AchievementsService({
+    list: async (transaction, scope) => {
+      assert.equal(transaction, session);
+      assert.equal(scope, research);
+      return [record];
+    },
+  });
+  const [displayed] = await service.list(session, research);
+  assert.equal(displayed.description, 'Confirm completion of your first research level.');
+  assert.deepEqual({ ...displayed, description: record.description }, record);
+  assert.equal(record.description, definition.description);
+});
 test('empty uninitialized v1 workspaces cannot invent roadmap achievement history', () => {
   const {
     BACKUP_SECTIONS,

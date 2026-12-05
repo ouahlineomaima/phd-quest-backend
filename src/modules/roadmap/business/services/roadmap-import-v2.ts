@@ -74,10 +74,10 @@ export function validateRoadmapV2(input: unknown): RoadmapImportPlan {
       (!preparation && (row.phase !== 'research' || !years.some((year) => year.id === row.yearId)))
     )
       fail(
-        'Start with separate Preparation Camp, followed by research chapters in existing year order.',
+        'Start with separate Preparation Camp, followed by research levels in existing year order.',
       );
     const yearIndex = preparation ? -1 : years.findIndex((year) => year.id === row.yearId);
-    if (yearIndex < lastYear) fail('Research chapters must follow declared year order.');
+    if (yearIndex < lastYear) fail('Research levels must follow declared year order.');
     lastYear = yearIndex;
     const checkpoints = array(row.checkpoints, 100).map((value) => {
       const cp = object(value, ['id', 'title', 'required'], ['description']);
@@ -90,7 +90,7 @@ export function validateRoadmapV2(input: unknown): RoadmapImportPlan {
       };
     });
     if (new Set(checkpoints.map((cp) => cp.id)).size !== checkpoints.length)
-      fail('Duplicate checkpoint IDs in a chapter.');
+      fail('Duplicate checkpoint IDs in a level.');
     return {
       levelNumber: index,
       phase: preparation ? ('preparation' as const) : ('research' as const),

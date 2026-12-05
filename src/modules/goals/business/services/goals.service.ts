@@ -212,11 +212,9 @@ export class GoalsService {
     } else if (input.relatedRoadmapLevelId) {
       const level = await this.repository.levelById(input.relatedRoadmapLevelId, session, research);
       if (!level)
-        throw new BadRequestException('Related research chapter does not exist in this workspace.');
+        throw new BadRequestException('Related research level does not exist in this workspace.');
       if (input.relatedRoadmapLevel != null && input.relatedRoadmapLevel !== level.levelNumber)
-        throw new BadRequestException(
-          'Chapter identity does not match its immutable legacy alias.',
-        );
+        throw new BadRequestException('Level identity does not match its immutable legacy alias.');
       input.relatedRoadmapLevel = level.levelNumber as number;
     }
     if (input.relatedRoadmapLevel != null) {

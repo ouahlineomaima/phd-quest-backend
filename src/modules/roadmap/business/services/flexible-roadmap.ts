@@ -141,7 +141,7 @@ export function validateTopology(levels: RoadmapLevel[], state: RoadmapState): v
           time(level.completedAt) < created ||
           time(level.completedAt) > updated))
     )
-      invalid('Chapter timestamps or completion history are inconsistent.');
+      invalid('Level timestamps or completion history are inconsistent.');
     if (
       !Object.values(RoadmapStatus).includes(level.status) ||
       typeof level.title !== 'string' ||
@@ -155,7 +155,7 @@ export function validateTopology(levels: RoadmapLevel[], state: RoadmapState): v
         (value) => typeof value !== 'string' || !value.trim() || value.length > 300,
       )
     )
-      invalid('Chapter content or progression state is invalid.');
+      invalid('Level content or progression state is invalid.');
     if (
       !Number.isSafeInteger(level.levelNumber) ||
       level.levelNumber < 0 ||
@@ -185,7 +185,7 @@ export function validateTopology(levels: RoadmapLevel[], state: RoadmapState): v
     if (positions.has(key)) invalid('Duplicate level ordering.');
     positions.add(key);
     if (!Array.isArray(level.checkpoints) || level.checkpoints.length > ROADMAP_LIMITS.checkpoints)
-      invalid('Use at most 100 checkpoints per chapter.');
+      invalid('Use at most 100 checkpoints per level.');
     const local = new Set<string>();
     for (const checkpoint of level.checkpoints) {
       for (const value of [checkpoint.validatedAt, checkpoint.firstValidatedAt])
@@ -193,7 +193,7 @@ export function validateTopology(levels: RoadmapLevel[], state: RoadmapState): v
           value !== null &&
           (!Number.isFinite(time(value)) || time(value) < created || time(value) > updated)
         )
-          invalid('Checkpoint history lies outside its chapter timestamps.');
+          invalid('Checkpoint history lies outside its level timestamps.');
       if (
         checkpoint.validatedAt &&
         checkpoint.firstValidatedAt &&
@@ -234,9 +234,9 @@ export function validateTopology(levels: RoadmapLevel[], state: RoadmapState): v
         !required.length ||
         required.some((checkpoint) => !checkpoint.completed))
     )
-      invalid('A completed chapter needs its required checkpoints and completion history.');
+      invalid('A completed level needs its required checkpoints and completion history.');
     if (level.status !== RoadmapStatus.Completed && level.completedAt)
-      invalid('Only completed chapters have a completion date.');
+      invalid('Only completed levels have a completion date.');
   }
   if (levels.length && !camp) invalid('Preparation Camp cannot be removed.');
   if (!levels.length && state.years.length) invalid('Set up Preparation Camp before adding years.');
@@ -245,7 +245,7 @@ export function validateTopology(levels: RoadmapLevel[], state: RoadmapState): v
   if (camp?.status === RoadmapStatus.Current) current++;
   for (const level of orderedLevels(levels, state).filter((level) => level.phase === 'research')) {
     if (level.status === RoadmapStatus.Completed) {
-      if (unfinished) invalid('Completed research chapters must form a prefix.');
+      if (unfinished) invalid('Completed research levels must form a prefix.');
       continue;
     }
     const expected =
@@ -253,9 +253,9 @@ export function validateTopology(levels: RoadmapLevel[], state: RoadmapState): v
         ? RoadmapStatus.Current
         : RoadmapStatus.Locked;
     if (level.status !== expected)
-      invalid('Only the next unfinished research chapter may be current.');
+      invalid('Only the next unfinished research level may be current.');
     unfinished = true;
     if (level.status === RoadmapStatus.Current) current++;
   }
-  if (current > 1) invalid('At most one chapter may be current.');
+  if (current > 1) invalid('At most one level may be current.');
 }

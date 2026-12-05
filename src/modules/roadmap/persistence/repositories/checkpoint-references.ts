@@ -18,14 +18,14 @@ export async function captureLevelId(
 ) {
   if (priorId && inputId && priorId !== inputId)
     throw new BadRequestException(
-      'A historical chapter identity cannot be changed. Relink explicitly.',
+      'A historical level identity cannot be changed. Relink explicitly.',
     );
   if (priorId) return priorId;
   const level = await connection
     .collection('roadmap_levels')
     .findOne(researchFilter(research, { levelNumber: alias }), { session, projection: { _id: 1 } });
   if (inputId && level?._id.toString() !== inputId)
-    throw new BadRequestException('Chapter identity does not match this workspace and checkpoint.');
+    throw new BadRequestException('Level identity does not match this workspace and checkpoint.');
   return level?._id.toString();
 }
 // Called only by an explicit guarded linking command, never by a read or restore.
