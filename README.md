@@ -12,11 +12,11 @@ A research workspace for planning a PhD and recording progress. NestJS 11, Mongo
 - Manual Sunday-start plans, objectives and tasks, atomic workload budgets and safe import merging; stable task identities, completion/reopening and exactly-once XP.
 - Daily activity, streak history, achievements and read-only dashboard summaries.
 - Goals connected to tasks across weeks, and goals connected to roadmap checkpoints.
-- Independent Level 0 Preparation Camp and twelve research chapters; manual checkpoint validation and level completion.
+- Independent Level 0 Preparation Camp and configurable research years/chapters (the default has twelve research chapters); guarded management and manual progression.
 - Shared manual-control task/Focus timer, timestamp-based recovery, corrected durations and explicit exactly-once task-time application.
 - Supervisor profiles, meeting notes, preparation/follow-up actions and linked research activity.
 - Research Skill Tree, prerequisites, manual proficiency/history, evidence and targeted readiness.
-- Version-1 workspace backup export, validation preview and atomic restore; JSON plan/roadmap imports.
+- Version-2 flexible-roadmap workspace backups with version-1 readers, validation previews and atomic restore; JSON plan/roadmap imports.
 
 Task identities are `weekId:taskId`. Derived progress never substitutes for manual goal completion, checkpoint validation, proficiency confirmation or meeting-action status. Focus application, skills and meeting actions do not automatically complete weekly tasks or award XP.
 
@@ -56,6 +56,8 @@ src/common/                    validation, calendar, origin boundary and safe di
 ```
 
 HTTP routes use `/api`. Main groups are `/health`, `/weekly-plans`, `/gamification`, `/goals`, `/roadmap`, `/achievements`, `/dashboard`, `/focus-sessions`, `/supervisors`, `/supervisor-meetings`, `/research-skills` and `/backup`. Focus history is paginated; list contracts for skills/meetings remain compatible. Summary/detail reads use targeted projections or aggregation where useful; see [performance measurements and audit closure](docs/STAGE4.md).
+
+See [flexible roadmap identities, commands, compatibility and explicit migration](docs/feature-3.13/FLEXIBLE-ROADMAP.md) for the current roadmap model. Existing research is never upgraded at startup.
 
 Existing Skill/category, Supervisor/Meeting, action and evidence mutations require the version originally loaded: `If-Match: "<editVersion>"` (actions expose the parent's `meetingVersion`). Missing versions return 428, malformed versions 400 and stale versions 409 `STALE_RECORD`. Clients retain their draft and require explicit discard/reload; they must never retry automatically with a new token. Restore rotates editor tokens.
 

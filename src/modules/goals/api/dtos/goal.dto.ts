@@ -38,7 +38,8 @@ export class GoalFieldsDto {
   description?: string;
   @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) targetDate?: string | null;
   @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) relatedWeekId?: string | null;
-  @IsOptional() @IsInt() @Min(0) @Max(12) relatedRoadmapLevel?: number | null;
+  @IsOptional() @IsString() @Matches(/^[a-f0-9]{24}$/) relatedRoadmapLevelId?: string | null;
+  @IsOptional() @IsInt() @Min(0) @Max(1000000000) relatedRoadmapLevel?: number | null;
 }
 export class CreateGoalDto extends GoalFieldsDto {
   @IsString()

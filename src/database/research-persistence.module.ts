@@ -1,3 +1,8 @@
+import {
+  ROADMAP_STATE_MODEL,
+  roadmapStateSchema,
+} from '../modules/roadmap/persistence/models/roadmap-state.model';
+import { RoadmapManagementService } from '../modules/roadmap/business/services/roadmap-management.service';
 import { ensureProductionBoundary, PRODUCTION_MARKER } from '../auth/production-boundary';
 import {
   XP_TRANSACTION_MODEL,
@@ -83,6 +88,7 @@ export const RESEARCH_MODELS = [
   { name: WEEKLY_PLAN_MODEL, schema: weeklyPlanSchema },
   { name: GOAL_MODEL, schema: goalSchema },
   { name: ROADMAP_MODEL, schema: roadmapSchema },
+  { name: ROADMAP_STATE_MODEL, schema: roadmapStateSchema },
   { name: SKILL_CATEGORY_MODEL, schema: skillCategorySchema },
   { name: RESEARCH_SKILL_MODEL, schema: researchSkillSchema },
   { name: SKILL_TREE_STATE_MODEL, schema: skillTreeStateSchema },
@@ -150,6 +156,20 @@ const controlSchema = new Schema(
   { collection: '_application_control', strict: 'throw', autoCreate: false, autoIndex: false },
 );
 export const CORE_INDEXES = [
+  {
+    collection: 'roadmap_state',
+    key: { workspaceId: 1 },
+    options: { unique: true, name: 'roadmap_state_workspace_unique' },
+  },
+  {
+    collection: 'roadmap_levels',
+    key: { workspaceId: 1, yearId: 1, order: 1 },
+    options: {
+      unique: true,
+      name: 'roadmap_year_order_unique',
+      partialFilterExpression: { phase: 'research' },
+    },
+  },
   {
     collection: 'weekly_plans',
     key: { workspaceId: 1, weekId: 1 },
@@ -284,6 +304,7 @@ const repositories = [
   MeetingsRepository,
 ];
 const services = [
+  RoadmapManagementService,
   WeeklyPlansService,
   WeeklyPlanningService,
   PlanningGoalsService,

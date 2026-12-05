@@ -67,8 +67,9 @@ export class NotesDto {
   @ValidateIf((_, v) => v !== undefined) @IsString() @MaxLength(10000) decisions?: string;
 }
 export class CheckpointRefDto {
-  @IsInt() @Min(0) @Max(12) levelNumber!: number;
+  @IsInt() @Min(0) @Max(1000000000) levelNumber!: number;
   @IsString() @MaxLength(100) @Matches(/^[a-z0-9][a-z0-9_-]*$/) checkpointId!: string;
+  @ValidateIf((_, v) => v !== undefined) @Matches(/^[a-f0-9]{24}$/) levelId?: string;
   @ValidateIf((_, v) => v !== undefined) @Matches(CHECKPOINT_IDENTITY) checkpointIdentity?: string;
 }
 export class DocumentLinkDto {

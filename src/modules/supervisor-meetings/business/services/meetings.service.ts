@@ -25,6 +25,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
+import { captureLevelId } from '../../../roadmap/persistence/repositories/checkpoint-references';
 import { ClientSession, Connection, Types } from 'mongoose';
 
 import { ApplicationClock } from '../../../../common/application-clock';
@@ -240,6 +241,16 @@ export class MeetingsService {
       const prior = previous?.checkpointRefs.find(
         (old) => old.levelNumber === ref.levelNumber && old.checkpointId === ref.checkpointId,
       );
+      const levelId = await captureLevelId(
+        this.connection,
+        ref.levelNumber,
+        ref.levelId,
+        session,
+        research,
+        prior?.levelId,
+      );
+      if (ref.checkpointIdentity || !prior) ref.levelId = levelId;
+      else if (prior.levelId) ref.levelId = prior.levelId;
       if (!ref.checkpointIdentity && prior) {
         if (prior.checkpointIdentity) ref.checkpointIdentity = prior.checkpointIdentity;
         continue;
@@ -331,6 +342,10 @@ export class MeetingsService {
         const { checkpoint, resolution } = resolveCheckpoint(ref, levels);
         return {
           ...ref,
+          displayNumber:
+            resolution === 'resolved'
+              ? levels.find((level) => level.levelNumber === ref.levelNumber)?.displayNumber
+              : null,
           resolution,
           title:
             checkpoint?.title ??

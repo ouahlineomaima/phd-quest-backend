@@ -7,6 +7,12 @@ import {
 import { legacyObjectiveId } from '../../../goals/business/services/goal-migration';
 import { TaskStatus } from '../../../weekly-plans/persistence/enums/task.enums';
 import { RoadmapStatus } from '../../../roadmap/persistence/enums/roadmap.enums';
+import { SkillSourceType } from '../../../research-skills/persistence/enums/skill.enums';
+import {
+  validateTopology,
+  orderedLevels,
+} from '../../../roadmap/business/services/flexible-roadmap';
+import type { RoadmapLevel } from '../../../roadmap/persistence/interfaces/roadmap.interface';
 import { isUtcInstant } from '../../../../common/backup-validation';
 import { checkedBackupData } from './backup-record-types';
 import type {
@@ -131,7 +137,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     'backup',
   );
   oneOf(file.application, ['phd-quest'], 'application');
-  oneOf(file.schemaVersion, [1], 'schemaVersion');
+  oneOf(file.schemaVersion, [1, 2], 'schemaVersion');
   timestamp(file.exportedAt, 'exportedAt', new Date().toISOString());
   const end = text(file.exportedAt, 'exportedAt', 30);
   const settings = shape(file.settings, ['timezone', 'weeklyBaselineMinutes'], [], 'settings');
@@ -163,6 +169,17 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     );
   }
   const data = checkedBackupData(dataInput);
+  const flexible = file.schemaVersion === 2;
+  if (flexible) {
+    if (data.roadmapState?.length !== 1)
+      invalid('roadmapState', 'Version 2 requires exactly one roadmap state.');
+    const state = data.roadmapState[0];
+    shape(state, ['id', 'modelVersion', 'years', 'nextLevelNumber'], [], 'roadmapState');
+    for (const year of list(state.years, 'roadmapState.years', 20))
+      shape(year, ['id', 'title', 'order'], [], 'roadmapState.years');
+    validateTopology(data.roadmapLevels as unknown as RoadmapLevel[], state);
+  } else if (data.roadmapState?.length)
+    invalid('roadmapState', 'Roadmap state requires backup version 2.');
   const plans = new Map<string, BackupRecords['weeklyPlans']>(),
     tasks = new Map<string, BackupTask>(),
     taskSources = new Map<string, string>();
@@ -454,7 +471,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     )
       invalid('tasks', 'Task completion timestamps must match immutable activity history.');
   }
-  if (![0, 12, 13].includes(data.roadmapLevels.length))
+  if (!flexible && ![0, 12, 13].includes(data.roadmapLevels.length))
     invalid(
       'roadmapLevels',
       'Twelve research chapters, optionally preceded by Preparation Camp, are required.',
@@ -467,8 +484,13 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     (checkpoint) => checkpoint.checkpointIdentity!,
     'checkpoints.checkpointIdentity',
   );
-  const levels = [...data.roadmapLevels].sort((a, b) => a.levelNumber - b.levelNumber);
-  const hasCamp = levels.length === 13;
+  const levels = flexible
+    ? (orderedLevels(
+        data.roadmapLevels as unknown as RoadmapLevel[],
+        data.roadmapState![0],
+      ) as unknown as typeof data.roadmapLevels)
+    : [...data.roadmapLevels].sort((a, b) => a.levelNumber - b.levelNumber);
+  const hasCamp = levels.some((level) => level.levelNumber === 0);
   const preparationPending = hasCamp && levels[0].status === RoadmapStatus.Current;
   let currentSeen = false;
   for (const [index, row] of levels.entries()) {
@@ -487,17 +509,18 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         'createdAt',
         'updatedAt',
       ],
-      ['yearTitle'],
+      flexible ? ['yearTitle', 'phase', 'yearId', 'order'] : ['yearTitle'],
       'roadmapLevels',
     );
     const number = index + (hasCamp ? 0 : 1);
     if (
-      row.levelNumber !== number ||
-      row.year !== (number === 0 ? null : Math.floor((number - 1) / 4) + 1)
+      !flexible &&
+      (row.levelNumber !== number ||
+        row.year !== (number === 0 ? null : Math.floor((number - 1) / 4) + 1))
     )
       invalid('roadmapLevels', 'Fixed order and three-year structure are required.');
     if (row.yearTitle !== undefined) {
-      if (![1, 5, 9].includes(row.levelNumber))
+      if (!flexible && ![1, 5, 9].includes(row.levelNumber))
         invalid(
           'roadmapLevels.yearTitle',
           'Year headings belong on the first chapter of each research year.',
@@ -505,14 +528,17 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       text(row.yearTitle, 'roadmapLevels.yearTitle', 160);
     }
     text(row.title, 'roadmapLevels.title', 160);
-    text(row.description, 'roadmapLevels.description', 3000);
+    text(row.description, 'roadmapLevels.description', 3000, flexible);
     history(row, 'roadmapLevels', end);
     list(row.objectives, 'roadmapLevels.objectives', 20).forEach((v) =>
       text(v, 'roadmapLevels.objectives', 300),
     );
     const checkpoints = list(row.checkpoints, 'roadmapLevels.checkpoints', 100);
     unique(checkpoints, (c) => c.id, 'checkpoints.id');
-    if (!checkpoints.some((c) => c.mandatory === true))
+    if (
+      (!flexible || row.status === RoadmapStatus.Completed) &&
+      !checkpoints.some((c) => c.mandatory === true)
+    )
       invalid('checkpoints', 'A chapter must contain a mandatory checkpoint.');
     oneOf(row.status, Object.values(RoadmapStatus), 'roadmapLevels.status');
     timestamp(row.completedAt, 'roadmapLevels.completedAt', end, true);
@@ -619,6 +645,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         'migrationSources',
         'legacyValidationOnly',
         'firstNativeCompletedAt',
+        'relatedRoadmapLevelId',
       ],
       'goals',
     );
@@ -718,10 +745,21 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     if (row.relatedWeekId !== null && !data.weeklyPlans.some((p) => p.weekId === row.relatedWeekId))
       invalid('goals.relatedWeekId', 'Related weekly plan is missing.');
     if (row.relatedRoadmapLevel !== null) {
-      integer(row.relatedRoadmapLevel, 'goals.relatedRoadmapLevel', 0, 12);
+      integer(row.relatedRoadmapLevel, 'goals.relatedRoadmapLevel', 0, flexible ? 999999999 : 12);
       if (!levels.some((level) => level.levelNumber === row.relatedRoadmapLevel))
         invalid('goals.relatedRoadmapLevel', 'Related roadmap level is missing.');
     }
+    if (
+      row.relatedRoadmapLevelId != null &&
+      !levels.some(
+        (level) =>
+          level.id === row.relatedRoadmapLevelId && level.levelNumber === row.relatedRoadmapLevel,
+      )
+    )
+      invalid(
+        'goals.relatedRoadmapLevelId',
+        'Stable roadmap context does not match the level alias.',
+      );
     const first = timestamp(row.firstCompletedAt, 'goals.firstCompletedAt', end, true),
       completed = timestamp(row.completedAt, 'goals.completedAt', end, true);
     interval(first, row, 'goals.firstCompletedAt');
@@ -966,5 +1004,37 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     invalid('focusSessions', 'Only one active workspace timer is allowed.');
   validateMeetingBackup(data, end);
   validateSkillsBackup(data, end);
+  const checkpointContext = (
+    alias: number,
+    checkpointId: string,
+    identity: string | undefined,
+    levelId: string | undefined,
+  ) => {
+    if (!levelId) return;
+    id(levelId, 'checkpoint.levelId');
+    const level = levels.find((row) => row.levelNumber === alias),
+      root = levels.find((row) => row.id === levelId);
+    if (
+      (root && root.levelNumber !== alias) ||
+      (identity &&
+        level?.checkpoints.some(
+          (cp) => cp.id === checkpointId && cp.checkpointIdentity === identity,
+        ) &&
+        level.id !== levelId)
+    )
+      invalid(
+        'checkpoint.levelId',
+        'Stable chapter identity contradicts its checkpoint reference.',
+      );
+  };
+  for (const meeting of data.supervisorMeetings ?? [])
+    for (const ref of meeting.checkpointRefs)
+      checkpointContext(ref.levelNumber, ref.checkpointId, ref.checkpointIdentity, ref.levelId);
+  for (const skill of data.researchSkills ?? [])
+    for (const link of skill.associations)
+      if (link.sourceType === SkillSourceType.RoadmapCheckpoint) {
+        const [alias, checkpointId] = link.sourceId.split(':');
+        checkpointContext(Number(alias), checkpointId, link.checkpointIdentity, link.levelId);
+      }
   return file as unknown as LegacyBackupFile;
 }

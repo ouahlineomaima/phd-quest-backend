@@ -474,7 +474,16 @@ export class SkillsRepository {
       ),
       ...levels.flatMap((l) =>
         l.checkpoints
-          .filter((c) => !!c.checkpointIdentity)
+          .filter(
+            (c) =>
+              !!c.checkpointIdentity &&
+              refs.some(
+                (ref) =>
+                  ref.sourceId === l.levelNumber + ':' + c.id &&
+                  ref.checkpointIdentity === c.checkpointIdentity &&
+                  (!ref.levelId || ref.levelId === l._id.toString()),
+              ),
+          )
           .map(
             (c) =>
               [

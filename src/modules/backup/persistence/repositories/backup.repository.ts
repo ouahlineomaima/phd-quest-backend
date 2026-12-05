@@ -35,6 +35,7 @@ import { WEEKLY_PLAN_MODEL } from '../../../weekly-plans/persistence/models/week
 import { XP_TRANSACTION_MODEL } from '../../../gamification/persistence/models/xp-transaction.model';
 import { DAILY_ACTIVITY_MODEL } from '../../../daily-activity/persistence/models/daily-activity.model';
 import { ROADMAP_MODEL } from '../../../roadmap/persistence/models/roadmap.model';
+import { ROADMAP_STATE_MODEL } from '../../../roadmap/persistence/models/roadmap-state.model';
 import { GOAL_MODEL } from '../../../goals/persistence/models/goal.model';
 import { ACHIEVEMENT_MODEL } from '../../../achievements/persistence/models/achievement.model';
 const MODELS: Record<BackupSection, string> = {
@@ -42,6 +43,7 @@ const MODELS: Record<BackupSection, string> = {
   xpTransactions: XP_TRANSACTION_MODEL,
   dailyActivity: DAILY_ACTIVITY_MODEL,
   roadmapLevels: ROADMAP_MODEL,
+  roadmapState: ROADMAP_STATE_MODEL,
   goals: GOAL_MODEL,
   achievements: ACHIEVEMENT_MODEL,
   focusSessions: FOCUS_MODEL,

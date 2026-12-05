@@ -1,3 +1,4 @@
+import { RoadmapManagementController } from '../modules/roadmap/api/controllers/roadmap-management.controller';
 import { Module } from '@nestjs/common';
 import { ResearchPersistenceModule } from '../database/research-persistence.module';
 import { WorkspacesModule } from '../modules/workspaces/workspaces.module';
@@ -26,6 +27,7 @@ export const RESEARCH_CONTROLLERS = [
   WeeklyPlanningController,
   TaskProgressController,
   GoalsController,
+  RoadmapManagementController,
   RoadmapController,
   RoadmapImportController,
   ResearchSkillsController,

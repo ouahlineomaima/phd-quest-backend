@@ -109,3 +109,7 @@ Before/after BSON fingerprints of their nontransient collections are retained se
 under `.artifacts/ux-demo-preservation`. Sessions, action tokens and rate-limit TTL records
 are excluded from that preservation comparison. Production and existing recovery artifacts
 are neither accessed nor modified by the demo tooling.
+
+## Flexible roadmap reuse — Review 05B.2
+
+The existing demo now uses roadmap model V2, retaining its original 13 default chapters and research history. Start/stop/reuse instructions above are unchanged. Management edits persist between restarts; no automatic reseeding or migration runs. `node scripts/ux-demo/roadmap-upgrade.cjs` is an explicit, synthetic-only upgrade/recovery rehearsal and is a no-op once V2 is present. Encrypted recovery evidence and keys remain in the existing restricted, ignored demo directory. See [flexible roadmap verification and production preparation](FLEXIBLE-ROADMAP.md).

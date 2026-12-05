@@ -10,7 +10,7 @@ import type { ResearchContext } from '../../../../database/research-scope';
 import { GoalStatus } from '../enums/goal.enums';
 import { Injectable } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Connection, Model } from 'mongoose';
+import { ClientSession, Connection, Model, Types } from 'mongoose';
 import { GOAL_MODEL } from '../models/goal.model';
 import { GoalRecord, LinkedTaskState } from '../interfaces/goal.interface';
 @Injectable()
@@ -174,6 +174,14 @@ export class GoalsRepository {
     return this.connection
       .collection('roadmap_levels')
       .findOne(researchFilter(research, { levelNumber }), { session, projection: { _id: 1 } });
+  }
+  levelById(id: string, session: ClientSession, research: ResearchContext) {
+    return this.connection
+      .collection('roadmap_levels')
+      .findOne(researchFilter(research, { _id: new Types.ObjectId(id) }), {
+        session,
+        projection: { _id: 1, levelNumber: 1 },
+      });
   }
   response(record: GoalRecord) {
     const {

@@ -65,8 +65,15 @@ export class ResearchInitializationService {
   chooseEmpty(context: ResearchContext = missingResearchScope()) {
     requireResearchScope(context);
     return this.writes.run(context, INITIALIZATION_PERMISSIONS, async (session) => {
-      if (!(await this.repository.read(session, context)))
+      if (!(await this.repository.read(session, context))) {
+        if (!(await this.roadmap.list(session, context)).length)
+          await this.roadmap.setState(
+            { modelVersion: 2, years: [], nextLevelNumber: 1 },
+            session,
+            context,
+          );
         await this.repository.mark(this.clock.now(), 'empty', session, context);
+      }
       return this.view(session, context);
     });
   }

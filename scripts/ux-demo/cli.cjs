@@ -1,3 +1,4 @@
+/* global __filename, AbortSignal */
 const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
@@ -201,7 +202,7 @@ async function verify() {
     await api.request('/research-skills');
     await api.request('/supervisor-meetings');
     assert.ok(await db.collection('auth_users').findOne({ emailNormalized: config.email }));
-    assert.equal(roadmap.length, 13);
+    assert.equal(roadmap.length, backup.counts.roadmapLevels);
     // Check current persisted states, not fixed percentages that legitimate demo edits can change.
     const taskStates = new Map(
       backup.data.weeklyPlans.flatMap((plan) =>
@@ -231,6 +232,7 @@ async function verify() {
       'weekly_plans',
       'goals',
       'roadmap_levels',
+      'roadmap_state',
       'research_skills',
       'skill_categories',
       'supervisors',

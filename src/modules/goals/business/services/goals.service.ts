@@ -123,7 +123,7 @@ export class GoalsService {
 
     return this.repository.taskStates(sources, session, research);
   }
-  validateMetadata(
+  async validateMetadata(
     input: EditGoalDto,
     session: ClientSession,
     research: ResearchContext = missingResearchScope(),
@@ -131,7 +131,11 @@ export class GoalsService {
     requireResearchScope(research);
 
     const { linkedTaskIds: _links, ...metadata } = input;
-    return this.references(metadata, session, research);
+    await this.references(metadata, session, research);
+    // Planning validates all goals; leave unrelated legacy records unchanged.
+    // Explicit stable-ID inputs still resolve their immutable alias before saving.
+    if (input.relatedRoadmapLevelId !== undefined)
+      input.relatedRoadmapLevel = metadata.relatedRoadmapLevel;
   }
   persist(
     record: GoalRecord,
@@ -200,10 +204,26 @@ export class GoalsService {
         throw new BadRequestException('Related week must be an existing Sunday-start weekly plan.');
     }
     if (
-      input.relatedRoadmapLevel != null &&
-      !(await this.repository.levelExists(input.relatedRoadmapLevel, session, research))
-    )
-      throw new BadRequestException('Related research level does not exist.');
+      input.relatedRoadmapLevelId === null ||
+      (input.relatedRoadmapLevel === null && input.relatedRoadmapLevelId === undefined)
+    ) {
+      input.relatedRoadmapLevel = null;
+      input.relatedRoadmapLevelId = null;
+    } else if (input.relatedRoadmapLevelId) {
+      const level = await this.repository.levelById(input.relatedRoadmapLevelId, session, research);
+      if (!level)
+        throw new BadRequestException('Related research chapter does not exist in this workspace.');
+      if (input.relatedRoadmapLevel != null && input.relatedRoadmapLevel !== level.levelNumber)
+        throw new BadRequestException(
+          'Chapter identity does not match its immutable legacy alias.',
+        );
+      input.relatedRoadmapLevel = level.levelNumber as number;
+    }
+    if (input.relatedRoadmapLevel != null) {
+      const level = await this.repository.levelExists(input.relatedRoadmapLevel, session, research);
+      if (!level) throw new BadRequestException('Related research level does not exist.');
+      input.relatedRoadmapLevelId = level._id.toString();
+    }
   }
   private async detail(
     id: string,

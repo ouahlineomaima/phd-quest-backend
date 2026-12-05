@@ -126,6 +126,7 @@ export class PlanningGoalsService {
         targetDate: input.targetDate ?? null,
         relatedWeekId: input.relatedWeekId ?? null,
         relatedRoadmapLevel: input.relatedRoadmapLevel ?? null,
+        relatedRoadmapLevelId: input.relatedRoadmapLevelId ?? undefined,
         status: GoalStatus.Active,
         completedAt: null,
         firstCompletedAt: null,

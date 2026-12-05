@@ -29,7 +29,8 @@
     "src/modules/roadmap/business/services/roadmap-import.service.ts",
     "src/modules/weekly-plans/api/controllers/task-progress.controller.ts",
     "src/modules/weekly-plans/business/services/task-progress.service.ts",
-    "src/modules/research-skills/business/services/skills-backup-validation.ts"
+    "src/modules/research-skills/business/services/skills-backup-validation.ts",
+    "src/modules/roadmap/**/*.ts"
   ],
   "templates": [],
   "javascript": [
@@ -66,7 +67,8 @@
     "test/progress/api.check.cjs",
     "scripts/verify-research-isolation.mjs",
     "scripts/research-migration/*.cjs",
-    "test/research-migration/*.cjs"
+    "test/research-migration/*.cjs",
+    "scripts/ux-demo/{cli,roadmap-upgrade}.cjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",
@@ -76,6 +78,7 @@
     "infra/**/*.{js,cjs,mjs,json,md,yml,yaml}",
     "*.{ts,js,cjs,mjs,json,md,yml,yaml}",
     ".prettierrc.json",
-    ".github/workflows/*.{yml,yaml}"
+    ".github/workflows/*.{yml,yaml}",
+    "src/modules/roadmap/**/*.ts"
   ]
 }

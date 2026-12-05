@@ -21,7 +21,11 @@ const checkpoint = new Schema(
 export const roadmapSchema = new Schema<RoadmapLevel>(
   {
     workspaceId: workspaceOwnership,
-    levelNumber: { type: Number, required: true, min: 0, max: 12 },
+    // Stable legacy alias; displayed numbering is a separate projection.
+    levelNumber: { type: Number, required: true, min: 0, max: 1000000000 },
+    phase: { type: String, enum: ['preparation', 'research'] },
+    yearId: { type: String, default: undefined },
+    order: { type: Number, min: 0, default: undefined },
     year: { type: Number, default: null },
     title: String,
     // Year heading metadata lives on the first chapter of each academic year (1, 5, 9).

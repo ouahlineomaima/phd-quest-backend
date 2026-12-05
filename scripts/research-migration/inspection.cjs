@@ -65,6 +65,17 @@ function graph(rows) {
     'duplicate-focus-session',
   );
   check((rows.skill_tree_state ?? []).length <= 1, 'duplicate-skill-state');
+  check((rows.roadmap_state ?? []).length <= 1, 'duplicate-roadmap-state');
+  if ((rows.roadmap_state ?? []).length) {
+    try {
+      require('../../dist-auth/modules/roadmap/business/services/flexible-roadmap').validateTopology(
+        rows.roadmap_levels ?? [],
+        rows.roadmap_state[0],
+      );
+    } catch {
+      check(false, 'invalid-flexible-roadmap-topology');
+    }
+  }
   for (const p of rows.weekly_plans ?? []) {
     unique(
       (p.tasks ?? []).map((t) => t.id),
@@ -104,7 +115,18 @@ function graph(rows) {
     if (!identity || !c || c.checkpointIdentity !== identity)
       warnings.push('unverified-historical-checkpoint');
   };
-  for (const g of rows.goals ?? []) taskLinks(g.linkedTaskIds);
+  for (const g of rows.goals ?? []) {
+    taskLinks(g.linkedTaskIds);
+    if (g.relatedRoadmapLevelId)
+      check(
+        (rows.roadmap_levels ?? []).some(
+          (level) =>
+            String(level._id) === g.relatedRoadmapLevelId &&
+            level.levelNumber === g.relatedRoadmapLevel,
+        ),
+        'goal-roadmap-context',
+      );
+  }
   for (const s of skills.values()) {
     check(categories.has(id(s.categoryId)), 'skill-category');
     unique(s.prerequisiteIds ?? [], 'duplicate-prerequisite');

@@ -1,7 +1,11 @@
 import { ResearchPreviewService } from '../../../../database/research-preview.service';
 import { ResearchWriteService } from '../../../../database/research-write.service';
 import { WorkspacePermission } from '../../../workspaces/business/permissions';
-import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
+import {
+  missingResearchScope,
+  requireResearchScope,
+  researchFilter,
+} from '../../../../database/research-scope';
 import type { ResearchContext } from '../../../../database/research-scope';
 import { RoadmapStatus } from '../../persistence/enums/roadmap.enums';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
@@ -11,6 +15,7 @@ import { Connection } from 'mongoose';
 import { RoadmapRepository } from '../../persistence/repositories/roadmap.repository';
 import { ConfirmRoadmapDto } from '../../api/dtos/roadmap-import.dto';
 import { importedLevels, validateRoadmapImport } from './roadmap-import-validation';
+import { validateTopology } from './flexible-roadmap';
 @Injectable()
 export class RoadmapImportService {
   constructor(
@@ -27,6 +32,15 @@ export class RoadmapImportService {
       async (session) => {
         const levels = await this.repository.list(session, research),
           revision = await this.repository.revision(session, research);
+        const linkedContexts = await this.connection.collection('goals').countDocuments(
+          researchFilter(research, {
+            $or: [
+              { relatedRoadmapLevel: { $type: 'number' } },
+              { relatedRoadmapLevelId: { $type: 'string' } },
+            ],
+          }),
+          { session },
+        );
         return {
           roadmap,
           digest: this.previews.proof('roadmap-import', research, roadmap, revision),
@@ -56,6 +70,11 @@ export class RoadmapImportService {
             ),
           },
           resetsProgress: true,
+          blockers: linkedContexts
+            ? [
+                'Remove chapter context from related goals before replacing the roadmap. Existing research relationships cannot be silently retargeted.',
+              ]
+            : [],
           preservesHistoricalAchievements: true,
         };
       },
@@ -82,9 +101,30 @@ export class RoadmapImportService {
           throw new ConflictException(
             'Workspace data changed after preview, or this import already ran. Preview again before replacing the roadmap.',
           );
-        await this.repository.replace(importedLevels(roadmap), session, research);
+        if (
+          await this.connection.collection('goals').countDocuments(
+            researchFilter(research, {
+              $or: [
+                { relatedRoadmapLevel: { $type: 'number' } },
+                { relatedRoadmapLevelId: { $type: 'string' } },
+              ],
+            }),
+            { session },
+          )
+        )
+          throw new ConflictException(
+            'Related goal chapter contexts protect this roadmap. Detach them explicitly and preview again before replacement.',
+          );
+        await this.repository.replace(importedLevels(roadmap), session, research, roadmap);
+        const levels = await this.repository.list(session, research),
+          state = await this.repository.state(session, research);
+        if (!state)
+          throw new ConflictException(
+            'Imported roadmap state is missing. No replacement was committed.',
+          );
+        validateTopology(levels, state);
         return {
-          levels: await this.repository.list(session, research),
+          levels,
           metadata: {
             roadmapId: roadmap.roadmapId,
             title: roadmap.title,

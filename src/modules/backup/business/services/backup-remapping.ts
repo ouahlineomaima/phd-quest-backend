@@ -20,6 +20,13 @@ export function remapBackup(input: LegacyBackupFile): LegacyBackupFile {
     return map.get(id)!;
   };
   const generations = new Map<string, string>();
+  const years = new Map<string, string>();
+  for (const state of file.data.roadmapState ?? [])
+    for (const year of state.years) {
+      const previous = year.id;
+      year.id = randomUUID();
+      years.set(previous, year.id);
+    }
   const generation = (identity: string | undefined) => {
     if (!identity) return undefined; // Approved conservative historical-link policy.
     if (!generations.has(identity)) generations.set(identity, randomUUID());
@@ -33,18 +40,23 @@ export function remapBackup(input: LegacyBackupFile): LegacyBackupFile {
     for (const mapping of plan.objectiveGoalMappings ?? [])
       mapping.goalId = root('goals', mapping.goalId);
   }
-  for (const goal of file.data.goals)
+  for (const goal of file.data.goals) {
+    if (goal.relatedRoadmapLevelId)
+      goal.relatedRoadmapLevelId = root('roadmapLevels', goal.relatedRoadmapLevelId);
     for (const source of goal.migrationSources ?? []) {
       source.planId = root('weeklyPlans', source.planId);
       if (source.originalGoalId) source.originalGoalId = root('goals', source.originalGoalId);
     }
-  for (const level of file.data.roadmapLevels)
+  }
+  for (const level of file.data.roadmapLevels) {
+    if (level.yearId) level.yearId = years.get(level.yearId)!;
     for (const checkpoint of level.checkpoints) {
       if (checkpoint.checkpointIdentity)
         checkpoint.checkpointIdentity = generation(checkpoint.checkpointIdentity);
       if (checkpoint.goalIds)
         checkpoint.goalIds = checkpoint.goalIds.map((id) => root('goals', id));
     }
+  }
   for (const receipt of file.data.xpTransactions)
     receipt.metadata.planId = root('weeklyPlans', receipt.metadata.planId);
   for (const day of file.data.dailyActivity)
@@ -53,14 +65,17 @@ export function remapBackup(input: LegacyBackupFile): LegacyBackupFile {
   for (const meeting of file.data.supervisorMeetings ?? []) {
     meeting.supervisorIds = meeting.supervisorIds.map((id) => root('supervisors', id));
     meeting.goalIds = meeting.goalIds.map((id) => root('goals', id));
-    for (const ref of meeting.checkpointRefs)
+    for (const ref of meeting.checkpointRefs) {
+      if (ref.levelId) ref.levelId = root('roadmapLevels', ref.levelId);
       if (ref.checkpointIdentity) ref.checkpointIdentity = generation(ref.checkpointIdentity);
+    }
   }
   for (const skill of file.data.researchSkills ?? []) {
     skill.categoryId = root('skillCategories', skill.categoryId);
     // Missing historical references get a consistently missing destination ID too.
     skill.prerequisiteIds = skill.prerequisiteIds.map((id) => root('researchSkills', id));
     for (const link of skill.associations) {
+      if (link.levelId) link.levelId = root('roadmapLevels', link.levelId);
       if (link.sourceType === SkillSourceType.ResearchGoal)
         link.sourceId = root('goals', link.sourceId);
       if (link.checkpointIdentity) link.checkpointIdentity = generation(link.checkpointIdentity);

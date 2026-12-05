@@ -36,7 +36,7 @@ export class ImportedLevelDto {
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(3000) description!: string;
   @Transform(({ value }: { value: unknown }) =>
     Array.isArray(value)
-      ? value.map((item) => (typeof item === 'string' ? item.trim() : item))
+      ? (value as unknown[]).map((item) => (typeof item === 'string' ? item.trim() : item))
       : value,
   )
   @IsArray()

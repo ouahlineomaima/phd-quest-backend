@@ -4,6 +4,7 @@ const CORE = [
   'weekly_plans',
   'goals',
   'roadmap_levels',
+  'roadmap_state',
   'research_skills',
   'skill_categories',
   'skill_tree_state',

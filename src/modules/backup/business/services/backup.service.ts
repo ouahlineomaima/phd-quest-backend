@@ -1,4 +1,5 @@
 import { remapBackup } from './backup-remapping';
+import { upgradeRoadmapBackup } from './roadmap-backup-upgrade';
 import { ResearchInitializationRepository } from '../../../research-initialization/persistence/repositories/research-initialization.repository';
 import { ResearchPreviewService } from '../../../../database/research-preview.service';
 import { ResearchWriteService } from '../../../../database/research-write.service';
@@ -57,7 +58,9 @@ export class BackupService {
         }
       : original;
     if (projection) validateBackup(file, this.clock.timezone);
-    const prepared = this.repository.prepare(remapBackup(file), research);
+    const normalized = migrate ? upgradeRoadmapBackup(file) : file;
+    if (migrate) validateBackup(normalized, this.clock.timezone);
+    const prepared = this.repository.prepare(remapBackup(normalized), research);
     return { file, prepared, digest: backupDigest(original), goalMigration: projection?.report };
   }
   async export(research: ResearchContext = missingResearchScope()): Promise<BackupFile> {
@@ -68,7 +71,7 @@ export class BackupService {
         const data = await this.repository.data(session, research);
         return {
           application: 'phd-quest',
-          schemaVersion: 1,
+          schemaVersion: data.roadmapState.length ? 2 : 1,
           exportedAt: this.clock.now().toISOString(),
           settings: { timezone: this.clock.timezone, weeklyBaselineMinutes: 360 },
           counts: Object.fromEntries(

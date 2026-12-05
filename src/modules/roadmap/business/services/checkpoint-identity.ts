@@ -1,16 +1,17 @@
-import { RoadmapLevel } from '../../persistence/interfaces/roadmap.interface';
+import type { RoadmapLevel } from '../../persistence/interfaces/roadmap.interface';
 export interface CheckpointIdentityRef {
+  levelId?: string;
   levelNumber: number;
   checkpointId: string;
   checkpointIdentity?: string;
 }
 export function resolveCheckpoint(
   ref: CheckpointIdentityRef,
-  levels: Pick<RoadmapLevel, 'levelNumber' | 'checkpoints'>[],
+  levels: Pick<RoadmapLevel, 'id' | 'levelNumber' | 'checkpoints'>[],
 ) {
   if (!ref.checkpointIdentity) return { resolution: 'unverified' as const, checkpoint: undefined };
   const checkpoint = levels
-    .find((l) => l.levelNumber === ref.levelNumber)
+    .find((l) => l.levelNumber === ref.levelNumber && (!ref.levelId || l.id === ref.levelId))
     ?.checkpoints.find(
       (c) => c.id === ref.checkpointId && c.checkpointIdentity === ref.checkpointIdentity,
     );

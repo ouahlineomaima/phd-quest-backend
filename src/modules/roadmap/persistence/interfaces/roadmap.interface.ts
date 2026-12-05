@@ -13,6 +13,12 @@ export interface Checkpoint {
   evidence: string;
 }
 export interface RoadmapLevel {
+  id?: string;
+  phase?: 'preparation' | 'research';
+  yearId?: string | null;
+  order?: number;
+  displayNumber?: number;
+  yearNumber?: number | null;
   // Projections may be unpersisted; the storage schema requires this immutable field.
   workspaceId?: Types.ObjectId;
 

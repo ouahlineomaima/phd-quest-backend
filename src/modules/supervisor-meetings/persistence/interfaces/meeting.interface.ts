@@ -24,6 +24,7 @@ export interface SupervisorRecord {
 export interface CheckpointReference {
   levelNumber: number;
   checkpointId: string;
+  levelId?: string;
   checkpointIdentity?: string;
 }
 export interface MeetingAction {
