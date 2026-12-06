@@ -13,7 +13,7 @@ Existing ports, runtime bindings, OAuth callback, secret names and preview isola
 
 ## Backups
 
-- **Workspace export:** Settings → Backup exports version-1 research data. Retain it privately and encrypt it when appropriate. This export is not a full account/credential/database backup. Do not exercise restore as a routine health check.
+- **Workspace export:** Settings → Backup exports V2 research data for flexible-roadmap workspaces and V1 otherwise; use the updated reader for both. Retain it privately and encrypt it when appropriate. This export is not a full account/credential/database backup. Do not exercise restore as a routine health check.
 - **Full account/research recovery:** retain the verified encrypted source and destination backups, their manifests and separate keys from the accepted migration. They are historical snapshots; ongoing production work requires fresh backups. No automatic/scheduled full-account backup job or standalone production-backup CLI is implemented.
 - **Next full production backup:** use an approved operator window and a new restricted ignored directory with separate key storage. Use a temporary production-scoped read account, validate the existing production marker/database ID and pinned identity, then use the existing `atlas-transfer.identity`/`capture` snapshot helpers for the **production database alone**. The reusable `atlas-recovery.backup`, `openBackup` and local-only `restoreVerify` helpers encrypt, checksum, authenticate decryption and verify BSON/index restoration in a new owned local rehearsal database. A reviewed operator runner is required; do not use source-to-target migration preview/transfer as a routine backup command after identities already exist in production.
 - Record snapshot time, durable record/index manifests, checksums, decryption/restore results and any legitimate concurrent activity. Preserve credentials and ownership; omit transient sessions/action tokens/rate limits from durable recovery exports. Keep hosting configuration/secrets in protected storage separately from data archives.
@@ -33,3 +33,7 @@ After acceptance and the intended recovery window, revoke temporary migration/di
 Local UI/API configuration remains 4200/3000; production secrets/Atlas URI must never be substituted into `infra/.env.auth` or local tests. Keep the old local research writer stopped by default. Use existing owned disposable test harnesses and synthetic data. Intentionally restarting the old local launcher would permit writes to a recovery/development copy, so first decide a separate development data policy; local work must never be merged back by replaying migration.
 
 Keep `phd-quest_mongo_data`, `rs0`, the local databases, ignored provider configuration, Node tools and all recovery materials intact. No new repositories/worktrees, database resets, migrations, paid resources or future feature implementations are part of closure.
+
+## Feature 3.13 release precautions
+
+All reviews are locally accepted. Follow the [upgrade runbook](../feature-3.13/UPGRADE.md) for backend-first deployment, fresh full-account recovery proof, explicit per-workspace roadmap conversion and incompatible older-backend rollback restrictions. Startup creates additive collections/indexes but never converts research on boot. No release, live preflight or conversion is implied by this documentation.

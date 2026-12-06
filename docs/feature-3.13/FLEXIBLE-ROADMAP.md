@@ -23,7 +23,7 @@ All mutations use the shared transactional authorization and workspace revision 
 
 `docs/contracts/roadmap.v2.example.json` demonstrates the V2 planned-content format: ordered file-local years and preparation/research phases. File-local year IDs are mapped to fresh UUIDs at replacement; no runtime IDs, relationships, evidence or progress may be imported. V1 twelve/thirteen-level files remain readable. Replacement creates fresh level/checkpoint identities, resets validation, clears checkpoint goal links and preserves goals, tasks, rewards and historical achievements. Goal chapter contexts block replacement until explicitly detached; they are never retargeted using a new displayed number.
 
-Research backup V2 adds a single `roadmapState` section. V1 readers remain supported, including the existing disclosed Preparation Camp conversion for twelve-level backups. V1 conversion runs only during explicit restoration. Restoring remaps root IDs, year IDs, checkpoint generations and all qualified internal references together; unverified links stay unverified. Current task, history, XP, streak and ownership validation remains in force. Default initialization writes V2 atomically; choosing an empty workspace seeds no chapters. Existing legacy data is never upgraded on read or server startup.
+Research backup V2 adds a single `roadmapState` section. The updated reader accepts V1 and V2 files, including the existing disclosed Preparation Camp conversion for twelve-level backups. V1 conversion runs only during explicit restoration. Restoring remaps root IDs, year IDs, checkpoint generations and all qualified internal references together; unverified links stay unverified. Current task, history, XP, streak and ownership validation remains in force. Default initialization writes V2 atomically; choosing an empty workspace seeds no chapters. Existing legacy data is never upgraded on read or server startup.
 
 Research migration/recovery inventories include `roadmap_state`, and graph inspection validates V2 topology and stable goal contexts. Existing private recovery artifacts are retained verbatim. Historical signed transfer receipts remain evidence of their original tool version; do not replay consumed authorizations with changed tooling.
 
@@ -56,3 +56,7 @@ Only isolated synthetic databases were migrated/restored. Existing personal data
 ## Review 05B final terminology refinements
 
 User-facing validation messages and new template/example descriptions use Level; stable checkpoint IDs, command contracts and stored research are unchanged. The historical first-level achievement definition remains unchanged for strict backup compatibility. Achievement read/evaluation responses project the updated description without modifying persistence or unlock history. The owned UX demo backup/export validation and research fingerprints passed after this change. No migration or real research write was performed.
+
+## Accepted release status
+
+All Feature 3.13 reviews are user accepted locally; [final acceptance](FINAL-ACCEPTANCE.md) supersedes earlier pending notes. [UPGRADE.md](UPGRADE.md) adds the startup DDL rollback boundary and coordinated production release steps. No production conversion was executed by consolidation.

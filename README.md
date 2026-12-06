@@ -3,6 +3,11 @@
 [Feature 3.13 isolated UX/UI demo](docs/feature-3.13/UX-DEMO.md): use `npm run ux:start`
 for synthetic review data on 4200/3000; the ordinary launcher remains pinned to preserved research.
 
+**Feature 3.13: all ten UX/UI reviews are accepted locally.** See
+[backend compatibility/acceptance](docs/feature-3.13/FINAL-ACCEPTANCE.md) and the
+[production upgrade and rollback runbook](docs/feature-3.13/UPGRADE.md).
+No production conversion or deployment was performed by closure.
+
 [Production operations and hosting settings](docs/deployment/PRODUCTION.md) — **Feature 3.12 is completed and user accepted.** [Closure and migration acceptance](docs/deployment/RELEASE-STATUS.md), [backup/recovery and future development](docs/deployment/OPERATIONS.md).
 
 A research workspace for planning a PhD and recording progress. NestJS 11, Mongoose 8 and MongoDB 8 run on Node.js 24 (`^24.15.0`; `.nvmrc` selects the 24.x line). The sibling [Angular frontend](https://github.com/ouahlineomaima/phd-quest-frontend) uses the same supported runtime. The application uses email/password and Google authentication, revocable sessions and workspace-scoped research. **https://phd-quest.pages.dev is the authoritative daily research application**, backed by Render and Atlas `phd_quest_auth_production`. Local ports 4200/3000, database `phd_quest_auth_dev` and ignored development configuration remain preserved; local data is a separate recovery/development snapshot, not a source to replay over production.
@@ -12,11 +17,11 @@ A research workspace for planning a PhD and recording progress. NestJS 11, Mongo
 - Manual Sunday-start plans, objectives and tasks, atomic workload budgets and safe import merging; stable task identities, completion/reopening and exactly-once XP.
 - Daily activity, streak history, achievements and read-only dashboard summaries.
 - Goals connected to tasks across weeks, and goals connected to roadmap checkpoints.
-- Independent Level 0 Preparation Camp and configurable research years/chapters (the default has twelve research chapters); guarded management and manual progression.
+- Independent Level 0 Preparation Camp and configurable research years/levels (the default has twelve research levels); guarded management and manual progression.
 - Shared manual-control task/Focus timer, timestamp-based recovery, corrected durations and explicit exactly-once task-time application.
 - Supervisor profiles, meeting notes, preparation/follow-up actions and linked research activity.
 - Research Skill Tree, prerequisites, manual proficiency/history, evidence and targeted readiness.
-- Version-2 flexible-roadmap workspace backups with version-1 readers, validation previews and atomic restore; JSON plan/roadmap imports.
+- Flexible-roadmap workspace backups with an updated reader for V1/V2 files, validation previews and atomic restore; JSON plan/roadmap imports.
 
 Task identities are `weekId:taskId`. Derived progress never substitutes for manual goal completion, checkpoint validation, proficiency confirmation or meeting-action status. Focus application, skills and meeting actions do not automatically complete weekly tasks or award XP.
 

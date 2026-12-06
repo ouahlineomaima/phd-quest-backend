@@ -6,4 +6,4 @@ Canonical shared development configuration is in infra/. Preserve the existing e
 
 ## Help & Guide maintenance
 
-Every feature, bug fix and UX change requires a Help & Guide impact assessment against the actual application, including API contracts and backup compatibility. Update affected in-app instructions, workflows, examples and ChatGPT prompts in the same implementation cycle. Every implementation report must state **Help & Guide impact** and list documentation updated, or justify why no update is necessary. Do not document unsupported/deferred functionality as available.
+Every feature, bug fix and UX change requires a Help & Guide impact assessment against the actual application, including API contracts and backup compatibility. Update affected in-app instructions, workflows, examples and AI agent prompts in the same implementation cycle. Every implementation report must state **Help & Guide impact** and list documentation updated, or justify why no update is necessary. Do not document unsupported/deferred functionality as available.
