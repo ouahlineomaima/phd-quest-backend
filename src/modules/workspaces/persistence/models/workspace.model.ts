@@ -7,7 +7,7 @@ export const WORKSPACE_COLLECTIONS = ['workspaces', 'workspace_memberships'] as 
 const options = { timestamps: true, strict: 'throw' as const, autoCreate: false, autoIndex: false };
 export const workspaceSchema = new Schema<WorkspaceRecord>(
   {
-    name: { type: String, required: true, minlength: 11, maxlength: 110 },
+    name: { type: String, required: true, minlength: 1, maxlength: 110 },
     type: { type: String, enum: Object.values(WorkspaceType), required: true, immutable: true },
     createdBy: { type: Schema.Types.ObjectId, required: true, immutable: true },
   },

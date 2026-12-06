@@ -1,8 +1,9 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { AuthClock, AuthSettings } from '../../../../auth/auth-settings';
 import { registrationAllowed } from '../../../../auth/registration-policy';
 import { UsersRepository } from '../../../users/persistence/repositories/users.repository';
+import { publicUser } from '../../../users/persistence/repositories/users.repository';
 import { UserStatus } from '../../../users/persistence/enums/user-status.enum';
 import { AuthEmailService } from '../../../email/business/services/auth-email';
 import { AuthRepository } from '../../persistence/repositories/auth.repository';
@@ -37,6 +38,23 @@ export class AuthService {
     private readonly workspaces: WorkspacesService,
     private readonly settings: AuthSettings,
   ) {}
+  updateProfile(identity: AuthenticatedIdentity, displayName: string, expected: string) {
+    return this.repository.transaction(async (tx) => {
+      await this.sessions.validateInside(identity, tx);
+      const saved = await this.users.rename(identity.userId, expected, displayName, tx);
+      if (!saved)
+        throw new ConflictException(
+          'The display name changed. Reload the account page before saving again.',
+        );
+      return { user: publicUser(saved) };
+    });
+  }
+  updateWorkspace(identity: AuthenticatedIdentity, name: string, expected: string) {
+    return this.repository.transaction(async (tx) => {
+      await this.sessions.validateInside(identity, tx);
+      return this.workspaces.rename(identity, name, expected, tx);
+    });
+  }
   async me(identity: AuthenticatedIdentity) {
     return {
       user: identity.user,

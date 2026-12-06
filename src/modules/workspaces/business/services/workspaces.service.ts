@@ -3,6 +3,7 @@ import {
   Injectable,
   UnauthorizedException,
   InternalServerErrorException,
+  ConflictException,
 } from '@nestjs/common';
 import { ClientSession, Types } from 'mongoose';
 import { UsersRepository } from '../../../users/persistence/repositories/users.repository';
@@ -37,6 +38,31 @@ export class WorkspacesService {
     private readonly repository: WorkspacesRepository,
     private readonly users: UsersRepository,
   ) {}
+  async rename(
+    identity: AuthenticatedIdentity,
+    name: string,
+    expected: string,
+    session: ClientSession,
+  ) {
+    const context = await this.resolve(identity, session);
+    if (
+      !(await this.repository.fenceAuthorization(context.workspaceId, context.userId, session))
+        .modifiedCount
+    )
+      workspaceDenied();
+    const saved = await this.repository.rename(
+      context.workspaceId,
+      context.userId,
+      expected,
+      name,
+      session,
+    );
+    if (!saved)
+      throw new ConflictException(
+        'The workspace name changed. Reload the account page before saving again.',
+      );
+    return { ...context.workspace, name: saved.name };
+  }
   async ensurePersonal(userId: Types.ObjectId, session: ClientSession) {
     if (!session?.inTransaction())
       throw new InternalServerErrorException(

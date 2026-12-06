@@ -31,3 +31,23 @@ export class ReauthenticateDto {
 export class GoogleStartDto {
   @IsOptional() @IsIn(['/', '/auth/complete']) returnPath?: string;
 }
+export class ProfileNameDto {
+  @Transform(({ value }: TransformFnParams): unknown =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @Length(1, 100)
+  @Matches(/\S/)
+  displayName!: string;
+  @IsString() @Length(1, 100) expectedDisplayName!: string;
+}
+export class WorkspaceNameDto {
+  @Transform(({ value }: TransformFnParams): unknown =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @Length(1, 110)
+  @Matches(/\S/)
+  name!: string;
+  @IsString() @Length(1, 110) expectedName!: string;
+}
