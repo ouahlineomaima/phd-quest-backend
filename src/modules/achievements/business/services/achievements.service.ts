@@ -10,6 +10,7 @@ import { ApplicationClock } from '../../../../common/application-clock';
 import { GamificationService } from '../../../gamification/business/services/gamification.service';
 import { GamificationSummaryDto } from '../../../gamification/api/dtos/gamification-summary.dto';
 import { AchievementsRepository } from '../../persistence/repositories/achievements.repository';
+import { achievementProgress } from './achievement-progress';
 @Injectable()
 export class AchievementsService {
   constructor(
@@ -54,10 +55,24 @@ export class AchievementsService {
   read(research: ResearchContext = missingResearchScope()) {
     requireResearchScope(research);
 
-    return this.connection.transaction((session) => this.list(session, research), {
-      readConcern: { level: 'snapshot' },
-      readPreference: 'primary',
-    });
+    return this.connection.transaction(
+      async (session) => {
+        const records = await this.list(session, research);
+        if (records.every((record) => record.unlockedAt)) return records;
+        const facts = await this.repository.evidence(session, research);
+        const summary = await this.gamification.summary(session, undefined, research);
+        return records.map((record) => ({
+          ...record,
+          ...(!record.unlockedAt
+            ? { progress: achievementProgress(record.code, facts, summary) }
+            : {}),
+        }));
+      },
+      {
+        readConcern: { level: 'snapshot' },
+        readPreference: 'primary',
+      },
+    );
   }
   async evaluateCurrent(
     session: ClientSession,
