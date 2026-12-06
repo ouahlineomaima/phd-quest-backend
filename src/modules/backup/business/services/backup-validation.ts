@@ -918,6 +918,9 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         'applicationMode',
         'actualMinutesBefore',
         'actualMinutesAfter',
+        'break',
+        'breakPolicy',
+        'breakNotifiedAt',
       ],
       'focusSessions',
     );
@@ -944,6 +947,9 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         'heartbeatSequence',
         'recovered',
         'timerPolicy',
+        'break',
+        'breakPolicy',
+        'breakNotifiedAt',
       ].some((key) => Object.hasOwn(row, key))
     )
       invalid('focusSessions', 'Lifecycle metadata requires a complete timer state.');

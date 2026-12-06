@@ -1,5 +1,17 @@
 import type { Types } from 'mongoose';
 import type { FocusMode, FocusCompletion, FocusState, FocusKind } from '../enums/focus.enums';
+export interface FocusBreak {
+  breakId: string;
+  policy: 'target';
+  targetSeconds: number;
+  state: FocusState;
+  startedAt: Date;
+  endedAt: Date | null;
+  confirmedMilliseconds: number;
+  intervalStartedAt: Date | null;
+  lastChangedAt: Date;
+  notifiedAt?: Date;
+}
 export interface FocusSession {
   workspaceId?: Types.ObjectId;
   userId?: Types.ObjectId;
@@ -35,4 +47,7 @@ export interface FocusSession {
   applicationMode?: 'task-actual';
   actualMinutesBefore?: number;
   actualMinutesAfter?: number;
+  break?: FocusBreak;
+  breakPolicy?: 'target';
+  breakNotifiedAt?: Date;
 }

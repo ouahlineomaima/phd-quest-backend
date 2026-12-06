@@ -22,6 +22,10 @@ export class StartFocusDto {
 export class FocusCommandDto {
   @IsOptional() @IsUUID('4') ownerId?: string;
 }
+export class StartBreakDto {
+  @IsUUID('4') breakId!: string;
+  @IsInt() @Min(300) @Max(900) targetSeconds!: number;
+}
 export class FocusHeartbeatDto {
   @IsUUID('4') ownerId!: string;
   @IsUUID('4') ownerToken!: string;
