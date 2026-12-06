@@ -9,6 +9,7 @@ import {
   IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
   ValidateIf,
 } from 'class-validator';
@@ -25,6 +26,16 @@ export class SaveFocusSessionDto {
   @IsIn(Object.values(FocusCompletion)) completionType!: FocusCompletion;
 }
 export class FocusHistoryQuery {
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsString()
+  @MaxLength(160)
+  search?: string;
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsIn(['all', 'saved', 'applied', 'discarded'])
+  status?: 'all' | 'saved' | 'applied' | 'discarded';
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsIn(['all', 'independent', 'linked'])
+  source?: 'all' | 'independent' | 'linked';
   @ValidateIf((_o, v) => v !== undefined)
   @Type(() => Number)
   @IsInt()

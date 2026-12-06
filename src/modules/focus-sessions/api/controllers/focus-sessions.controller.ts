@@ -165,7 +165,7 @@ export class FocusSessionsController {
     @Query() query: FocusHistoryQuery,
     @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
   ) {
-    return this.service.history(query.page, query.limit, research);
+    return this.service.history(query.page, query.limit, research, query);
   }
   @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
   @RequirePermissions(WorkspacePermission.FOCUS_READ)
