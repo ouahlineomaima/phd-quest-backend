@@ -1,5 +1,6 @@
 {
   "typescript": [
+    "src/modules/activity/**/*.ts",
     "src/modules/research-initialization/**/*.ts",
     "src/modules/focus-sessions/{api/**/*.ts,business/**/*.ts,persistence/**/*.ts}",
     "src/common/{api-exception.filter,request-logging,request-context,safe-error-diagnostic,configure-api}.ts",
@@ -34,6 +35,7 @@
   ],
   "templates": [],
   "javascript": [
+    "test/activity/*.cjs",
     "scripts/start-production.cjs",
     "scripts/scan-outgoing.cjs",
     "test/production/*.cjs",

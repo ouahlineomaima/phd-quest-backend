@@ -359,6 +359,6 @@ const services = [
       inject: [AuthClock],
     },
   ],
-  exports: [...repositories, ...services, MongooseModule],
+  exports: [...repositories, ...services, MongooseModule, ApplicationClock],
 })
 export class ResearchPersistenceModule {}

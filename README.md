@@ -93,6 +93,10 @@ Retain original phd_quest, the external volume, stopped legacy writers and all p
 
 ## Feature references
 
+[Activity API, historical coverage and Part 2 handoff](docs/feature-3.14/ACTIVITY-API.md)
+documents the read-only Streak Calendar / Activity Heatmap backend. No Activity frontend
+or production rollout is included in Part 1.
+
 Unified Goals use optional strict Weekly/Monthly scopes and unrestricted Research scope in the existing collection. Legacy goals remain unrestricted; weekly objectives migrate explicitly with deterministic source mappings, preserved validation and no new rewards. Native planning uses one goal selector and atomic promotion/rescheduling review. Legacy JSON `objectives` remains the v1 transport for Weekly Goal titles. See the weekly-plan, research-progress and backup guides below for API and recovery policies.
 
 [Weekly plans](docs/WEEKLY_PLANS.md), [task progress/XP](docs/TASK_PROGRESS.md), [connected research](docs/RESEARCH_PROGRESS.md), [roadmap import](docs/ROADMAP_IMPORT.md), [Focus](docs/FOCUS.md), [meetings](docs/SUPERVISOR-MEETINGS.md), [skills](docs/RESEARCH-SKILLS.md), [backup](docs/BACKUP.md), [concurrency/security](docs/STAGE1-SAFETY.md), [typed domains and identity policy](docs/STAGE2-ARCHITECTURE.md), [facades, diagnostics and accessibility](docs/STAGE3.md). Historical phase documents describe their executed scope; current commands are maintained in the verification guide.
