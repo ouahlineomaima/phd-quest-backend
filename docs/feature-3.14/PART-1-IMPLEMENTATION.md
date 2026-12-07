@@ -53,3 +53,14 @@ advertised yet.
 
 Local commits only. No push, production PR, deployment or migration is authorized or
 performed. Feature 3.13 remains closed locally; Feature 3.14 Part 2 is not implemented.
+
+## Final Feature 3.14 closure — user accepted
+
+The preceding record describes backend Part 1 at implementation. Frontend Part 2, final
+heatmap/calendar spacing and profile navigation refinements are now completed and manually
+accepted by the user. Feature 3.14 is **closed locally**. Its accepted verification evidence
+is reused without another test run. Production remains unchanged and publication deferred.
+
+The user approves local closure commits, including the shared rule requiring explicit
+approval before commits or publication. Feature 3.15 must remain uncommitted until separately
+approved. No push, PR, merge, deployment or migration is authorized by this closure.
