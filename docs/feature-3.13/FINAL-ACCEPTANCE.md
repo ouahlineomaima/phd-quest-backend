@@ -34,8 +34,7 @@ Closure reuses the existing review evidence and runs targeted roadmap/break/achi
 account/production-boundary checks on owned synthetic databases or mocks. The final result
 is recorded below after execution; no production database or live provider is tested.
 
-Known/deferred: platform-independent **AI Agent Toolkit content refinement in the next
-feature** (ChatGPT as an example); password changes/permanent deletion in **Personal Settings
+Known/deferred: password changes/permanent deletion in **Personal Settings
 & Customization**; skill/category restoration and atomic bulk ordering remain unsupported;
 physical screen-reader/live-provider retesting is unexecuted. Previously documented security,
 restricted-beta and recovery limitations remain. No new security audit result is invented.
@@ -62,3 +61,15 @@ databases, provider secrets and the production database remain preserved.
 
 Runtime/source/configuration behavior is unchanged by backend consolidation. Publication,
 merge and deployment require separate approval; local commits alone do not release Feature 3.13.
+
+## Final closure refinement - 7 December 2026
+
+The frontend completed the full AI Agent Toolkit prompt/content audit. Platform-specific assumptions were removed; ChatGPT is an example alongside compatible agents. Prompt intent, ordered structure, JSON contracts and copy behavior remain preserved. This item is completed and removed from deferred work. Backend source/configuration and databases are unchanged.
+
+Feature 3.13 is closed locally. Production deployment is intentionally deferred. Continue development on main with local commits; no push, production PR, merge or deployment until explicit approval for those actions. The earlier upgrade runbook is preparation only.
+
+Frontend refinement evidence: five content/contract checks, six focused Node results,
+two synthetic browser groups, production build and configured lint pass. Backend changes
+are documentation only; existing backend verification is reused. Changed-file formatting
+and whitespace checks pass in both repositories. No full suite, live-provider test,
+production operation or migration was repeated.

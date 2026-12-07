@@ -5,7 +5,7 @@ Production at **https://phd-quest.pages.dev**, Render `phd-quest-api` and Atlas 
 ## Deploy reviewed application changes
 
 1. Develop in the existing canonical repositories on `main`. Keep `.env*`, `.artifacts`, credentials, research exports, receipts and keys ignored. Use the Node/lockfile versions and the affected checks; do not run production data tests.
-2. Fetch `origin/main` and `origin/production`, verify ancestry and review outgoing commits for secrets/private artifacts. Push `main` without rewriting history, then open a `main` → `production` PR. Review/merge separately; do not reset production to main merely because production has merge commits.
+2. Only after explicit approval for publication, fetch `origin/main` and `origin/production`, verify ancestry and review outgoing commits for secrets/private artifacts. Push `main` without rewriting history only if approved; create a separately approved `main` → `production` PR. Review/merge separately; do not reset production to main merely because production has merge commits.
 3. Pages deploys the approved frontend `production` commit with its existing Git integration. Render uses the backend `production` branch, `npm ci --include=dev && npm run build`, then `npm run start:prod`; `render.yaml` disables automatic deploys, so deploy the approved revision manually. Keep production environment values and the database identity unchanged. Deployment never runs migration, restore or research initialization.
 4. Check `/api/health` through Pages and the direct Render health endpoint, then perform a short real-user acceptance check. A sleeping Render service may take time to start. Do not automatically replay a timed-out mutation; inspect current state first. Never use copied user sessions for checks.
 
@@ -37,3 +37,7 @@ Keep `phd-quest_mongo_data`, `rs0`, the local databases, ignored provider config
 ## Feature 3.13 release precautions
 
 All reviews are locally accepted. Follow the [upgrade runbook](../feature-3.13/UPGRADE.md) for backend-first deployment, fresh full-account recovery proof, explicit per-workspace roadmap conversion and incompatible older-backend rollback restrictions. Startup creates additive collections/indexes but never converts research on boot. No release, live preflight or conversion is implied by this documentation.
+
+## Current release policy - 7 December 2026
+
+Feature 3.13 is closed locally, including the AI Agent Toolkit content refinement. Production deployment is intentionally deferred. Continue development on main with local commits; no push, production PR, merge or deployment until explicit approval for those actions. The deployment steps above are a future approved procedure, not standing publication authorization.

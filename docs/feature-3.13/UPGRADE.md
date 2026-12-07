@@ -1,5 +1,7 @@
 # Feature 3.13 — production upgrade and rollback precautions
 
+**Current policy - 7 December 2026:** Feature 3.13 is closed locally. Continue development on main. Production deployment, production PR creation, publication and merging remain intentionally deferred until explicit approval. This runbook does not authorize execution.
+
 Prepared 6 December 2026. All ten reviews are accepted **locally**. This is an operator
 runbook for a separately approved release, not an executed migration/deployment record.
 Production remains authoritative at `https://phd-quest.pages.dev`, Render `phd-quest-api`,
