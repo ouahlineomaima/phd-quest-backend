@@ -93,6 +93,11 @@ Retain original phd_quest, the external volume, stopped legacy writers and all p
 
 ## Feature references
 
+[Resource Manager backend](docs/feature-3.15/RESOURCES.md) documents categories, URLs,
+task/goal associations, additive weekly imports, optional backup sections and the
+frontend handoff. Feature 3.15 is local backend work awaiting approval; no production
+release or real-data migration is authorized.
+
 [Activity API, historical coverage and Part 2 handoff](docs/feature-3.14/ACTIVITY-API.md)
 documents the read-only Streak Calendar / Activity Heatmap backend. No Activity frontend
 or production rollout is included in Part 1.

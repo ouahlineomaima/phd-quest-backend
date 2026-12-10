@@ -1,4 +1,5 @@
 import type { Types } from 'mongoose';
+import type { ResourceImportDto } from '../../../resources/api/dtos/resource-import.dto';
 import type { Priority, TaskStatus } from '../enums/task.enums';
 
 export interface TaskInput {
@@ -21,6 +22,7 @@ export interface WeeklyPlanInput {
   objectives: string[];
   tasks: TaskInput[];
   notes?: string;
+  resourceImport?: ResourceImportDto;
 }
 export interface StoredTask extends TaskInput {
   objectiveId?: string | null;
@@ -39,7 +41,7 @@ export interface WeeklyObjective {
   firstValidatedAt: Date | null;
   importKey?: string;
 }
-export interface WeeklyPlanRecord extends Omit<WeeklyPlanInput, 'tasks'> {
+export interface WeeklyPlanRecord extends Omit<WeeklyPlanInput, 'tasks' | 'resourceImport'> {
   // Projections may be unpersisted; the storage schema requires this immutable field.
   workspaceId?: Types.ObjectId;
 

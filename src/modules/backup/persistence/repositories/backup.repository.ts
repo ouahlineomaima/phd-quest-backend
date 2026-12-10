@@ -10,6 +10,11 @@ import {
 } from '../../../../database/research-scope';
 import type { ResearchContext } from '../../../../database/research-scope';
 import { FOCUS_MODEL } from '../../../focus-sessions/persistence/models/focus-session.model';
+import {
+  RESOURCE_CATEGORY_MODEL,
+  RESOURCE_MODEL,
+  RESOURCE_LINK_MODEL,
+} from '../../../resources/persistence/models/resource.model';
 import { FocusState } from '../../../focus-sessions/persistence/enums/focus.enums';
 import {
   freezeBreak,
@@ -48,6 +53,9 @@ import { ROADMAP_STATE_MODEL } from '../../../roadmap/persistence/models/roadmap
 import { GOAL_MODEL } from '../../../goals/persistence/models/goal.model';
 import { ACHIEVEMENT_MODEL } from '../../../achievements/persistence/models/achievement.model';
 const MODELS: Record<BackupSection, string> = {
+  resourceCategories: RESOURCE_CATEGORY_MODEL,
+  resources: RESOURCE_MODEL,
+  resourceLinks: RESOURCE_LINK_MODEL,
   weeklyPlans: WEEKLY_PLAN_MODEL,
   xpTransactions: XP_TRANSACTION_MODEL,
   dailyActivity: DAILY_ACTIVITY_MODEL,

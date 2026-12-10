@@ -114,6 +114,14 @@ export class PlanningReferencesRepository {
         projection: { _id: 1 },
       });
   }
+  removeResourceLinks(refs: string[], session: ClientSession, research: ResearchContext) {
+    requireResearchTransaction(session);
+    return this.connection
+      .collection('resource_links')
+      .deleteMany(researchFilter(research, { targetType: 'task', targetRef: { $in: refs } }), {
+        session,
+      });
+  }
   async migrate(
     oldRef: string,
     newRef: string,
@@ -122,6 +130,14 @@ export class PlanningReferencesRepository {
   ) {
     requireResearchScope(research);
     requireResearchTransaction(session);
+
+    await this.connection
+      .collection('resource_links')
+      .updateMany(
+        researchFilter(research, { targetType: 'task', targetRef: oldRef }),
+        { $set: { targetRef: newRef } },
+        { session },
+      );
 
     const now = new Date();
     await this.connection.collection('goals').updateMany(

@@ -26,6 +26,7 @@ import { validateFocus } from '../../../focus-sessions/business/services/focus-v
 import { validateTimerBackup } from '../../../focus-sessions/business/services/focus-backup-validation';
 import { validateSkillsBackup } from '../../../research-skills/business/services/skills-backup-validation';
 import { validateMeetingBackup } from '../../../supervisor-meetings/business/services/meeting-backup-validation';
+import { validateResourcesBackup } from '../../../resources/business/services/resource-backup-validation';
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { plainToInstance } from 'class-transformer';
@@ -1039,5 +1040,6 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         const [alias, checkpointId] = link.sourceId.split(':');
         checkpointContext(Number(alias), checkpointId, link.checkpointIdentity, link.levelId);
       }
+  validateResourcesBackup(data, end);
   return file as unknown as LegacyBackupFile;
 }

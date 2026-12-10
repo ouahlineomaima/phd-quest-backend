@@ -81,5 +81,11 @@ export function remapBackup(input: LegacyBackupFile): LegacyBackupFile {
       if (link.checkpointIdentity) link.checkpointIdentity = generation(link.checkpointIdentity);
     }
   }
+  for (const resource of file.data.resources ?? [])
+    resource.categoryId = root('resourceCategories', resource.categoryId);
+  for (const link of file.data.resourceLinks ?? []) {
+    link.resourceId = root('resources', link.resourceId);
+    if (link.targetType === 'goal') link.targetRef = root('goals', link.targetRef);
+  }
   return file;
 }

@@ -41,6 +41,13 @@ import { ResearchPreviewService } from './research-preview.service';
 import { ResearchInitializationRepository } from '../modules/research-initialization/persistence/repositories/research-initialization.repository';
 import { ResearchInitializationService } from '../modules/research-initialization/business/services/research-initialization.service';
 import { ACTIVITY_COLLECTIONS } from './research-scope';
+import {
+  RESOURCE_INDEXES,
+  RESOURCE_MODELS,
+} from '../modules/resources/persistence/models/resource.model';
+import { ResourcesRepository } from '../modules/resources/persistence/repositories/resources.repository';
+import { ResourcesService } from '../modules/resources/business/services/resources.service';
+import { ResourceImportService } from '../modules/resources/business/services/resource-import.service';
 import { Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { InjectConnection, MongooseModule } from '@nestjs/mongoose';
@@ -85,6 +92,7 @@ import { RoadmapService } from '../modules/roadmap/business/services/roadmap.ser
 import { ResearchSkillsService } from '../modules/research-skills/business/services/research-skills.service';
 import { MeetingsService } from '../modules/supervisor-meetings/business/services/meetings.service';
 export const RESEARCH_MODELS = [
+  ...RESOURCE_MODELS,
   { name: WEEKLY_PLAN_MODEL, schema: weeklyPlanSchema },
   { name: GOAL_MODEL, schema: goalSchema },
   { name: ROADMAP_MODEL, schema: roadmapSchema },
@@ -156,6 +164,7 @@ const controlSchema = new Schema(
   { collection: '_application_control', strict: 'throw', autoCreate: false, autoIndex: false },
 );
 export const CORE_INDEXES = [
+  ...RESOURCE_INDEXES,
   {
     collection: 'roadmap_state',
     key: { workspaceId: 1 },
@@ -296,6 +305,7 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
   }
 }
 const repositories = [
+  ResourcesRepository,
   WeeklyPlansRepository,
   PlanningReferencesRepository,
   GoalsRepository,
@@ -304,6 +314,8 @@ const repositories = [
   MeetingsRepository,
 ];
 const services = [
+  ResourceImportService,
+  ResourcesService,
   RoadmapManagementService,
   WeeklyPlansService,
   WeeklyPlanningService,

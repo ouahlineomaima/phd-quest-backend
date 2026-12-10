@@ -1,4 +1,6 @@
 import { Transform, Type } from 'class-transformer';
+import { IsObject } from 'class-validator';
+import { ResourceImportDto } from '../../../resources/api/dtos/resource-import.dto';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -39,6 +41,11 @@ export class ImportTaskDto implements TaskInput {
 }
 
 export class ImportPlanDto implements WeeklyPlanInput {
+  @ValidateIf((_object, value) => value !== undefined)
+  @ValidateNested()
+  @Type(() => ResourceImportDto)
+  @IsObject()
+  resourceImport?: ResourceImportDto;
   @Equals(1) schemaVersion!: 1;
   @IsString() @Matches(datePattern) weekId!: string;
   @IsString() @Matches(datePattern) startDate!: string;
@@ -46,7 +53,7 @@ export class ImportPlanDto implements WeeklyPlanInput {
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(160) title!: string;
   @Transform(({ value }: { value: unknown }) =>
     Array.isArray(value)
-      ? value.map((item) => (typeof item === 'string' ? item.trim() : item))
+      ? value.map((item: unknown) => (typeof item === 'string' ? item.trim() : item))
       : value,
   )
   @IsArray()

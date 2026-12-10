@@ -115,6 +115,12 @@ export class WeeklyPlansService {
 
     const plan = validatePlan(input);
     const exists = await this.repository.exists(plan.weekId, research);
+    const connected = plan.resourceImport
+      ? await this.planner.preview(
+          { requestId: randomUUID(), kind: 'import', importedPlan: plan },
+          research,
+        )
+      : undefined;
     const total = (tasks: WeeklyPlanInput['tasks']) => ({
       taskCount: tasks.length,
       estimatedMinutes: tasks.reduce((sum, task) => sum + task.estimatedMinutes, 0),
@@ -122,12 +128,16 @@ export class WeeklyPlansService {
     });
     return {
       plan,
+      resourceImport: connected?.resourceImport ?? null,
       totals: total(plan.tasks),
       days: calendarDates(plan.startDate).map((date) => ({
         date,
         ...total(plan.tasks.filter((task) => task.date === date)),
       })),
-      canImport: !exists && total(plan.tasks).estimatedMinutes <= DEFAULT_WEEKLY_CAPACITY,
+      canImport:
+        !exists &&
+        total(plan.tasks).estimatedMinutes <= DEFAULT_WEEKLY_CAPACITY &&
+        (!connected || connected.canConfirm),
       conflicts: exists
         ? [
             {
@@ -146,7 +156,11 @@ export class WeeklyPlansService {
                   'Review this import with the planning merge editor and explicitly increase capacity or adjust pending estimates.',
               },
             ]
-          : [],
+          : (connected?.issues.map((issue) => ({
+              code: issue.code,
+              field: issue.id,
+              message: issue.message,
+            })) ?? []),
     };
   }
 }

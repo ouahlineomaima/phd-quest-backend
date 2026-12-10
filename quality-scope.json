@@ -1,5 +1,9 @@
 {
   "typescript": [
+    "src/modules/resources/**/*.ts",
+    "src/modules/weekly-plans/api/dtos/import-plan.dto.ts",
+    "src/modules/weekly-plans/business/services/plan-validation.ts",
+    "src/modules/research-initialization/**/*.ts",
     "src/modules/activity/**/*.ts",
     "src/modules/research-initialization/**/*.ts",
     "src/modules/focus-sessions/{api/**/*.ts,business/**/*.ts,persistence/**/*.ts}",
@@ -35,6 +39,7 @@
   ],
   "templates": [],
   "javascript": [
+    "test/resources/*.cjs",
     "test/activity/*.cjs",
     "scripts/start-production.cjs",
     "scripts/scan-outgoing.cjs",

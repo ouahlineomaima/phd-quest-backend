@@ -14,6 +14,11 @@ import { goalSchema } from '../../../goals/persistence/models/goal.model';
 import { achievementSchema } from '../../../achievements/persistence/models/achievement.model';
 import { focusSessionSchema } from '../../../focus-sessions/persistence/models/focus-session.model';
 import {
+  resourceCategorySchema,
+  resourceSchema,
+  resourceLinkSchema,
+} from '../../../resources/persistence/models/resource.model';
+import {
   supervisorSchema,
   meetingSchema,
 } from '../../../supervisor-meetings/persistence/models/meeting.model';
@@ -23,6 +28,9 @@ import {
   skillTreeStateSchema,
 } from '../../../research-skills/persistence/models/research-skill.model';
 const schemas: Record<BackupSection, Schema> = {
+  resourceCategories: resourceCategorySchema,
+  resources: resourceSchema,
+  resourceLinks: resourceLinkSchema,
   weeklyPlans: weeklyPlanSchema,
   xpTransactions: xpTransactionSchema,
   dailyActivity: dailyActivitySchema,

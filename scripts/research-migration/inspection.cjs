@@ -180,6 +180,32 @@ function graph(rows) {
     }
   }
   unique(allEvents, 'duplicate-activity-event');
+  const resourceRows = (name) =>
+    (rows[name] ?? []).map((row) => {
+      const {
+        _id,
+        workspaceId: _workspace,
+        userId: _user,
+        editVersion: _edit,
+        __v: _version,
+        ...fields
+      } = row;
+      return JSON.parse(JSON.stringify({ ...fields, id: id(_id) }));
+    });
+  try {
+    require('../../dist-auth/modules/resources/business/services/resource-backup-validation').validateResourcesBackup(
+      {
+        resourceCategories: resourceRows('resource_categories'),
+        resources: resourceRows('resources'),
+        resourceLinks: resourceRows('resource_links'),
+        weeklyPlans: resourceRows('weekly_plans'),
+        goals: resourceRows('goals'),
+      },
+      new Date().toISOString(),
+    );
+  } catch {
+    check(false, 'resource-relationship-integrity');
+  }
   return { defects, warnings };
 }
 function binding(rows, selected) {

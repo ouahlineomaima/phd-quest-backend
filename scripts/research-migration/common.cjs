@@ -10,6 +10,9 @@ const CORE = [
   'skill_tree_state',
   'supervisors',
   'supervisor_meetings',
+  'resource_categories',
+  'resources',
+  'resource_links',
 ];
 const ACTIVITY = ['focus_sessions', 'xp_transactions', 'daily_activity', 'achievements'];
 const RESEARCH = [...CORE, ...ACTIVITY];

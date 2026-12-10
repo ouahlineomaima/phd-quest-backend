@@ -2,6 +2,11 @@ import type {
   WeeklyPlanRecord,
   StoredTask,
 } from '../../../weekly-plans/persistence/interfaces/weekly-plan.interface';
+import type {
+  ResourceCategory,
+  ResourceRecord,
+  ResourceLink,
+} from '../../../resources/persistence/interfaces/resource.interface';
 import type { XpTransaction } from '../../../gamification/persistence/interfaces/xp-transaction.interface';
 import type {
   DailyActivityRecord,
@@ -32,6 +37,9 @@ export type BackupRecord<T> = Serialized<
   Omit<T, '_id' | 'editVersion' | 'userId' | 'workspaceId'>
 > & { id: string };
 export interface BackupRecords {
+  resourceCategories: BackupRecord<ResourceCategory>;
+  resources: BackupRecord<ResourceRecord>;
+  resourceLinks: BackupRecord<ResourceLink>;
   weeklyPlans: BackupRecord<WeeklyPlanRecord>;
   xpTransactions: BackupRecord<XpTransaction>;
   dailyActivity: BackupRecord<DailyActivityRecord>;
@@ -50,6 +58,9 @@ export type BackupData = { [K in keyof BackupRecords]: BackupRecords[K][] };
 export type BackupTask = Serialized<StoredTask>;
 export type BackupEvent = Serialized<ActivityEvent>;
 export const BACKUP_SECTIONS = [
+  'resourceCategories',
+  'resources',
+  'resourceLinks',
   'weeklyPlans',
   'xpTransactions',
   'dailyActivity',
@@ -66,6 +77,9 @@ export const BACKUP_SECTIONS = [
 ] as const;
 export type BackupSection = (typeof BACKUP_SECTIONS)[number];
 export const OPTIONAL_BACKUP_SECTIONS = [
+  'resourceCategories',
+  'resources',
+  'resourceLinks',
   'roadmapState',
   'focusSessions',
   'supervisors',

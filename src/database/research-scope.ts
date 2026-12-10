@@ -19,6 +19,9 @@ export const CORE_COLLECTIONS = [
   'skill_tree_state',
   'supervisors',
   'supervisor_meetings',
+  'resource_categories',
+  'resources',
+  'resource_links',
   '_application_control',
 ] as const;
 export const ACTIVITY_COLLECTIONS = [

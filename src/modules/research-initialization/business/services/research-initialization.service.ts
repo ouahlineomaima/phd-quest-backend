@@ -3,6 +3,7 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
 import type { ClientSession } from 'mongoose';
 import { ApplicationClock } from '../../../../common/application-clock';
+import { ResourcesService } from '../../../resources/business/services/resources.service';
 import { ResearchWriteService } from '../../../../database/research-write.service';
 import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
 import type { ResearchContext } from '../../../../database/research-scope';
@@ -16,6 +17,7 @@ export const INITIALIZATION_PERMISSIONS = [
   WorkspacePermission.ROADMAP_UPDATE,
   WorkspacePermission.SKILL_INITIALIZE,
   WorkspacePermission.ACHIEVEMENT_EVALUATE,
+  WorkspacePermission.RESOURCE_MANAGE,
 ] as const;
 @Injectable()
 export class ResearchInitializationService {
@@ -27,6 +29,7 @@ export class ResearchInitializationService {
     private readonly skills: ResearchSkillsService,
     private readonly achievements: AchievementsRepository,
     private readonly clock: ApplicationClock,
+    private readonly resources: ResourcesService,
   ) {}
   private async view(session: ClientSession, context: ResearchContext) {
     const state = await this.repository.read(session, context);
@@ -58,6 +61,7 @@ export class ResearchInitializationService {
       await this.roadmap.initialize(at, session, context);
       await this.skills.initializeInside(session, context);
       await this.achievements.initialize(at, session, context);
+      await this.resources.initializeCategoriesInside(session, context);
       await this.repository.mark(at, 'explicit', session, context);
       return this.view(session, context);
     });
