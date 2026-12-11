@@ -21,6 +21,7 @@ export interface GoalRecord {
   status: GoalStatus;
   targetDate: string | null;
   relatedWeekId: string | null;
+  relatedRoadmapLevelId?: string | null;
   relatedRoadmapLevel: number | null;
   completedAt: Date | null;
   firstCompletedAt: Date | null;

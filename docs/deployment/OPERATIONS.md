@@ -1,11 +1,13 @@
 # Production operations
 
+Feature 4 closure update: B4/B5 passed; no production release or configuration change is executed. The owner accepts a current application research export as temporary limited coverage for this release; full operational backup tooling remains deferred and its integrity is not verified. Do not replay migration or substitute a research export. Exact approved future deployment/configuration and rollback instructions: [release closure](../feature-4/RELEASE-CLOSURE.md).
+
 Production at **https://phd-quest.pages.dev**, Render `phd-quest-api` and Atlas `phd_quest_auth_production` is authoritative. [Feature 3.12 acceptance](RELEASE-STATUS.md) records deployment, migration and manual checks. Local `phd_quest` and `phd_quest_auth_dev` remain protected recovery sources, with the existing MongoDB volume, keys, evidence and ignored development configuration retained.
 
 ## Deploy reviewed application changes
 
 1. Develop in the existing canonical repositories on `main`. Keep `.env*`, `.artifacts`, credentials, research exports, receipts and keys ignored. Use the Node/lockfile versions and the affected checks; do not run production data tests.
-2. Fetch `origin/main` and `origin/production`, verify ancestry and review outgoing commits for secrets/private artifacts. Push `main` without rewriting history, then open a `main` → `production` PR. Review/merge separately; do not reset production to main merely because production has merge commits.
+2. Only after explicit approval for publication, fetch `origin/main` and `origin/production`, verify ancestry and review outgoing commits for secrets/private artifacts. Push `main` without rewriting history only if approved; create a separately approved `main` → `production` PR. Review/merge separately; do not reset production to main merely because production has merge commits.
 3. Pages deploys the approved frontend `production` commit with its existing Git integration. Render uses the backend `production` branch, `npm ci --include=dev && npm run build`, then `npm run start:prod`; `render.yaml` disables automatic deploys, so deploy the approved revision manually. Keep production environment values and the database identity unchanged. Deployment never runs migration, restore or research initialization.
 4. Check `/api/health` through Pages and the direct Render health endpoint, then perform a short real-user acceptance check. A sleeping Render service may take time to start. Do not automatically replay a timed-out mutation; inspect current state first. Never use copied user sessions for checks.
 
@@ -13,7 +15,7 @@ Existing ports, runtime bindings, OAuth callback, secret names and preview isola
 
 ## Backups
 
-- **Workspace export:** Settings → Backup exports version-1 research data. Retain it privately and encrypt it when appropriate. This export is not a full account/credential/database backup. Do not exercise restore as a routine health check.
+- **Workspace export:** Settings → Backup exports V2 research data for flexible-roadmap workspaces and V1 otherwise; use the updated reader for both. Retain it privately and encrypt it when appropriate. This export is not a full account/credential/database backup. Do not exercise restore as a routine health check.
 - **Full account/research recovery:** retain the verified encrypted source and destination backups, their manifests and separate keys from the accepted migration. They are historical snapshots; ongoing production work requires fresh backups. No automatic/scheduled full-account backup job or standalone production-backup CLI is implemented.
 - **Next full production backup:** use an approved operator window and a new restricted ignored directory with separate key storage. Use a temporary production-scoped read account, validate the existing production marker/database ID and pinned identity, then use the existing `atlas-transfer.identity`/`capture` snapshot helpers for the **production database alone**. The reusable `atlas-recovery.backup`, `openBackup` and local-only `restoreVerify` helpers encrypt, checksum, authenticate decryption and verify BSON/index restoration in a new owned local rehearsal database. A reviewed operator runner is required; do not use source-to-target migration preview/transfer as a routine backup command after identities already exist in production.
 - Record snapshot time, durable record/index manifests, checksums, decryption/restore results and any legitimate concurrent activity. Preserve credentials and ownership; omit transient sessions/action tokens/rate limits from durable recovery exports. Keep hosting configuration/secrets in protected storage separately from data archives.
@@ -33,3 +35,11 @@ After acceptance and the intended recovery window, revoke temporary migration/di
 Local UI/API configuration remains 4200/3000; production secrets/Atlas URI must never be substituted into `infra/.env.auth` or local tests. Keep the old local research writer stopped by default. Use existing owned disposable test harnesses and synthetic data. Intentionally restarting the old local launcher would permit writes to a recovery/development copy, so first decide a separate development data policy; local work must never be merged back by replaying migration.
 
 Keep `phd-quest_mongo_data`, `rs0`, the local databases, ignored provider configuration, Node tools and all recovery materials intact. No new repositories/worktrees, database resets, migrations, paid resources or future feature implementations are part of closure.
+
+## Feature 3.13 release precautions
+
+All reviews are locally accepted. Follow the [upgrade runbook](../feature-3.13/UPGRADE.md) for backend-first deployment, fresh full-account recovery proof, explicit per-workspace roadmap conversion and incompatible older-backend rollback restrictions. Startup creates additive collections/indexes but never converts research on boot. No release, live preflight or conversion is implied by this documentation.
+
+## Current release policy - 7 December 2026
+
+Feature 3.13 is closed locally, including the AI Agent Toolkit content refinement. Production deployment is intentionally deferred. Continue development on main with local commits; no push, production PR, merge or deployment until explicit approval for those actions. The deployment steps above are a future approved procedure, not standing publication authorization.

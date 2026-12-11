@@ -130,7 +130,20 @@ test(
     await t.test(
       'repeated initialization preserves customized records, proficiency and manually confirmed history',
       async () => {
-        ok(await a.client.request('/roadmap/0', { title: 'My independent preparation' }, patch));
+        const structure = ok(await a.client.request('/roadmap/structure'));
+        const preparation = structure.levels.find((level) => level.levelNumber === 0);
+        ok(
+          await a.client.request('/roadmap/commands', {
+            revision: structure.revision,
+            command: {
+              type: 'edit-level',
+              levelId: preparation.id,
+              title: 'My independent preparation',
+              description: preparation.description,
+            },
+          }),
+          201,
+        );
         let skill = ok(await a.client.request('/research-skills')).skills[0];
         skill = ok(
           await a.client.request(
@@ -145,12 +158,21 @@ test(
           201,
         );
         ok(await a.client.request('/goals/' + goal.id + '/complete', {}, patch));
+        const current = ok(await a.client.request('/roadmap/structure'));
         ok(
-          await a.client.request(
-            '/roadmap/0/checkpoints/research-environment-ready',
-            { completed: true, evidence: 'Explicit confirmation' },
-            patch,
-          ),
+          await a.client.request('/roadmap/commands', {
+            revision: current.revision,
+            command: {
+              type: 'validate-checkpoint',
+              levelId: preparation.id,
+              checkpointIdentity: preparation.checkpoints.find(
+                (checkpoint) => checkpoint.id === 'research-environment-ready',
+              ).checkpointIdentity,
+              completed: true,
+              evidence: 'Explicit confirmation',
+            },
+          }),
+          201,
         );
         const before = await snapshot(h, a, false);
         ok(await a.client.request(path, {}), 201);
@@ -209,7 +231,7 @@ test(
       },
     );
     await t.test(
-      'v1 empty and populated restores explicitly preserve destination initialization intent',
+      'empty and populated restores explicitly preserve destination initialization intent',
       async () => {
         const empty = ok(await b.client.request('/backup/export'));
         async function restore(actor, file) {
@@ -229,9 +251,13 @@ test(
         const before = await snapshot(h, a, false);
         ok(await a.client.request(path, {}), 201);
         assert.equal(await snapshot(h, a, false), before);
+        const restoredEmpty = ok(await a.client.request('/backup/export'));
         assert.ok(
-          Object.values(ok(await a.client.request('/backup/export')).counts).every((n) => n === 0),
+          Object.entries(restoredEmpty.counts).every(([section, count]) =>
+            section === 'roadmapState' ? count === 1 : count === 0,
+          ),
         );
+        assert.deepEqual(restoredEmpty.data.roadmapState[0].years, []);
         await restore(b, populated);
         assert.equal(ok(await b.client.request(path)).state, 'restored');
         const saved = await snapshot(h, b, false);

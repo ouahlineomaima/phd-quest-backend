@@ -1,4 +1,10 @@
 import { remapBackup } from './backup-remapping';
+import {
+  freezeRestoredCompetitionWork,
+  competitionRestoreContext,
+  restoreScoringDigest,
+} from '../../../social/business/services/social-evidence';
+import { upgradeRoadmapBackup } from './roadmap-backup-upgrade';
 import { ResearchInitializationRepository } from '../../../research-initialization/persistence/repositories/research-initialization.repository';
 import { ResearchPreviewService } from '../../../../database/research-preview.service';
 import { ResearchWriteService } from '../../../../database/research-write.service';
@@ -57,7 +63,9 @@ export class BackupService {
         }
       : original;
     if (projection) validateBackup(file, this.clock.timezone);
-    const prepared = this.repository.prepare(remapBackup(file), research);
+    const normalized = migrate ? upgradeRoadmapBackup(file) : file;
+    if (migrate) validateBackup(normalized, this.clock.timezone);
+    const prepared = this.repository.prepare(remapBackup(normalized), research);
     return { file, prepared, digest: backupDigest(original), goalMigration: projection?.report };
   }
   async export(research: ResearchContext = missingResearchScope()): Promise<BackupFile> {
@@ -68,7 +76,7 @@ export class BackupService {
         const data = await this.repository.data(session, research);
         return {
           application: 'phd-quest',
-          schemaVersion: 1,
+          schemaVersion: data.roadmapState.length ? 2 : 1,
           exportedAt: this.clock.now().toISOString(),
           settings: { timezone: this.clock.timezone, weeklyBaselineMinutes: 360 },
           counts: Object.fromEntries(
@@ -86,6 +94,7 @@ export class BackupService {
     requireResearchScope(research);
 
     const { file, digest, goalMigration } = this.validate(input, undefined, research);
+    const social = await competitionRestoreContext(this.connection, research, this.clock.now());
     const revision = await this.connection.transaction(
       (session) => this.repository.revision(session, research),
       { readConcern: { level: 'snapshot' } },
@@ -100,7 +109,18 @@ export class BackupService {
       preparationCampAdded:
         file.data.roadmapLevels.length > 0 &&
         !file.data.roadmapLevels.some((level) => level.levelNumber === 0),
-      digest: this.previews.proof('backup-restore', research, digest, revision),
+      digest: this.previews.proof(
+        'backup-restore',
+        research,
+        restoreScoringDigest(digest, social.fingerprint),
+        revision,
+      ),
+      socialImpact: {
+        policy: 'withdraw-unfinished-competitions',
+        competitions: social.count,
+        message:
+          'Restoring this workspace forfeits its unfinished competition participation. Final results and social history remain intact.',
+      },
       revision,
       policy: 'replace-all' as const,
     };
@@ -111,7 +131,16 @@ export class BackupService {
     if (input.confirmation !== RESTORE_CONFIRMATION)
       throw new BadRequestException('Explicit replacement confirmation is required.');
     const { prepared, digest } = this.validate(input.backup, undefined, research);
-    if (!this.previews.verify('backup-restore', research, digest, input.revision, input.digest))
+    const social = await competitionRestoreContext(this.connection, research, this.clock.now());
+    if (
+      !this.previews.verify(
+        'backup-restore',
+        research,
+        restoreScoringDigest(digest, social.fingerprint),
+        input.revision,
+        input.digest,
+      )
+    )
       throw new ConflictException(
         'The file changed after preview. Validate it again before restoring.',
       );
@@ -129,6 +158,25 @@ export class BackupService {
           throw new ConflictException(
             'Application data changed after preview, or this restore already ran. Reload and preview again before replacing data.',
           );
+        const currentSocial = await competitionRestoreContext(
+          this.connection,
+          research,
+          this.clock.now(),
+          session,
+        );
+        if (
+          !this.previews.verify(
+            'backup-restore',
+            research,
+            restoreScoringDigest(digest, currentSocial.fingerprint),
+            input.revision,
+            input.digest,
+          )
+        )
+          throw new ConflictException(
+            'Competition participation changed. Preview restoration again.',
+          );
+        await freezeRestoredCompetitionWork(this.connection, session, research, this.clock.now());
         await this.repository.replace(prepared, session, research);
         await this.initialization.mark(this.clock.now(), 'restore', session, research);
         return {

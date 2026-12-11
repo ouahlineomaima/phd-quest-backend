@@ -17,6 +17,8 @@ import { GoalRecord } from '../../../goals/persistence/interfaces/goal.interface
 import { LinkedTaskState } from '../../../goals/persistence/interfaces/goal.interface';
 import { RoadmapLevel } from '../../../roadmap/persistence/interfaces/roadmap.interface';
 import { captureCheckpointIdentity } from '../../../roadmap/persistence/repositories/checkpoint-references';
+import { displayLevels } from '../../../roadmap/business/services/flexible-roadmap';
+import type { RoadmapState } from '../../../roadmap/persistence/interfaces/roadmap-state.interface';
 import { editFilter, editUpdate } from '../../../../database/edit-version';
 export type SupervisorChanges = Partial<
   Omit<SupervisorRecord, '_id' | 'editVersion' | 'createdAt' | 'updatedAt'>
@@ -427,19 +429,28 @@ export class MeetingsRepository {
       )
       .toArray();
   }
-  levels(
+  async levels(
     numbers: number[],
     session: ClientSession,
     research: ResearchContext = missingResearchScope(),
-  ): Promise<Pick<RoadmapLevel, 'levelNumber' | 'title' | 'checkpoints'>[]> {
+  ): Promise<
+    Pick<RoadmapLevel, 'id' | 'levelNumber' | 'displayNumber' | 'title' | 'checkpoints'>[]
+  > {
     requireResearchScope(research);
 
-    return this.connection
+    const rows = await this.connection
       .collection<RoadmapLevel>('roadmap_levels')
-      .find(researchFilter(research, { levelNumber: { $in: numbers } }), {
+      .find(researchFilter(research), {
         session,
-        projection: { levelNumber: 1, title: 1, checkpoints: 1 },
+        projection: { levelNumber: 1, title: 1, checkpoints: 1, phase: 1, yearId: 1, order: 1 },
       })
       .toArray();
+    const state = await this.connection
+      .collection('roadmap_state')
+      .findOne(researchFilter(research), { session });
+    return displayLevels(
+      rows.map((row) => ({ ...row, id: row._id.toString() })),
+      state as RoadmapState | null,
+    ).filter((level) => numbers.includes(level.levelNumber));
   }
 }

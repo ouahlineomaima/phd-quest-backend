@@ -1,6 +1,10 @@
 # Feature 4.1 Phase A — production authentication and synchronization hotfix
 
-Status: Phase A accepted locally by the user, **25/25 manual checks passed**, including the C3 correction, with no outstanding observations. One local hotfix commit per repository is authorized. No push, PR, merge or deployment is authorized. Feature 4 remains on hold.
+Status: **Phase A deployed and accepted: 25/25 local and 13/13 production manual checks passed**, user validated, including the C3 correction, with no outstanding blockers. Backend hotfix `e7afa9bd936c17d870e0d3d49892d5b457d235da` is contained in production merge `f13bc71b1829e51edc0e7205b0cc5f1b7f563d31`; frontend hotfix `cb37eb74440c1c09a45bd749d08a708f599adae0` is contained in production merge `236cfbfdb6c9ce9e1cc4458a310c936b3278a182`. Remote ancestry was inspected; production runtime acceptance is the user's evidence, not a new live check.
+
+The implementation and release-preparation sections below retain Phase A's historical evidence and original rollout precautions. Phase B1 now integrates the approved hotfix into unreleased main without commits; see [PHASE-B1.md](PHASE-B1.md). No B1 tests, builds, lint or browser scenarios have run. Further commits, publication and deployment remain separately gated; Feature 4 remains unpublished.
+
+Deferred production observation: Focus current-state requests occur on repeated tab returns. Additional optimization is explicitly deferred until after Feature 4 publication; it is not part of B1.
 
 ## Isolation and baseline
 
@@ -150,22 +154,24 @@ Read-only pre/post fingerprints matched for all four protected databases: origin
 
 ### Final local acceptance matrix
 
-| Requirement                                                                  | Result              |
-| ---------------------------------------------------------------------------- | ------------------- |
-| Verified deployed baselines; main and Feature 4 retained                     | PASS                |
-| Separate synthetic accounts/database and explicit runtime identity           | PASS                |
-| Authentication, CSRF single-flight, revocation and account isolation         | PASS                |
-| Purpose-specific persisted limits and intentional exhaustion protection      | PASS                |
-| One-hour workload, multi-tab coordination and bounded failure recovery       | PASS                |
-| Timer continuity and exactly-once task/time effects                          | PASS                |
-| Builds and scoped lint                                                       | PASS                |
-| Formatting, whitespace and outgoing secret/artifact checks                   | PASS                |
-| Four protected database fingerprints and two existing private configurations | PASS                |
-| Local manual acceptance, including C3                                         | PASS — 25/25, user validated |
-| Local hotfix commits                                                         | APPROVED — one per repository |
-| Publication, merge and deployment                                            | NOT AUTHORIZED |
+| Requirement                                                                  | Result                                |
+| ---------------------------------------------------------------------------- | ------------------------------------- |
+| Verified deployed baselines; main and Feature 4 retained                     | PASS                                  |
+| Separate synthetic accounts/database and explicit runtime identity           | PASS                                  |
+| Authentication, CSRF single-flight, revocation and account isolation         | PASS                                  |
+| Purpose-specific persisted limits and intentional exhaustion protection      | PASS                                  |
+| One-hour workload, multi-tab coordination and bounded failure recovery       | PASS                                  |
+| Timer continuity and exactly-once task/time effects                          | PASS                                  |
+| Builds and scoped lint                                                       | PASS                                  |
+| Formatting, whitespace and outgoing secret/artifact checks                   | PASS                                  |
+| Four protected database fingerprints and two existing private configurations | PASS                                  |
+| Local manual acceptance, including C3                                        | PASS — 25/25, user validated          |
+| Production manual acceptance                                                 | PASS — 13/13, user validated          |
+| Local hotfix commits                                                         | APPROVED — one per repository         |
+| Phase A publication, merge and deployment                                    | COMPLETE — accepted hotfix only       |
+| Phase B1 verification and final integration commit                           | PENDING — not authorized in this step |
 
-The isolated frontend at localhost:4301 and backend at localhost:3101 remain available as accepted; no runtime change or restart is part of closure. Normal source-bound 4200/3000 writers remain stopped; their configuration and data are preserved. Both main branches and Feature 4 commits are retained. No production provider/load retest or Feature 4 social readiness claim is made.
+The Phase A closure retained its isolated acceptance environment. During B1, only the source-watching frontend on4301 was stopped before switching to main, preventing an automatic build or unverified runtime handover; the already compiled backend on3101 was left running. Fixture data, configuration and recovery artifacts are retained. Normal source-bound 4200/3000 writers remain stopped. Both main branches and Feature 4 commits are retained. No new production/provider/load test or Feature 4 social readiness claim is made.
 
 Final closure review found only approved hotfix source, focused tests, quality-tool scope entries, the synthetic launcher and documentation. No dependency/lockfile, hosting configuration, research schema, generated build output, private evidence or recovery artifact is included. Sensitive authentication limits, trusted IP resolution, CSRF/origin validation, workspace authorization, timer state and exactly-once research effects remain protected. Existing verification evidence is reused exclusively: no tests, builds, lint, automated verification suites or browser scenarios were executed for this closure. Git review and documentation edits are the only preparation for the two local commits.
 

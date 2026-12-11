@@ -6,19 +6,146 @@
   "additionalProperties": false,
   "required": ["schemaVersion", "weekId", "startDate", "endDate", "title", "objectives", "tasks"],
   "properties": {
-    "schemaVersion": { "const": 1 },
-    "weekId": { "$ref": "#/$defs/calendarDate" },
-    "startDate": { "$ref": "#/$defs/calendarDate" },
-    "endDate": { "$ref": "#/$defs/calendarDate" },
-    "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "schemaVersion": {
+      "const": 1
+    },
+    "weekId": {
+      "$ref": "#/$defs/calendarDate"
+    },
+    "startDate": {
+      "$ref": "#/$defs/calendarDate"
+    },
+    "endDate": {
+      "$ref": "#/$defs/calendarDate"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
     "objectives": {
       "type": "array",
       "minItems": 1,
       "maxItems": 20,
-      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
     },
-    "tasks": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/task" } },
-    "notes": { "type": "string", "maxLength": 5000 }
+    "tasks": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "$ref": "#/$defs/task"
+      }
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 5000
+    },
+    "resourceImport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resources"],
+      "properties": {
+        "resources": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "url", "category"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "maxLength": 240
+              },
+              "url": {
+                "type": "string",
+                "maxLength": 4096
+              },
+              "category": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "maxLength": 160
+              },
+              "provider": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "maxLength": 80
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 5000
+              }
+            }
+          }
+        },
+        "links": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["taskId", "resourceIds"],
+                "properties": {
+                  "taskId": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "resourceIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    }
+                  }
+                }
+              }
+            },
+            "goals": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["goalId", "resourceIds"],
+                "properties": {
+                  "goalId": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "resourceIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   },
   "$defs": {
     "calendarDate": {
@@ -40,15 +167,43 @@
         "deliverable"
       ],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
-        "date": { "$ref": "#/$defs/calendarDate" },
-        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
-        "description": { "type": "string", "maxLength": 2000 },
-        "estimatedMinutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
-        "xpReward": { "type": "integer", "minimum": 0, "maximum": 1000 },
-        "priority": { "enum": ["low", "medium", "high"] },
-        "isOptional": { "type": "boolean" },
-        "deliverable": { "type": "string", "minLength": 1, "maxLength": 500 }
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "date": {
+          "$ref": "#/$defs/calendarDate"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440
+        },
+        "xpReward": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "priority": {
+          "enum": ["low", "medium", "high"]
+        },
+        "isOptional": {
+          "type": "boolean"
+        },
+        "deliverable": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
       }
     }
   }

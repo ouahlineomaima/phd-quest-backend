@@ -47,6 +47,7 @@ export class CategoryDto {
 export class AssociationDto {
   @IsEnum(SkillSourceType) sourceType!: SkillSourceType;
   @IsString() @MaxLength(150) sourceId!: string;
+  @ValidateIf((_, v) => v !== undefined) @Matches(/^[a-f0-9]{24}$/) levelId?: string;
   @ValidateIf((_, v) => v !== undefined) @Matches(CHECKPOINT_IDENTITY) checkpointIdentity?: string;
   @IsOptional() @IsInt() @Min(1) @Max(4) targetLevel?: TargetSkillLevel | null;
 }

@@ -38,6 +38,8 @@ export enum WorkspacePermission {
   ACHIEVEMENT_EVALUATE = 'ACHIEVEMENT_EVALUATE',
   BACKUP_EXPORT = 'BACKUP_EXPORT',
   BACKUP_RESTORE = 'BACKUP_RESTORE',
+  RESOURCE_READ = 'RESOURCE_READ',
+  RESOURCE_MANAGE = 'RESOURCE_MANAGE',
 }
 // Deliberately enumerate grants. Adding an enum member must NOT grant it to OWNER.
 export const PERSONAL_OWNER_PERMISSIONS: readonly WorkspacePermission[] = Object.freeze([
@@ -79,6 +81,8 @@ export const PERSONAL_OWNER_PERMISSIONS: readonly WorkspacePermission[] = Object
   WorkspacePermission.ACHIEVEMENT_EVALUATE,
   WorkspacePermission.BACKUP_EXPORT,
   WorkspacePermission.BACKUP_RESTORE,
+  WorkspacePermission.RESOURCE_READ,
+  WorkspacePermission.RESOURCE_MANAGE,
 ]);
 const known = new Set<string>(Object.values(WorkspacePermission));
 export const knownPermission = (value: unknown): value is WorkspacePermission =>

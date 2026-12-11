@@ -1,5 +1,9 @@
 # Feature 3.12 — Production deployment accepted
 
+**Current release policy - 7 December 2026:** Feature 3.13 is closed locally, including the AI Agent Toolkit content refinement. Production deployment is intentionally deferred. Continue development on main; do not push, create production PRs, merge or deploy without explicit approval for those actions.
+
+**Feature 3.13 update, 6 December 2026:** all ten reviews and refinements are accepted locally. See [final acceptance](../feature-3.13/FINAL-ACCEPTANCE.md). Publication, production preflight/backups, any explicit workspace upgrade and deployment remain separate unexecuted actions. The Feature 3.12 production record below remains historical evidence.
+
 2026-12-02. The user accepts the completed deployment, security remediation, real-data transfer and **all eight final production manual checks**. **Production is the authoritative research environment.**
 
 | Scope                                                                      | Accepted result                                                                   |

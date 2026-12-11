@@ -19,6 +19,8 @@ import { FOCUS_MODEL } from '../models/focus-session.model';
 import { FocusSession } from '../interfaces/focus-session.interface';
 import { editFilter, editUpdate } from '../../../../database/edit-version';
 import { FocusState } from '../enums/focus.enums';
+import { socialFocusChange } from '../../../social/business/services/social-evidence';
+import type { FocusHistoryQuery } from '../../api/dtos/focus-session.dto';
 @Injectable()
 export class FocusSessionsRepository {
   constructor(
@@ -53,7 +55,7 @@ export class FocusSessionsRepository {
       .lean()
       .exec();
   }
-  updateLifecycle(
+  async updateLifecycle(
     row: FocusSession & { _id: { toString(): string } },
     fields: object,
     session: ClientSession,
@@ -63,7 +65,7 @@ export class FocusSessionsRepository {
     requireResearchScope(research);
     requireResearchTransaction(session);
 
-    return this.model
+    const saved = await this.model
       .findOneAndUpdate(
         researchActivityFilter(research, editFilter(row)),
         editUpdate({
@@ -74,6 +76,8 @@ export class FocusSessionsRepository {
       )
       .lean()
       .exec();
+    if (saved) await socialFocusChange(this.connection, session, research, row, saved);
+    return saved;
   }
   heartbeat(
     sessionId: string,
@@ -149,26 +153,31 @@ export class FocusSessionsRepository {
     limit: number,
     session: ClientSession,
     research: ResearchContext = missingResearchScope(),
+    filters: FocusHistoryQuery = {},
   ) {
     requireResearchScope(research);
-
+    const criteria: Record<string, unknown> = { endedAt: { $ne: null }, kind: { $ne: 'break' } };
+    if (filters.status === 'saved') Object.assign(criteria, { appliedAt: null, discardedAt: null });
+    if (filters.status === 'applied')
+      Object.assign(criteria, { appliedAt: { $ne: null }, discardedAt: null });
+    if (filters.status === 'discarded') criteria.discardedAt = { $ne: null };
+    if (filters.source === 'independent') criteria.taskRef = null;
+    if (filters.source === 'linked') criteria.taskRef = { $ne: null };
+    const search = filters.search?.trim();
+    if (search) criteria.taskTitle = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const filter = researchActivityFilter(research, criteria);
+    const total = await this.model.countDocuments(filter).session(session);
+    const currentPage = Math.max(1, Math.min(page, Math.max(1, Math.ceil(total / limit))));
     return {
       items: await this.model
-        .find(
-          researchActivityFilter(research, { endedAt: { $ne: null }, kind: { $ne: 'break' } }),
-          { _id: 0, __v: 0, workspaceId: 0, userId: 0 },
-        )
+        .find(filter, { _id: 0, __v: 0, workspaceId: 0, userId: 0 })
         .sort({ endedAt: -1, sessionId: 1 })
-        .skip((page - 1) * limit)
+        .skip((currentPage - 1) * limit)
         .limit(limit)
         .session(session)
         .lean(),
-      total: await this.model
-        .countDocuments(
-          researchActivityFilter(research, { endedAt: { $ne: null }, kind: { $ne: 'break' } }),
-        )
-        .session(session),
-      page,
+      total,
+      page: currentPage,
       limit,
     };
   }

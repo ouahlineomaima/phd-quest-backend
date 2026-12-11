@@ -26,7 +26,7 @@ export function validateAssociations(links: Association[]) {
         : a.sourceType === SkillSourceType.ResearchGoal
           ? /^[a-f0-9]{24}$/.test(a.sourceId)
           : a.sourceType === SkillSourceType.RoadmapCheckpoint &&
-            /^(?:[0-9]|1[0-2]):[a-z0-9][a-z0-9_-]{0,99}$/.test(a.sourceId);
+            /^(?:0|[1-9]\d{0,8}):[a-z0-9][a-z0-9_-]{0,99}$/.test(a.sourceId);
     if (
       a.checkpointIdentity !== undefined &&
       (!CHECKPOINT_IDENTITY.test(a.checkpointIdentity) ||

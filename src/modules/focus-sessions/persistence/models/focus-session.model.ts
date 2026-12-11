@@ -3,6 +3,21 @@ import { FocusMode, FocusCompletion, FocusState, FocusKind } from '../enums/focu
 import { Schema } from 'mongoose';
 import type { FocusSession } from '../interfaces/focus-session.interface';
 export const FOCUS_MODEL = 'FocusSession';
+const breakSchema = new Schema(
+  {
+    breakId: { type: String, required: true },
+    policy: { type: String, enum: ['target'], required: true },
+    targetSeconds: { type: Number, enum: [300, 900], required: true },
+    state: { type: String, enum: Object.values(FocusState), required: true },
+    startedAt: { type: Date, required: true },
+    endedAt: { type: Date, default: null },
+    confirmedMilliseconds: { type: Number, min: 0, max: 900000, required: true },
+    intervalStartedAt: { type: Date, default: null },
+    lastChangedAt: { type: Date, required: true },
+    notifiedAt: Date,
+  },
+  { _id: false, strict: 'throw' },
+);
 export const focusSessionSchema = new Schema<FocusSession>(
   {
     workspaceId: workspaceOwnership,
@@ -37,6 +52,9 @@ export const focusSessionSchema = new Schema<FocusSession>(
     applicationMode: { type: String, enum: ['task-actual'] },
     actualMinutesBefore: { type: Number, min: 0, max: 1440 },
     actualMinutesAfter: { type: Number, min: 0, max: 1440 },
+    break: { type: breakSchema, default: undefined },
+    breakPolicy: { type: String, enum: ['target'] },
+    breakNotifiedAt: Date,
   },
   {
     collection: 'focus_sessions',

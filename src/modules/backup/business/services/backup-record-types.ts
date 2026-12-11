@@ -9,9 +9,15 @@ import { weeklyPlanSchema } from '../../../weekly-plans/persistence/models/weekl
 import { xpTransactionSchema } from '../../../gamification/persistence/models/xp-transaction.model';
 import { dailyActivitySchema } from '../../../daily-activity/persistence/models/daily-activity.model';
 import { roadmapSchema } from '../../../roadmap/persistence/models/roadmap.model';
+import { roadmapStateSchema } from '../../../roadmap/persistence/models/roadmap-state.model';
 import { goalSchema } from '../../../goals/persistence/models/goal.model';
 import { achievementSchema } from '../../../achievements/persistence/models/achievement.model';
 import { focusSessionSchema } from '../../../focus-sessions/persistence/models/focus-session.model';
+import {
+  resourceCategorySchema,
+  resourceSchema,
+  resourceLinkSchema,
+} from '../../../resources/persistence/models/resource.model';
 import {
   supervisorSchema,
   meetingSchema,
@@ -22,10 +28,14 @@ import {
   skillTreeStateSchema,
 } from '../../../research-skills/persistence/models/research-skill.model';
 const schemas: Record<BackupSection, Schema> = {
+  resourceCategories: resourceCategorySchema,
+  resources: resourceSchema,
+  resourceLinks: resourceLinkSchema,
   weeklyPlans: weeklyPlanSchema,
   xpTransactions: xpTransactionSchema,
   dailyActivity: dailyActivitySchema,
   roadmapLevels: roadmapSchema,
+  roadmapState: roadmapStateSchema,
   goals: goalSchema,
   achievements: achievementSchema,
   focusSessions: focusSessionSchema,

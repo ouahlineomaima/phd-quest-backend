@@ -23,7 +23,12 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { FocusLifecycleService } from '../../business/services/focus-lifecycle.service';
-import { StartFocusDto, FocusCommandDto, FocusHeartbeatDto } from '../dtos/focus-lifecycle.dto';
+import {
+  StartFocusDto,
+  FocusCommandDto,
+  FocusHeartbeatDto,
+  StartBreakDto,
+} from '../dtos/focus-lifecycle.dto';
 import { FocusSessionsService } from '../../business/services/focus-sessions.service';
 import {
   ApplyFocusTimeDto,
@@ -66,6 +71,77 @@ export class FocusSessionsController {
     @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
   ) {
     return this.lifecycle.heartbeat(id, body, research);
+  }
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.FOCUS_MANAGE)
+  @Post(':id/breaks')
+  startBreak(
+    @Param('id') id: string,
+    @Body() body: StartBreakDto,
+    @Headers('if-match') version: string | undefined,
+    @CurrentWorkspace() research: ResearchContext,
+  ) {
+    return this.lifecycle.startBreak(id, body.breakId, body.targetSeconds, version, research);
+  }
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.FOCUS_MANAGE)
+  @Post(':id/breaks/:breakId/pause')
+  pauseBreak(
+    @Param('id') id: string,
+    @Param('breakId') breakId: string,
+    @Body() _body: FocusCommandDto,
+    @Headers('if-match') version: string | undefined,
+    @CurrentWorkspace() research: ResearchContext,
+  ) {
+    return this.lifecycle.breakCommand(id, breakId, 'pause', version, research);
+  }
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.FOCUS_MANAGE)
+  @Post(':id/breaks/:breakId/resume')
+  resumeBreak(
+    @Param('id') id: string,
+    @Param('breakId') breakId: string,
+    @Body() _body: FocusCommandDto,
+    @Headers('if-match') version: string | undefined,
+    @CurrentWorkspace() research: ResearchContext,
+  ) {
+    return this.lifecycle.breakCommand(id, breakId, 'resume', version, research);
+  }
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.FOCUS_MANAGE)
+  @Post(':id/breaks/:breakId/end')
+  endBreak(
+    @Param('id') id: string,
+    @Param('breakId') breakId: string,
+    @Body() _body: FocusCommandDto,
+    @Headers('if-match') version: string | undefined,
+    @CurrentWorkspace() research: ResearchContext,
+  ) {
+    return this.lifecycle.breakCommand(id, breakId, 'end', version, research);
+  }
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.FOCUS_MANAGE)
+  @Post(':id/breaks/:breakId/notice')
+  breakNotice(
+    @Param('id') id: string,
+    @Param('breakId') breakId: string,
+    @Body() _body: FocusCommandDto,
+    @Headers('if-match') version: string | undefined,
+    @CurrentWorkspace() research: ResearchContext,
+  ) {
+    return this.lifecycle.claimBreakNotice(id, breakId, version, research);
+  }
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @RequirePermissions(WorkspacePermission.FOCUS_MANAGE)
+  @Post(':id/breaks/:breakId/reconcile')
+  reconcileBreak(
+    @Param('id') id: string,
+    @Param('breakId') breakId: string,
+    @Body() _body: FocusCommandDto,
+    @Headers('if-match') version: string | undefined,
+    @CurrentWorkspace() research: ResearchContext,
+  ) {
+    return this.lifecycle.breakCommand(id, breakId, 'reconcile', version, research);
   }
   @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
   @RequirePermissions(WorkspacePermission.FOCUS_MANAGE)
@@ -165,7 +241,7 @@ export class FocusSessionsController {
     @Query() query: FocusHistoryQuery,
     @CurrentWorkspace() research: ResearchContext = missingResearchScope(),
   ) {
-    return this.service.history(query.page, query.limit, research);
+    return this.service.history(query.page, query.limit, research, query);
   }
   @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
   @RequirePermissions(WorkspacePermission.FOCUS_READ)

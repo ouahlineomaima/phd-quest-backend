@@ -99,7 +99,11 @@ export function validateSkillsBackup(data: LegacyBackupData, end: string) {
     dto(SkillDto, fields);
     validateAssociations(row.associations);
     for (const association of row.associations)
-      shape(association, ['sourceType', 'sourceId'], ['targetLevel', 'checkpointIdentity']);
+      shape(
+        association,
+        ['sourceType', 'sourceId'],
+        ['targetLevel', 'checkpointIdentity', 'levelId'],
+      );
     if (
       !Array.isArray(evidence) ||
       evidence.length > 200 ||

@@ -30,6 +30,7 @@ test('achievement evidence, scoped concurrent reconciliation and immutable unloc
     const before = await service.refresh();
     assert.equal(before.filter((a) => a.unlockedAt).length, 4);
     assert.equal(before.find((a) => a.code === 'ten_tasks').unlockedAt, null);
+    assert.equal((await service.read()).find((a) => a.code === 'ten_tasks').progress.current, 1);
     await connection.collection('daily_activity').insertOne({
       date: '2026-11-16',
       events: Array.from({ length: 10 }, (_, i) => ({ sourceId: 'task-' + i })),

@@ -7,6 +7,7 @@ import { UsersRepository } from '../../../users/persistence/repositories/users.r
 import { WorkspacesRepository } from '../../../workspaces/persistence/repositories/workspaces.repository';
 import { WORKSPACE_COLLECTIONS } from '../../../workspaces/persistence/models/workspace.model';
 import { CORE_COLLECTIONS, ACTIVITY_COLLECTIONS } from '../../../../database/research-scope';
+import { SOCIAL_COLLECTIONS } from '../../../social/persistence/models/social.model';
 import { IDENTITY_MODEL, SESSION_MODEL, TOKEN_MODEL, RATE_MODEL } from '../models/auth.model';
 import { IdentityProvider, TokenPurpose } from '../enums/auth.enums';
 import type {
@@ -51,6 +52,7 @@ export class AuthRepository implements OnModuleInit {
               ...WORKSPACE_COLLECTIONS,
               ...CORE_COLLECTIONS,
               ...ACTIVITY_COLLECTIONS,
+              ...SOCIAL_COLLECTIONS,
               '_auth_development',
               '_test_owner',
               ...(cfg.mode === 'auth-production' ? [PRODUCTION_MARKER] : []),
@@ -70,16 +72,33 @@ export class AuthRepository implements OnModuleInit {
       await ensureProductionBoundary(this.connection, cfg);
     } else {
       const marker = await this.connection
-        .collection<{ _id: string; application: string; version: number }>('_auth_development')
+        .collection<{
+          _id: string;
+          application: string;
+          version: number;
+          uxDemoOwner?: string;
+          socialAcceptanceOwner?: string;
+          fixtureVersion?: number;
+        }>('_auth_development')
         .findOne({ _id: 'auth-dev' });
       if (!marker && existing.length)
         throw new Error('Nonempty authentication development database lacks its marker.');
+      if (
+        cfg.database === 'phd_quest_social_acceptance' &&
+        (!marker || typeof marker.socialAcceptanceOwner !== 'string' || marker.fixtureVersion !== 1)
+      )
+        throw new Error('Social acceptance ownership marker required.');
       if (!marker)
         await this.connection
           .collection<{ _id: string; application: string; version: number }>('_auth_development')
           .insertOne({ _id: 'auth-dev', application: 'phd-quest-auth', version: 1 });
       else if (marker.application !== 'phd-quest-auth' || marker.version !== 1)
         throw new Error('Authentication development marker mismatch.');
+      if (
+        cfg.database === 'phd_quest_ux_demo' &&
+        (!marker || typeof marker.uxDemoOwner !== 'string' || marker.fixtureVersion !== 1)
+      )
+        throw new Error('UX demo ownership marker required.');
     }
     for (const model of [this.users.model, this.identities, this.sessions, this.tokens, this.rates])
       await model.createCollection();

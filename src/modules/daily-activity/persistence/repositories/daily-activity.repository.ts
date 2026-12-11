@@ -11,6 +11,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model } from 'mongoose';
 import { DAILY_ACTIVITY_MODEL } from '../models/daily-activity.model';
 import { ActivityEvent, DailyActivityRecord } from '../interfaces/daily-activity.interface';
+import { socialEvidence } from '../../../social/business/services/social-evidence';
 @Injectable()
 export class DailyActivityRepository {
   constructor(
@@ -39,6 +40,15 @@ export class DailyActivityRepository {
         { upsert: true, session, setDefaultsOnInsert: false, runValidators: true },
       )
       .exec();
+    await socialEvidence(
+      this.model.db,
+      session,
+      research,
+      'streak',
+      event.eventId,
+      event.occurredAt,
+      1,
+    );
   }
   history(session: ClientSession, research: ResearchContext = missingResearchScope()) {
     requireResearchScope(research);

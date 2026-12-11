@@ -19,6 +19,8 @@ import {
   RegisterDto,
   ResetDto,
   VerifyDto,
+  ProfileNameDto,
+  WorkspaceNameDto,
 } from '../dtos/auth.dto';
 
 @Controller('auth')
@@ -32,6 +34,21 @@ export class AuthController {
     private readonly cookies: AuthCookies,
     private readonly clock: AuthClock,
   ) {}
+  @Post('profile')
+  @HttpCode(200)
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  updateProfile(@Body() input: ProfileNameDto, @CurrentIdentity() identity: AuthenticatedIdentity) {
+    return this.auth.updateProfile(identity, input.displayName, input.expectedDisplayName);
+  }
+  @Post('workspace')
+  @HttpCode(200)
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  updateWorkspace(
+    @Body() input: WorkspaceNameDto,
+    @CurrentIdentity() identity: AuthenticatedIdentity,
+  ) {
+    return this.auth.updateWorkspace(identity, input.name, input.expectedName);
+  }
   private browser(request: Request) {
     return this.cookies.read(request, 'browser')!;
   }

@@ -21,6 +21,7 @@ import { calendarOrdinal } from '../../../../common/calendar';
 import { sundayWeek } from '../../../dashboard/business/services/sunday-week';
 import { FocusSessionsRepository } from '../../persistence/repositories/focus-sessions.repository';
 import { SaveFocusSessionDto } from '../../api/dtos/focus-session.dto';
+import type { FocusHistoryQuery } from '../../api/dtos/focus-session.dto';
 import { validateFocus } from './focus-validation';
 import { assertEditVersion, editVersion } from '../../../../database/edit-version';
 import { FocusState, FocusKind } from '../../persistence/enums/focus.enums';
@@ -69,11 +70,16 @@ export class FocusSessionsService {
         throw error;
       });
   }
-  history(page = 1, limit = 20, research: ResearchContext = missingResearchScope()) {
+  history(
+    page = 1,
+    limit = 10,
+    research: ResearchContext = missingResearchScope(),
+    filters: FocusHistoryQuery = {},
+  ) {
     requireResearchScope(research);
 
     return this.connection.transaction(
-      (session) => this.repository.history(page, limit, session, research),
+      (session) => this.repository.history(page, limit, session, research, filters),
       {
         readConcern: { level: 'snapshot' },
       },

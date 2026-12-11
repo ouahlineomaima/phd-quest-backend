@@ -3,6 +3,7 @@ import type {
   TaskInput,
 } from '../../persistence/interfaces/weekly-plan.interface';
 import type { TaskStatus } from '../../persistence/enums/task.enums';
+import type { ResourceImportService } from '../../../resources/business/services/resource-import.service';
 import type { WeeklyObjective } from '../../persistence/interfaces/weekly-plan.interface';
 
 export interface SavedTaskDto extends TaskInput {
@@ -53,6 +54,7 @@ export interface WorkloadDto {
   potentialXp: number;
 }
 export interface ImportPreviewDto {
+  resourceImport?: ReturnType<ResourceImportService['response']> | null;
   plan: WeeklyPlanInput;
   totals: WorkloadDto;
   days: (WorkloadDto & { date: string })[];

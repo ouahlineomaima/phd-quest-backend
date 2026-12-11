@@ -4,11 +4,16 @@ import { preparationCamp } from './preparation-camp';
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { createValidationPipe } from '../../../../common/validation';
-import { ImportedLevelDto, RoadmapImportDto } from '../../api/dtos/roadmap-import.dto';
+import type { ImportedLevelDto } from '../../api/dtos/roadmap-import.dto';
+import { RoadmapImportDto } from '../../api/dtos/roadmap-import.dto';
+import { validateRoadmapV2 } from './roadmap-import-v2';
+import type { RoadmapImportPlan } from './roadmap-import-v2';
 export const MAX_ROADMAP_IMPORT_BYTES = 500 * 1024;
-export async function validateRoadmapImport(input: unknown): Promise<RoadmapImportDto> {
+export async function validateRoadmapImport(input: unknown): Promise<RoadmapImportPlan> {
   if (Buffer.byteLength(JSON.stringify(input) ?? '', 'utf8') > MAX_ROADMAP_IMPORT_BYTES)
     throw new PayloadTooLargeException('Roadmap JSON must be at most 500 KiB.');
+  if (input && typeof input === 'object' && 'schemaVersion' in input && input.schemaVersion === 2)
+    return validateRoadmapV2(input);
   const dto = (await createValidationPipe().transform(input, {
     type: 'body',
     metatype: RoadmapImportDto,
@@ -67,10 +72,10 @@ function campImport(): ImportedLevelDto {
     })),
   };
 }
-export function roadmapDigest(roadmap: RoadmapImportDto) {
+export function roadmapDigest(roadmap: RoadmapImportPlan) {
   return createHash('sha256').update(JSON.stringify(roadmap)).digest('hex');
 }
-export function importedLevels(roadmap: RoadmapImportDto) {
+export function importedLevels(roadmap: RoadmapImportPlan) {
   return roadmap.levels.map((level) => ({
     levelNumber: level.levelNumber,
     year: level.levelNumber === 0 ? null : Math.floor((level.levelNumber - 1) / 4) + 1,

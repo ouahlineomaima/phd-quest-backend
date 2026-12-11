@@ -11,6 +11,7 @@ export interface Association {
   sourceType: SkillSourceType;
   sourceId: string;
   targetLevel: TargetSkillLevel | null;
+  levelId?: string;
   checkpointIdentity?: string;
 }
 export interface Evidence {

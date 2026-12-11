@@ -1,11 +1,23 @@
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import type { WeeklyPlanInput } from '../../persistence/interfaces/weekly-plan.interface';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { ResourceImportDto } from '../../../resources/api/dtos/resource-import.dto';
 
 export const MAX_IMPORT_BYTES = 500 * 1024;
-import { calendarOrdinal, calendarDates } from '../../../../common/calendar';
+import { calendarOrdinal } from '../../../../common/calendar';
 export { calendarOrdinal, calendarDates } from '../../../../common/calendar';
 
 export function validatePlan(input: WeeklyPlanInput): WeeklyPlanInput {
+  if (
+    input.resourceImport !== undefined &&
+    (input.resourceImport === null ||
+      validateSync(plainToInstance(ResourceImportDto, input.resourceImport), {
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }).length)
+  )
+    throw new BadRequestException('Resource import fields are invalid.');
   if (Buffer.byteLength(JSON.stringify(input), 'utf8') > MAX_IMPORT_BYTES)
     throw new PayloadTooLargeException({
       code: 'IMPORT_TOO_LARGE',

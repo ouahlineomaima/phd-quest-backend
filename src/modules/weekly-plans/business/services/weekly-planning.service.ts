@@ -35,6 +35,10 @@ import {
   PlanningTaskDto,
 } from '../../api/dtos/planning.dto';
 import { ImportTaskDto } from '../../api/dtos/import-plan.dto';
+import {
+  ResourceImportService,
+  type ResourceImportProjection,
+} from '../../../resources/business/services/resource-import.service';
 import { PlanningGoalsService, type GoalProjection } from './planning-goals.service';
 import type { GoalPromotion } from '../../../goals/business/services/goal-periods';
 import { validatePlan, calendarOrdinal } from './plan-validation';
@@ -68,6 +72,7 @@ interface TaskGoals {
   replace: boolean;
 }
 interface Projection {
+  resourceProjection?: ResourceImportProjection;
   goalProjection?: GoalProjection;
   plans: Map<string, WeeklyPlanRecord>;
   originals: Map<string, WeeklyPlanRecord | null>;
@@ -92,6 +97,7 @@ export class WeeklyPlanningService {
     private readonly planningGoals: PlanningGoalsService,
     private readonly writes: ResearchWriteService,
     private readonly previews: ResearchPreviewService,
+    private readonly resourceImport: ResourceImportService,
   ) {}
 
   async context(date: string, research: ResearchContext = missingResearchScope()) {
@@ -163,6 +169,8 @@ export class WeeklyPlanningService {
       throw new BadRequestException('Objective fields require an objective operation.');
     if (dto.importedPlan && dto.kind !== 'import')
       throw new BadRequestException('Imported JSON is accepted only by an import operation.');
+    if (dto.resourceResolutions && (!dto.importedPlan?.resourceImport || dto.kind !== 'import'))
+      throw new BadRequestException('Resource resolutions require an import with resourceImport.');
     if (
       dto.plan &&
       ![
@@ -229,6 +237,9 @@ export class WeeklyPlanningService {
           preservedGoalLinks:
             'Changing an objective goal preserves its existing task-to-goal links. Remove those separately only when explicitly intended.',
           goals: projection.goalProjection?.goals ?? [],
+          resourceImport: projection.resourceProjection
+            ? this.resourceImport.response(projection.resourceProjection)
+            : null,
         };
       },
       { readConcern: { level: 'snapshot' } },
@@ -256,6 +267,7 @@ export class WeeklyPlanningService {
     return [
       WorkspacePermission.PLAN_UPDATE,
       ...(actions[command.kind] ? [actions[command.kind]] : []),
+      ...(command.importedPlan?.resourceImport ? [WorkspacePermission.RESOURCE_MANAGE] : []),
     ];
   }
   async confirm(input: ConfirmPlanningDto, research: ResearchContext = missingResearchScope()) {
@@ -289,9 +301,23 @@ export class WeeklyPlanningService {
         await this.repository.savePlanning(plan, session, research);
       for (const move of projection.moves)
         await this.references.migrate(move.oldRef, move.newRef, session, research);
+      const removedTaskRefs: string[] = [];
+      for (const [weekId, original] of projection.originals) {
+        if (!original) continue;
+        const remaining = new Set(projection.plans.get(weekId)?.tasks.map((task) => task.id) ?? []);
+        for (const task of original.tasks) {
+          const ref = weekId + ':' + task.id;
+          if (!remaining.has(task.id) && !projection.moves.some((move) => move.oldRef === ref))
+            removedTaskRefs.push(ref);
+        }
+      }
+      if (removedTaskRefs.length)
+        await this.references.removeResourceLinks(removedTaskRefs, session, research);
       for (const id of projection.deleted)
         await this.repository.removePlanning(id, session, research);
       await this.planningGoals.persist(projection.goalProjection!, command, session, research);
+      if (projection.resourceProjection)
+        await this.resourceImport.persist(projection.resourceProjection, session, research);
       await this.achievements.evaluateCurrent(session, research);
       const plans = [];
       for (const plan of projection.plans.values()) {
@@ -304,6 +330,9 @@ export class WeeklyPlanningService {
         deletedPlanIds: projection.deleted,
         selectedWeekId: projection.selectedWeekId,
         changes: projection.changes,
+        resourceImport: projection.resourceProjection
+          ? this.resourceImport.response(projection.resourceProjection)
+          : null,
       };
     });
   }
@@ -892,6 +921,17 @@ export class WeeklyPlanningService {
       now,
       research,
     );
+    if (command.importedPlan?.resourceImport) {
+      result.resourceProjection = await this.resourceImport.project(
+        command.importedPlan,
+        result.plans,
+        result.goalProjection.goals,
+        command.resourceResolutions,
+        session,
+        research,
+      );
+      result.issues.push(...result.resourceProjection.issues);
+    }
     return result;
   }
 

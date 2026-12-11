@@ -112,4 +112,97 @@ export function validateTimerBackup(row: BackupRecords['focusSessions'], end: st
         : FocusCompletion.StoppedEarly)
   )
     fail();
+  if (
+    row.breakPolicy !== undefined &&
+    (row.breakPolicy !== 'target' ||
+      row.kind !== FocusKind.Break ||
+      row.timerPolicy !== 'manual' ||
+      row.confirmedMilliseconds! > row.targetSeconds! * 1000)
+  )
+    fail();
+  if (
+    row.breakNotifiedAt !== undefined &&
+    (!row.breakPolicy ||
+      !stopped ||
+      !date(row.breakNotifiedAt) ||
+      row.breakNotifiedAt < row.endedAt! ||
+      row.breakNotifiedAt > end)
+  )
+    fail();
+  if (row.break !== undefined) {
+    const value = row.break;
+    const required = [
+      'breakId',
+      'policy',
+      'targetSeconds',
+      'state',
+      'startedAt',
+      'endedAt',
+      'confirmedMilliseconds',
+      'intervalStartedAt',
+      'lastChangedAt',
+    ];
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      Array.isArray(value) ||
+      required.some((key) => !Object.hasOwn(value, key)) ||
+      Object.keys(value).some((key) => ![...required, 'notifiedAt'].includes(key))
+    )
+      fail();
+    if (
+      row.kind !== FocusKind.Focus ||
+      row.breakPolicy !== undefined ||
+      !uuid(value.breakId) ||
+      value.policy !== 'target' ||
+      ![300, 900].includes(value.targetSeconds) ||
+      !Object.values(FocusState).includes(value.state)
+    )
+      fail();
+    if (
+      !date(value.startedAt) ||
+      !date(value.lastChangedAt) ||
+      value.startedAt < row.startedAt ||
+      value.lastChangedAt < value.startedAt ||
+      value.lastChangedAt > end ||
+      (row.endedAt && value.lastChangedAt > row.endedAt)
+    )
+      fail();
+    if (
+      !Number.isSafeInteger(value.confirmedMilliseconds) ||
+      value.confirmedMilliseconds < 0 ||
+      value.confirmedMilliseconds > value.targetSeconds * 1000 ||
+      value.confirmedMilliseconds > Date.parse(value.lastChangedAt) - Date.parse(value.startedAt)
+    )
+      fail();
+    if (value.state === FocusState.Stopped) {
+      if (
+        !date(value.endedAt) ||
+        value.endedAt !== value.lastChangedAt ||
+        value.intervalStartedAt !== null
+      )
+        fail();
+    } else {
+      if (
+        row.state !== FocusState.Paused ||
+        value.endedAt !== null ||
+        value.confirmedMilliseconds >= value.targetSeconds * 1000
+      )
+        fail();
+      if (
+        value.state === FocusState.Running
+          ? !date(value.intervalStartedAt) || value.intervalStartedAt !== value.lastChangedAt
+          : value.intervalStartedAt !== null
+      )
+        fail();
+    }
+    if (
+      value.notifiedAt !== undefined &&
+      (value.state !== FocusState.Stopped ||
+        !date(value.notifiedAt) ||
+        value.notifiedAt < value.endedAt! ||
+        value.notifiedAt > end)
+    )
+      fail();
+  }
 }

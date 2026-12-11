@@ -1,3 +1,4 @@
+import { displayLevels, orderedLevels } from './flexible-roadmap';
 import { ResearchWriteService } from '../../../../database/research-write.service';
 import { WorkspacePermission } from '../../../workspaces/business/permissions';
 import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
@@ -53,9 +54,11 @@ export class RoadmapService {
       return this.connection.transaction((tx) => this.detail(number, tx, research), {
         readConcern: { level: 'snapshot' },
       });
-    return (
-      await this.withProgress([await this.record(number, session, research)], session, research)
-    )[0];
+    const result = (await this.list(session, research)).find(
+      (level) => level.levelNumber === number,
+    );
+    if (!result) throw new NotFoundException('Research level not found.');
+    return result;
   }
   private async withProgress(
     levels: RoadmapLevel[],
@@ -73,43 +76,46 @@ export class RoadmapService {
     ];
     const goals = ids.length ? await this.goals.byIds(ids, session, research) : [],
       byId = new Map(goals.map((goal) => [goal.id, goal]));
-    return levels.map((level) => ({
-      ...level,
-      checkpoints: level.checkpoints.map((checkpoint) => {
-        const goalIds = checkpoint.goalIds ?? [];
-        const linkedGoals = goalIds.map((id) => {
-          const goal = byId.get(id);
-          if (!goal)
-            throw new ConflictException(
-              'A linked goal no longer exists. Correct the checkpoint links.',
-            );
-          return goal;
-        });
-        const percentage = linkedGoals.length
-          ? Math.round(
-              (100 * linkedGoals.reduce((sum, goal) => sum + goalContribution(goal), 0)) /
-                linkedGoals.length,
-            )
-          : null;
-        return {
-          ...checkpoint,
-          goalIds,
-          linkedGoals: linkedGoals.map((goal) => ({
-            id: goal.id,
-            title: goal.title,
-            status: goal.status,
-            completedAt: goal.completedAt,
-            progress: goal.progress,
-            contributionPercent: Math.round(100 * goalContribution(goal)),
-          })),
-          progress: {
-            mode: goalIds.length ? ('linked' as const) : ('manual' as const),
-            total: goalIds.length,
-            percentage,
-          },
-        };
-      }),
-    }));
+    return displayLevels(
+      levels.map((level) => ({
+        ...level,
+        checkpoints: level.checkpoints.map((checkpoint) => {
+          const goalIds = checkpoint.goalIds ?? [];
+          const linkedGoals = goalIds.map((id) => {
+            const goal = byId.get(id);
+            if (!goal)
+              throw new ConflictException(
+                'A linked goal no longer exists. Correct the checkpoint links.',
+              );
+            return goal;
+          });
+          const percentage = linkedGoals.length
+            ? Math.round(
+                (100 * linkedGoals.reduce((sum, goal) => sum + goalContribution(goal), 0)) /
+                  linkedGoals.length,
+              )
+            : null;
+          return {
+            ...checkpoint,
+            goalIds,
+            linkedGoals: linkedGoals.map((goal) => ({
+              id: goal.id,
+              title: goal.title,
+              status: goal.status,
+              completedAt: goal.completedAt,
+              progress: goal.progress,
+              contributionPercent: Math.round(100 * goalContribution(goal)),
+            })),
+            progress: {
+              mode: goalIds.length ? ('linked' as const) : ('manual' as const),
+              total: goalIds.length,
+              percentage,
+            },
+          };
+        }),
+      })),
+      await this.repository.state(session, research),
+    );
   }
   private async record(
     number: number,
@@ -128,38 +134,44 @@ export class RoadmapService {
     input: CheckpointUpdateDto,
     research: ResearchContext = missingResearchScope(),
   ) {
-    requireResearchScope(research);
-
-    return this.writes.run(
-      research,
-      [WorkspacePermission.CHECKPOINT_VALIDATE],
-      async (session) => {
-        const level = await this.record(number, session, research);
-        if (level.status !== RoadmapStatus.Current)
-          throw new ConflictException(
-            'Only the current research level can be corrected or validated. Completed levels are immutable.',
-          );
-        const index = level.checkpoints.findIndex((checkpoint) => checkpoint.id === id);
-        if (index < 0) throw new NotFoundException('Checkpoint not found.');
-        const checkpoint = level.checkpoints[index];
-        const now = this.clock.now();
-        const fields: Record<string, unknown> = {
-          [`checkpoints.${index}.completed`]: input.completed,
-          [`checkpoints.${index}.validatedAt`]: input.completed
-            ? (checkpoint.validatedAt ?? now)
-            : null,
-          [`checkpoints.${index}.firstValidatedAt`]: input.completed
-            ? (checkpoint.firstValidatedAt ?? now)
-            : checkpoint.firstValidatedAt,
-        };
-        if (input.evidence !== undefined)
-          fields[`checkpoints.${index}.evidence`] = input.evidence.trim();
-        await this.repository.update(number, fields, session, research);
-        await this.achievements.evaluateCurrent(session, research);
-        return this.detail(number, session, research);
+    return this.writes.run(research, [WorkspacePermission.CHECKPOINT_VALIDATE], async (session) => {
+      await this.repository.legacyOnly(session, research);
+      return this.checkpointInside(number, id, input, session, research);
+    });
+  }
+  async checkpointInside(
+    number: number,
+    id: string,
+    input: CheckpointUpdateDto,
+    session: ClientSession,
+    research: ResearchContext,
+  ) {
+    const level = await this.record(number, session, research);
+    if (level.status !== RoadmapStatus.Current)
+      throw new ConflictException('Only the current level can change validation or evidence.');
+    const index = level.checkpoints.findIndex((checkpoint) => checkpoint.id === id);
+    if (index < 0) throw new NotFoundException('Checkpoint not found.');
+    const checkpoint = level.checkpoints[index],
+      now = this.clock.now();
+    await this.repository.update(
+      number,
+      {
+        ['checkpoints.' + index + '.completed']: input.completed,
+        ['checkpoints.' + index + '.validatedAt']: input.completed
+          ? (checkpoint.validatedAt ?? now)
+          : null,
+        ['checkpoints.' + index + '.firstValidatedAt']: input.completed
+          ? (checkpoint.firstValidatedAt ?? now)
+          : checkpoint.firstValidatedAt,
+        ...(input.evidence !== undefined
+          ? { ['checkpoints.' + index + '.evidence']: input.evidence.trim() }
+          : {}),
       },
-      { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
+      session,
+      research,
     );
+    await this.achievements.evaluateCurrent(session, research);
+    return this.detail(number, session, research);
   }
   linkGoals(
     number: number,
@@ -167,33 +179,43 @@ export class RoadmapService {
     goalIds: string[],
     research: ResearchContext = missingResearchScope(),
   ) {
-    requireResearchScope(research);
-
     return this.writes.run(research, [WorkspacePermission.ROADMAP_UPDATE], async (session) => {
-      const level = await this.record(number, session, research);
-      if (level.status !== RoadmapStatus.Current)
-        throw new ConflictException(
-          'Only the current research chapter can change checkpoint links.',
-        );
-      const index = level.checkpoints.findIndex((checkpoint) => checkpoint.id === id);
-      if (index < 0) throw new NotFoundException('Checkpoint not found.');
-      if (
-        !Array.isArray(goalIds) ||
-        goalIds.length > 100 ||
-        new Set(goalIds).size !== goalIds.length ||
-        goalIds.some((goal) => typeof goal !== 'string' || !/^[a-f0-9]{24}$/.test(goal))
-      )
-        throw new BadRequestException('Use up to 100 unique goal IDs.');
-      if ((await this.goals.byIds(goalIds, session, research)).length !== goalIds.length)
-        throw new BadRequestException('Every linked goal must exist.');
-      await this.repository.update(
-        number,
-        { [`checkpoints.${index}.goalIds`]: goalIds },
-        session,
-        research,
-      );
-      return this.detail(number, session, research);
+      await this.repository.legacyOnly(session, research);
+      return this.linkGoalsInside(number, id, goalIds, session, research, false);
     });
+  }
+  async linkGoalsInside(
+    number: number,
+    id: string,
+    goalIds: string[],
+    session: ClientSession,
+    research: ResearchContext,
+    future = true,
+  ) {
+    const level = await this.record(number, session, research);
+    if (
+      level.status === RoadmapStatus.Completed ||
+      (!future && level.status !== RoadmapStatus.Current)
+    )
+      throw new ConflictException('Completed checkpoint links are protected.');
+    const index = level.checkpoints.findIndex((checkpoint) => checkpoint.id === id);
+    if (index < 0) throw new NotFoundException('Checkpoint not found.');
+    if (
+      !Array.isArray(goalIds) ||
+      goalIds.length > 100 ||
+      new Set(goalIds).size !== goalIds.length ||
+      goalIds.some((id) => typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id))
+    )
+      throw new BadRequestException('Use up to 100 unique goal IDs.');
+    if ((await this.goals.byIds(goalIds, session, research)).length !== goalIds.length)
+      throw new BadRequestException('Every linked goal must exist in this workspace.');
+    await this.repository.update(
+      number,
+      { ['checkpoints.' + index + '.goalIds']: goalIds },
+      session,
+      research,
+    );
+    return this.detail(number, session, research);
   }
   async editYearTitle(
     year: number,
@@ -205,6 +227,7 @@ export class RoadmapService {
     if (!Number.isInteger(year) || year < 1 || year > 3)
       throw new BadRequestException('Choose research year 1, 2 or 3.');
     return this.writes.run(research, [WorkspacePermission.ROADMAP_UPDATE], async (session) => {
+      await this.repository.legacyOnly(session, research);
       const anchor = (year - 1) * 4 + 1;
       await this.record(anchor, session, research);
       await this.repository.update(anchor, { yearTitle: title.trim() }, session, research);
@@ -222,6 +245,7 @@ export class RoadmapService {
     if (description === undefined && title === undefined)
       throw new BadRequestException('Provide a level title or description to update.');
     return this.writes.run(research, [WorkspacePermission.ROADMAP_UPDATE], async (session) => {
+      await this.repository.legacyOnly(session, research);
       await this.record(number, session, research);
       await this.repository.update(
         number,
@@ -236,49 +260,45 @@ export class RoadmapService {
     });
   }
   complete(number: number, research: ResearchContext = missingResearchScope()) {
-    requireResearchScope(research);
-
-    return this.writes.run(
+    return this.writes.run(research, [WorkspacePermission.ROADMAP_UPDATE], async (session) => {
+      await this.repository.legacyOnly(session, research);
+      return this.completeInside(number, session, research);
+    });
+  }
+  async completeInside(number: number, session: ClientSession, research: ResearchContext) {
+    const level = await this.record(number, session, research);
+    if (level.status === RoadmapStatus.Completed) return this.detail(number, session, research);
+    const required = level.checkpoints.filter((checkpoint) => checkpoint.mandatory);
+    if (
+      level.status !== RoadmapStatus.Current ||
+      !required.length ||
+      required.some((checkpoint) => !checkpoint.completed)
+    )
+      throw new ConflictException(
+        'Validate at least one required checkpoint and all required outcomes before completing this level.',
+      );
+    await this.repository.update(
+      number,
+      { status: RoadmapStatus.Completed, completedAt: this.clock.now() },
+      session,
       research,
-      [WorkspacePermission.ROADMAP_UPDATE],
-      async (session) => {
-        const level = await this.record(number, session, research);
-        if (level.status === RoadmapStatus.Completed) return this.detail(number, session, research);
-        if (
-          level.status !== RoadmapStatus.Current ||
-          !level.checkpoints.filter((c) => c.mandatory).every((c) => c.completed)
-        )
-          throw new ConflictException(
-            'Validate all mandatory checkpoints on the current level before completing it.',
-          );
-        await this.repository.update(
-          number,
-          { status: RoadmapStatus.Completed, completedAt: this.clock.now() },
-          session,
-          research,
-        );
-        await this.achievements.evaluateCurrent(session, research);
-        if (number < 12) {
-          // Older workspaces may already contain completed research chapters; preserve them.
-          const next =
-            number === 0
-              ? (await this.repository.list(session, research)).find(
-                  (record) => record.levelNumber > 0 && record.status !== RoadmapStatus.Completed,
-                )
-              : await this.record(number + 1, session, research);
-          if (!next) return this.detail(number, session, research);
-          if (next.status !== RoadmapStatus.Locked)
-            throw new ConflictException('The next research level is not locked.');
-          await this.repository.update(
-            next.levelNumber,
-            { status: RoadmapStatus.Current },
-            session,
-            research,
-          );
-        }
-        return this.detail(number, session, research);
-      },
-      { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
     );
+    const rows = await this.repository.list(session, research),
+      state = await this.repository.state(session, research);
+    const next = orderedLevels(rows, state).find(
+      (row) => row.levelNumber > 0 && row.status !== RoadmapStatus.Completed,
+    );
+    if (next) {
+      if (next.status !== RoadmapStatus.Locked)
+        throw new ConflictException('The next level must be locked.');
+      await this.repository.update(
+        next.levelNumber,
+        { status: RoadmapStatus.Current },
+        session,
+        research,
+      );
+    }
+    await this.achievements.evaluateCurrent(session, research);
+    return this.detail(number, session, research);
   }
 }

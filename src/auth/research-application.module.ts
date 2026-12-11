@@ -1,3 +1,7 @@
+import { RoadmapManagementController } from '../modules/roadmap/api/controllers/roadmap-management.controller';
+import { ActivityModule } from '../modules/activity/activity.module';
+import { ResourcesModule } from '../modules/resources/resources.module';
+import { SocialModule } from '../modules/social/social.module';
 import { Module } from '@nestjs/common';
 import { ResearchPersistenceModule } from '../database/research-persistence.module';
 import { WorkspacesModule } from '../modules/workspaces/workspaces.module';
@@ -26,6 +30,7 @@ export const RESEARCH_CONTROLLERS = [
   WeeklyPlanningController,
   TaskProgressController,
   GoalsController,
+  RoadmapManagementController,
   RoadmapController,
   RoadmapImportController,
   ResearchSkillsController,
@@ -39,7 +44,13 @@ export const RESEARCH_CONTROLLERS = [
   ResearchInitializationController,
 ];
 @Module({
-  imports: [ResearchPersistenceModule, WorkspacesModule],
+  imports: [
+    ResearchPersistenceModule,
+    WorkspacesModule,
+    ActivityModule,
+    ResourcesModule,
+    SocialModule,
+  ],
   controllers: RESEARCH_CONTROLLERS,
 })
 export class AuthenticatedResearchModule {}

@@ -1,14 +1,59 @@
-# Research roadmap import
+# Research roadmap import — current contract
 
-On the Roadmap page, choose **Import roadmap**, select a JSON file, review Preparation Camp and all twelve research chapters and the existing progress counts, then type `REPLACE ROADMAP` and confirm. No import occurs during preview. Keep a full workspace backup first if the old roadmap progress is needed later.
+Import is **replacement**, not the preserving V1 → V2 workspace migration. To keep saved
+validation/history while enabling management, use the explicit
+[roadmap upgrade](feature-3.13/UPGRADE.md). Keep a full workspace backup before intentionally
+replacing a map.
 
-The version-1 file contains `schemaVersion: 1`, a lowercase hyphen-separated `roadmapId` (max 100), nonblank `title` (max 160), `durationYears: 3`, and thirteen ordered `levels`, numbered 0 through 12. Level 0 is independent Preparation Camp with no academic year; levels 1-12 remain the three-year research chapters. Legacy twelve-level files (1-12) are accepted and normalized with the default Preparation Camp. Every level requires a title (160), description (3000), 1-20 objectives (300 characters each), and 1-100 checkpoints. Checkpoints require a unique lowercase hyphen-separated `id` within their level (100), title (300), boolean `required`, and optional description (3000). Every level needs a required checkpoint. Text is trimmed. Limit: 500 KiB. Unknown fields, saved progress, database IDs, timestamps, XP and settings are rejected. The [complete generic example](contracts/roadmap.v1.example.json) is sample content only and is never seeded/imported automatically.
+## Planned-content files
 
-- `POST /api/roadmap/import/preview`: `{roadmap}`. Returns normalized content, chapter/objective/checkpoint totals, replacement/reset warnings, current completion/history counts, a SHA-256 digest and destination revision. Snapshot reads only.
-- `POST /api/roadmap/import/confirm`: `{roadmap, digest, revision, confirmation: "REPLACE ROADMAP"}`. Revalidates content and digest. Uses the same application-wide transaction guard as roadmap edits, progression and workspace restore. Changed revisions and duplicate submissions return 409; preview and explicitly confirm again. All thirteen records are replaced in one transaction. Failure rolls back the complete replacement.
+The current [V2 example](contracts/roadmap.v2.example.json) defines `schemaVersion: 2`,
+`roadmapId`, `title`, ordered `years` and `levels`. Years use file-local IDs/titles;
+Preparation Camp has `phase: "preparation"` and `yearId: null`, followed by research levels
+in declared year order with `phase: "research"` and their file-local yearId. Levels contain
+title, description, objectives and checkpoints; no displayed level number or saved identity.
 
-Preparation Camp is the current chapter until manually completed; research levels 1-12 are locked. Completing camp unlocks the next unfinished chapter (level 1 for a new roadmap). Camp is outside the academic years and planned through December 31, 2026; dates never advance it automatically. Camp does not earn research achievements. Checkpoint completion, evidence and validation history are reset. The imported checkpoint `required` flag maps to the existing `mandatory` field. Weekly plans, task state, XP, daily activity, goals, settings and achievements are untouched; goals linked to fixed level numbers remain linked to those numbers in the new map. Importing grants no XP or achievements. Historical roadmap achievements remain unlocked and do not imply progress in the replacement map.
+Limits are 20 years, 200 research levels plus Camp, 100 checkpoints per level and 500 KiB
+per file. Empty years/setup levels are valid. A planned level cannot actually complete
+without a required checkpoint and validation of all required checkpoints. Checkpoints use
+file-local unique slugs, title, optional description and boolean `required`; the stored
+domain field remains `mandatory`. Exact field limits/validation live in the existing
+import validators and the platform-independent AI Agent Toolkit prompt.
 
-Version-1 full-workspace backup structure is unchanged. Imported content and subsequent progress are exported/restored normally, and old backups remain accepted. Restoring a twelve-level backup adds an uncompleted Preparation Camp while preserving saved research work. Later progression pauses until camp completion. Historical roadmap achievement unlocks may predate all records in a replacement map; that timestamp history is accepted without requiring erased checkpoints in the active map. Other achievement evidence checks remain unchanged. The file's journey title and ID are preview metadata only; they are not persisted or added to backups in this sprint. Level content is persisted and preserved on restart. The dashboard loads fresh data when opened after import.
+Legacy [V1 files](contracts/roadmap.v1.example.json) retain the fixed three-year/twelve-level
+contract; recognized twelve-level files gain default independent Preparation Camp. Both
+formats contain planned content only. Unknown fields, saved progress, database/UUID
+identities, timestamps, evidence, XP, relationship links and settings are rejected.
 
-Focused verification: build, then run `node test/research/roadmap-import.check.cjs` with MONGODB_URI set. This check creates/removes only its own random validation databases; never replace the real workspace roadmap for testing.
+## Preview, confirmation and effects
+
+1. On Roadmap, choose **Import roadmap**, select the file and inspect all normalized levels,
+   counts, reset warnings and blockers. Preview is read-only.
+2. Existing goals with related level contexts block replacement. Detach those contexts
+   explicitly and preview again; immutable identities must never be silently retargeted
+   using an old number or title.
+3. Type `REPLACE ROADMAP` and confirm only when replacement is intended. The signed
+   workspace/session/revision-bound preview and transaction-time checks remain required.
+
+- `POST /api/roadmap/import/preview`: `{roadmap}`; returns normalized content, totals,
+  blockers/reset warnings, digest and destination revision.
+- `POST /api/roadmap/import/confirm`: `{roadmap, digest, revision, confirmation: "REPLACE ROADMAP"}`;
+  atomically revalidates/replaces the map and writes its V2 state. Stale/duplicate submissions
+  conflict. Inspect and preview again; never retry an uncertain mutation blindly.
+
+Replacement creates fresh level/year/checkpoint identities, clears checkpoint goal links
+and resets checkpoint validation/evidence/history and level completion. Preparation Camp
+starts current; progression remains manual. The default dates do not advance it automatically.
+Goals and their task links, weekly plans, XP, activity, historical achievements and Focus
+history remain. Unresolved old-generation references are never guessed into the new map.
+Import grants no XP or achievements. Historical awards remain historical.
+
+Journey title/ID remain preview metadata; level content and year headings are persisted.
+Current flexible workspaces export V2 research backups, whose updated reader validates
+and remaps relationships together. See [backup compatibility](BACKUP.md) and
+[flexible roadmap details](feature-3.13/FLEXIBLE-ROADMAP.md). The preserving migration and
+full recovery rules must not be replaced by an import or an old-backend downgrade.
+
+Focused import/restore/isolation coverage is retained in the owned
+`test/research-isolation/flexible-roadmap.test.cjs`; use the explicit local auth-test seed
+and existing harness. No real roadmap replacement belongs in automated verification.

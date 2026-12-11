@@ -10,6 +10,20 @@ import {
 } from '../../../../database/research-scope';
 import type { ResearchContext } from '../../../../database/research-scope';
 import { FOCUS_MODEL } from '../../../focus-sessions/persistence/models/focus-session.model';
+import {
+  RESOURCE_CATEGORY_MODEL,
+  RESOURCE_MODEL,
+  RESOURCE_LINK_MODEL,
+} from '../../../resources/persistence/models/resource.model';
+import { FocusState } from '../../../focus-sessions/persistence/enums/focus.enums';
+import {
+  freezeBreak,
+  standaloneBreak,
+} from '../../../focus-sessions/business/services/focus-break';
+import type {
+  FocusBreak,
+  FocusSession,
+} from '../../../focus-sessions/persistence/interfaces/focus-session.interface';
 import { randomUUID } from 'node:crypto';
 import {
   SKILL_CATEGORY_MODEL,
@@ -35,13 +49,18 @@ import { WEEKLY_PLAN_MODEL } from '../../../weekly-plans/persistence/models/week
 import { XP_TRANSACTION_MODEL } from '../../../gamification/persistence/models/xp-transaction.model';
 import { DAILY_ACTIVITY_MODEL } from '../../../daily-activity/persistence/models/daily-activity.model';
 import { ROADMAP_MODEL } from '../../../roadmap/persistence/models/roadmap.model';
+import { ROADMAP_STATE_MODEL } from '../../../roadmap/persistence/models/roadmap-state.model';
 import { GOAL_MODEL } from '../../../goals/persistence/models/goal.model';
 import { ACHIEVEMENT_MODEL } from '../../../achievements/persistence/models/achievement.model';
 const MODELS: Record<BackupSection, string> = {
+  resourceCategories: RESOURCE_CATEGORY_MODEL,
+  resources: RESOURCE_MODEL,
+  resourceLinks: RESOURCE_LINK_MODEL,
   weeklyPlans: WEEKLY_PLAN_MODEL,
   xpTransactions: XP_TRANSACTION_MODEL,
   dailyActivity: DAILY_ACTIVITY_MODEL,
   roadmapLevels: ROADMAP_MODEL,
+  roadmapState: ROADMAP_STATE_MODEL,
   goals: GOAL_MODEL,
   achievements: ACHIEVEMENT_MODEL,
   focusSessions: FOCUS_MODEL,
@@ -68,8 +87,19 @@ const dateFields = new Set([
   'archivedAt',
   'changedAt',
   'initializedAt',
+  'startedAt',
+  'endedAt',
+  'intervalStartedAt',
+  'lastHeartbeatAt',
+  'leaseUntil',
+  'activityUntil',
+  'discardedAt',
+  'lastChangedAt',
+  'notifiedAt',
+  'breakNotifiedAt',
 ]);
 function dates(value: unknown): unknown {
+  if (value instanceof Date) return value;
   if (Array.isArray(value)) return value.map(dates);
   if (value && typeof value === 'object')
     return Object.fromEntries(
@@ -151,6 +181,39 @@ export class BackupRepository {
         const fields: Record<string, unknown> = { ...originalFields };
         if (section === 'weeklyPlans') fields.editVersion = randomUUID();
         if (section === 'focusSessions') {
+          if (fields.break) {
+            fields.break = freezeBreak(
+              dates(fields.break) as FocusBreak,
+              new Date(backup.exportedAt),
+            );
+            fields.updatedAt = backup.exportedAt;
+          }
+          const targetBreak = standaloneBreak(dates(fields) as FocusSession);
+          const frozen = targetBreak ? freezeBreak(targetBreak, new Date(backup.exportedAt)) : null;
+          if (frozen) {
+            Object.assign(fields, {
+              state: frozen.state,
+              confirmedMilliseconds: frozen.confirmedMilliseconds,
+              focusedSeconds: Math.floor(frozen.confirmedMilliseconds / 1000),
+              intervalStartedAt: null,
+              lastHeartbeatAt: frozen.lastChangedAt,
+              endedAt: frozen.endedAt,
+              ownerId: null,
+              ownerToken: null,
+              heartbeatSequence: 0,
+              leaseUntil: null,
+              activityUntil: null,
+              recovered: true,
+              updatedAt: backup.exportedAt,
+            });
+            if (frozen.state === FocusState.Stopped) {
+              delete fields.activeSlot;
+              fields.completionType =
+                frozen.confirmedMilliseconds >= frozen.targetSeconds * 1000
+                  ? 'target-reached'
+                  : 'stopped-early';
+            }
+          }
           if (fields.state === 'running' || fields.state === 'paused') {
             const extra =
               fields.state === 'running' && typeof fields.intervalStartedAt === 'string'

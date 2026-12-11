@@ -1,35 +1,77 @@
-# Backup and recovery
+# Workspace backup and recovery — current contract
 
-Start locally from the workspace root:
+Sign in to the intended workspace and open **Settings → Backup & recovery**. Export and
+retain the downloaded JSON privately. Restore is an explicit replacement of that workspace's
+research, never a routine health check, account recovery or production rollback shortcut.
+Do not start another research writer or change infrastructure to access the backup screen.
 
-```powershell
-docker compose -f phd-quest-backend/infra/docker-compose.yml up -d --wait
-```
+## Files and endpoints
 
-Open http://localhost:4200/settings. Choose **Export backup** and retain the downloaded JSON. To recover, select **Restore backup**, choose that file, review its date/version/counts, type `REPLACE ALL DATA`, then apply. Open the restored dashboard after success. Export the current workspace first if you need to retain it. Container restarts preserve the external MongoDB volume; never remove that volume as part of recovery.
+The updated reader supports `schemaVersion: 1` and `2`, with `application: "phd-quest"`,
+`exportedAt` (UTC), `settings: {timezone, weeklyBaselineMinutes: 360}`, exact section counts
+and research `data` arrays. Exports use V2 when flexible `roadmapState` exists and V1 otherwise.
+The common sections are weeklyPlans, xpTransactions, dailyActivity, roadmapLevels, goals and
+achievements. Current exports also contain focusSessions, supervisors, supervisorMeetings,
+skillCategories, researchSkills and skillTreeState; supported older files may omit optional
+sections. V2 requires exactly one valid roadmapState document. Maximum file size is 20 MiB.
 
-The version-1 JSON contract contains `application: "phd-quest"`, `schemaVersion: 1`, `exportedAt` (ISO UTC), `settings: {timezone, weeklyBaselineMinutes: 360}`, exact record `counts`, and `data` arrays named `weeklyPlans`, `xpTransactions`, `dailyActivity`, `roadmapLevels`, `goals`, `achievements`, plus optional `focusSessions`. Root records use stable lowercase ObjectId strings in `id`; nested task/checkpoint/event identifiers are preserved. MongoDB `_id`/`__v`, operational write guards, credentials and infrastructure are excluded. No application settings collection exists; the calendar timezone is included to interpret history. Browser theme preference remains on the device. Maximum file size: 20 MiB.
+Account credentials, sign-in identities/sessions/tokens, operational guards, hosting secrets
+and infrastructure are not a research export. Theme preference remains on the device. The
+destination calendar timezone must match; restore does not change environment configuration.
 
-Endpoints:
+- `GET /api/backup/export`: authorized consistent snapshot/JSON attachment; never reports an
+  incomplete export as success.
+- `POST /api/backup/preview` with `{backup}`: strict schemas, cross-record/history/topology
+  validation, counts, digest and destination revision; no replacement.
+- `POST /api/backup/import` with `{backup, digest, revision, confirmation: "REPLACE ALL DATA"}`:
+  fresh validation and transaction-time authorization/revision checks, then atomic scoped
+  replacement. Use the current preview, not a stored proof from an earlier state.
 
-- `GET /api/backup/export`: consistent snapshot, JSON attachment; never returns an incomplete export as success.
-- `POST /api/backup/preview`: `{backup}`. Validates every section with application schemas and cross-record history rules; returns metadata, counts, SHA-256 `digest` and destination `revision`. Does not replace data.
-- `POST /api/backup/import`: `{backup, digest, revision, confirmation: "REPLACE ALL DATA"}`. Revalidates the full file and requires a writable replica set. All six sections are replaced in one majority-committed transaction. Every application writer shares a transactional guard; a changed destination revision rejects the preview with 409. Repeated submissions with the old revision also reject safely. Re-preview and explicitly confirm again when appropriate.
+Keep a fresh export of the current workspace before any replacement. Review the preview's
+version, timezone, counts and disclosed legacy conversions, type the exact confirmation and
+inspect the restored dashboard after success. Stale/duplicate confirmations conflict; inspect
+current state and explicitly preview again. An interrupted/uncertain response may follow a
+commit, so never blindly retry or force compensation.
 
-Restore supports replacement only. It preserves immutable reward sources, historical completion/activity, fixed research progression and supported achievement definitions/unlocks. Unknown fields/versions, missing sections, invalid timestamps/counts/references and impossible progress are rejected before deletion. The backup timezone must match the configured application timezone; restore never edits environment/configuration files. On a fresh installation, configure the same calendar timezone before recovery. There is no automatic startup restore.
+## Relationships, history and timers
 
-A validation error leaves data unchanged. A transaction failure rolls back all replacement writes. If the connection is interrupted after submission, reload and inspect the workspace before retrying: the server may already have committed. Production checks: `npm run build`; focused Mongo verification: `node test/backup/restore.check.cjs` with MONGODB_URI set. The check creates and removes only its own random validation databases; never run a destructive recovery check against user data.
+Strict validation checks ledger/activity/achievement consistency, task identities, goal
+periods/associations, topology, checkpoint generations, skills, meetings and timer receipts.
+Unknown, duplicate, dangling or inconsistent records are rejected. User-defined descriptions,
+historical unlock dates, measured/effective/applied durations and application markers remain
+preserved; restore does not replay rewards, completion or time application.
 
-Preparation Camp compatibility: schemaVersion 1 accepts either the legacy twelve research chapters (1-12) or all thirteen roadmap levels (0-12). Level 0 has `year: null` and manual completion before later chapter progression. Restore of a legacy backup adds an uncompleted camp and preserves all recorded work; an active research chapter is locked until camp completion resumes progression. New backups include camp checkpoints, evidence and goal links. Goal references to level 0 require that level to be present in the backup. Preparation does not contribute to research chapter achievement evidence; the journey completion count includes all thirteen chapters.
+Restoration regenerates root identities, year/checkpoint generations and edit versions while
+remapping qualified internal references together. Stable task references remain `weekId:taskId`.
+Identity-less historical checkpoint links stay unverified; current titles/numbers never guess
+their old meaning. Other workspaces and authentication data are not replaced.
 
-Focus history: new version-1 backups include optional `focusSessions` data and its matching count. Older backups without both restore with empty focus history. Applied focus totals are derived from saved application markers, never replayed into manual actualMinutes during restoration. Unapplied historical tasks may be unavailable; applied sessions must reference a restored task. See [focus policies](FOCUS.md). Browser-local unsaved timers and breaks are not backed up.
+Old V1 objective/history files remain supported through the existing deterministic unified
+goal conversion and stable source mappings, without replaying XP/activity. Explicit restore
+of a recognized old twelve-level map discloses and adds uncompleted Preparation Camp while
+preserving saved research; later progression waits for manual Camp completion. Historical
+achievements do not imply validation of a replacement map.
 
-Feature 3.9 adds optional per-week capacity/phase/theme, objective metadata and stable objective-goal links, task objective references and retired task identities. They remain in schemaVersion 1 exports. Old backups need no new fields; empty manual weeks and historical overloads are accepted. New metadata rejects dangling objective/goal links, duplicate identities and inconsistent validation history. Restore rotates weekly planning editor tokens; capacity validation for new allocations does not rewrite historic records during restore.
+Optional break metadata is validated in either envelope version. Explicit restore freezes
+elapsed time at export, restores unfinished Focus and breaks **paused**, clears old owners
+and rotates edit versions. Already expired new breaks restore completed. Storage time is
+never research time. A user-global active timer in another workspace blocks an incompatible
+restore. Exactly-once application receipts are retained, not applied again.
 
-## Unified goals and migration recovery
+## Reader and rollback limits
 
-Feature 3.9.1 retains schemaVersion 1. Optional goal scope, week/month, deliverable, migration provenance and native-validation history are exported with existing records. Weekly plans preserve deterministic objective-to-goal mappings and their legacy source history. Restore validates the original backup, converts legacy objectives using the same deterministic migration, then validates the complete resulting dataset before replacing anything. Preview discloses the goal migration report and resulting counts. Missing legacy scope means unrestricted Research; title/date inference is never used. Dangling or ambiguous references stop restoration.
+New V2 topology and break metadata require the updated reader. A V1 envelope does not make
+new break metadata readable by a pre-3.13 backend. Never strip fields, downgrade the version
+or use a preceding release to force restore. Workspace restoration intentionally remaps
+identities and is not physical point-in-time or full account/database recovery.
 
-Before applying the explicit live migration, export and validate a backup, retain its SHA-256 digest, inspect the migration inventory, and successfully restore that file into an owned disposable database. Confirm only a fresh conflict-free migration preview. The intended research writes are limited to goals and weekly_plans; the operational write revision also advances. Preserve all original source fields and compare unrelated collection fingerprints, XP, activity and achievements afterward. A second preview must propose no additional goals or plan writes.
+See [Feature 3.13 upgrade/rollback](feature-3.13/UPGRADE.md) and
+[production operations](deployment/OPERATIONS.md) for fresh encrypted full-account recovery,
+ownership/index verification and separate approval requirements. Keep local databases, the
+MongoDB volume, historical artifacts and separate recovery keys. Never remove volumes or
+replay research transfer as a recovery step. Local-only recovery remains an accepted limitation;
+no off-host verification or automatic scheduled full-account backup is claimed.
 
-For recovery on this release, preview and restore the saved version-1 backup through Settings; its original objectives are deterministically converted again, preserving history and stable goal identities. This is a full-workspace replacement and must be explicitly reviewed, never a routine test on real data. To revert the application architecture itself, use the saved backup with the preceding release in an isolated checkout first, verify recovery there, and plan a deliberate rollback. Never delete MongoDB volumes or rewrite XP history. Local pre-migration backups and verification artifacts are ignored and must not be committed.
+Focused V1/V2, relationship and paused-break restoration evidence is in
+[flexible roadmap](feature-3.13/FLEXIBLE-ROADMAP.md) and [Focus breaks](feature-3.13/FOCUS-09B.md).
+Use existing owned auth-test harnesses for verification, never personal/production databases.

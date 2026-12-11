@@ -43,7 +43,7 @@ export interface AuthOptions {
   production?: {
     databaseId: string;
     proxySecret: string;
-    registration: 'closed' | 'allowlist';
+    registration: 'closed' | 'allowlist' | 'open';
     betaEmails: readonly string[];
   };
   smtpHost: string;
@@ -90,6 +90,50 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
     return fail();
   }
   const database = decodeURIComponent(uri.pathname.slice(1));
+  // Explicit local UX fixtures use their own database and never inherit live providers.
+  const uxDemo = env.AUTH_UX_DEMO === '1';
+  const socialAcceptance = env.AUTH_SOCIAL_ACCEPTANCE === '1';
+  if (env.AUTH_SOCIAL_ACCEPTANCE !== undefined && !socialAcceptance) fail();
+  if (
+    socialAcceptance &&
+    (uxDemo ||
+      mode !== 'auth-dev' ||
+      env.AUTH_MONGODB_URI !==
+        'mongodb://127.0.0.1:27017/phd_quest_social_acceptance?replicaSet=rs0&directConnection=true' ||
+      env.AUTH_PORT !== '3000' ||
+      env.AUTH_PUBLIC_ORIGIN !== 'http://localhost:4200' ||
+      env.AUTH_ALLOWED_ORIGINS !== 'http://localhost:4200' ||
+      env.AUTH_EMAIL_PROVIDER !== 'mailpit' ||
+      env.AUTH_SMTP_HOST !== '127.0.0.1' ||
+      env.AUTH_SMTP_PORT !== '1025' ||
+      env.AUTH_GOOGLE_CLIENT_ID ||
+      env.AUTH_GOOGLE_CLIENT_SECRET ||
+      env.AUTH_OIDC_TEST_ISSUER ||
+      env.AUTH_TEST_OWNER ||
+      env.AUTH_RESEND_API_KEY ||
+      env.AUTH_DATABASE_ID ||
+      env.AUTH_PROXY_SECRET)
+  )
+    fail();
+  if (env.AUTH_UX_DEMO !== undefined && !uxDemo) fail();
+  if (
+    uxDemo &&
+    (mode !== 'auth-dev' ||
+      env.AUTH_MONGODB_URI !==
+        'mongodb://127.0.0.1:27017/phd_quest_ux_demo?replicaSet=rs0&directConnection=true' ||
+      env.AUTH_PORT !== '3000' ||
+      env.AUTH_PUBLIC_ORIGIN !== 'http://localhost:4200' ||
+      env.AUTH_ALLOWED_ORIGINS !== 'http://localhost:4200' ||
+      env.AUTH_EMAIL_PROVIDER !== 'memory' ||
+      env.AUTH_GOOGLE_CLIENT_ID ||
+      env.AUTH_GOOGLE_CLIENT_SECRET ||
+      env.AUTH_OIDC_TEST_ISSUER ||
+      env.AUTH_TEST_OWNER ||
+      env.AUTH_RESEND_API_KEY ||
+      env.AUTH_DATABASE_ID ||
+      env.AUTH_PROXY_SECRET)
+  )
+    fail();
   if (
     !['mongodb:', 'mongodb+srv:'].includes(uri.protocol) ||
     (!production && !['localhost', '127.0.0.1', 'mongodb'].includes(uri.hostname)) ||
@@ -121,7 +165,12 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
     production
       ? database !== 'phd_quest_auth_production'
       : mode === 'auth-dev'
-        ? database !== 'phd_quest_auth_dev'
+        ? database !==
+          (uxDemo
+            ? 'phd_quest_ux_demo'
+            : socialAcceptance
+              ? 'phd_quest_social_acceptance'
+              : 'phd_quest_auth_dev')
         : !/^phd_quest_auth_test_[a-f0-9]{32}$/.test(database)
   )
     fail();
@@ -171,7 +220,7 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
   if (
     production
       ? emailProvider !== 'resend'
-      : mode === 'auth-test'
+      : mode === 'auth-test' || uxDemo
         ? emailProvider !== 'memory'
         : emailProvider !== 'mailpit' && emailProvider !== 'resend'
   )
@@ -226,7 +275,7 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
       /^([a-f0-9])\1+$/.test(proxySecret) ||
       [rateKey, encryptionKey].includes(proxySecret) ||
       !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(databaseId) ||
-      !['closed', 'allowlist'].includes(registration) ||
+      !['closed', 'allowlist', 'open'].includes(registration) ||
       betaEmails.length > 50 ||
       new Set(betaEmails).size !== betaEmails.length ||
       betaEmails.some((email) => !isEmail(email) || /\s/.test(email)) ||
@@ -244,10 +293,12 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
     )
       fail();
     if (resend?.testRecipient && betaEmails.some((email) => email !== resend.testRecipient)) fail();
+    // Open admission must not silently strand new accounts behind a test-only mail restriction.
+    if (registration === 'open' && resend?.testRecipient) fail();
     productionOptions = {
       proxySecret,
       databaseId,
-      registration: registration as 'closed' | 'allowlist',
+      registration: registration as 'closed' | 'allowlist' | 'open',
       betaEmails,
     };
   }

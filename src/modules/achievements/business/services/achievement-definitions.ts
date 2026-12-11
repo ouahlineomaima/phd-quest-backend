@@ -44,6 +44,7 @@ export const ACHIEVEMENT_DEFINITIONS = [
   {
     code: 'first_level',
     title: 'A meaningful milestone',
+    // Historical backup contract; the read service presents current UI terminology.
     description: 'Confirm completion of your first research chapter.',
     icon: 'roadmap',
     category: 'research',

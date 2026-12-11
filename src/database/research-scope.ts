@@ -13,11 +13,15 @@ export const CORE_COLLECTIONS = [
   'weekly_plans',
   'goals',
   'roadmap_levels',
+  'roadmap_state',
   'research_skills',
   'skill_categories',
   'skill_tree_state',
   'supervisors',
   'supervisor_meetings',
+  'resource_categories',
+  'resources',
+  'resource_links',
   '_application_control',
 ] as const;
 export const ACTIVITY_COLLECTIONS = [

@@ -13,6 +13,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
+import { captureLevelId } from '../../../roadmap/persistence/repositories/checkpoint-references';
 import { ClientSession, Connection, Types } from 'mongoose';
 
 import { ApplicationClock } from '../../../../common/application-clock';
@@ -322,13 +323,23 @@ export class ResearchSkillsService {
     validateAssociations(links);
     for (const link of links) {
       if (link.sourceType !== SkillSourceType.RoadmapCheckpoint) {
-        if (link.checkpointIdentity)
+        if (link.checkpointIdentity || link.levelId)
           throw new BadRequestException('Only checkpoint links may carry a checkpoint identity.');
         continue;
       }
       const prior = old?.associations.find(
         (a) => a.sourceType === link.sourceType && a.sourceId === link.sourceId,
       );
+      const levelId = await captureLevelId(
+        this.connection,
+        Number(link.sourceId.split(':')[0]),
+        link.levelId,
+        s,
+        research,
+        prior?.levelId,
+      );
+      if (link.checkpointIdentity || !prior) link.levelId = levelId;
+      else if (prior.levelId) link.levelId = prior.levelId;
       // Editing a historical link never guesses or upgrades its missing generation.
       if (!link.checkpointIdentity && prior) {
         if (prior.checkpointIdentity) link.checkpointIdentity = prior.checkpointIdentity;

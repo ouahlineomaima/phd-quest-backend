@@ -42,6 +42,7 @@ export interface MeetingResponse extends Omit<MeetingRecord, '_id' | 'editVersio
   supervisors: (SupervisorResponse | MissingSupervisor)[];
   linkedGoals: { id: string; title: string; status: GoalStatus | null; missing: boolean }[];
   linkedCheckpoints: (CheckpointReference & {
+    displayNumber?: number | null;
     title: string;
     completed: boolean | null;
     missing: boolean;

@@ -3,6 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
+    "ux:setup": "node scripts/ux-demo/cli.cjs setup",
+    "ux:start": "node scripts/ux-demo/cli.cjs start",
+    "ux:stop": "node scripts/ux-demo/cli.cjs stop",
+    "ux:verify": "node scripts/ux-demo/cli.cjs verify",
     "auth:config:status": "node scripts/auth-config-status.cjs",
     "migration:rehearsal": "node scripts/research-migration/cli.cjs",
     "migration:atlas": "node scripts/research-migration/atlas-cli.cjs",

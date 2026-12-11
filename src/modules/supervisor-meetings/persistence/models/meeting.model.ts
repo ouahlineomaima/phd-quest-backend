@@ -68,8 +68,9 @@ export const meetingSchema = new Schema<MeetingRecord>(
       type: [
         new Schema(
           {
+            levelId: { type: String },
             checkpointIdentity: { type: String },
-            levelNumber: { type: Number, required: true, min: 0, max: 12 },
+            levelNumber: { type: Number, required: true, min: 0, max: 1000000000 },
             checkpointId: { type: String, required: true, maxlength: 100 },
           },
           { _id: false },

@@ -1,5 +1,15 @@
 # PhD Quest backend
 
+**Feature 4 is closed locally: all 43 original checks, 14 refinements and 22 final manual checks passed (user validated).** See [final acceptance](docs/feature-4/FINAL-ACCEPTANCE.md) and [production release plan](docs/feature-4/RELEASE-PLAN.md). Normal local UX demo is restored on 4200/3000; the social acceptance dataset is retained. Publication and production rollout require separate authorization.
+
+[Feature 3.13 isolated UX/UI demo](docs/feature-3.13/UX-DEMO.md): use `npm run ux:start`
+for synthetic review data on 4200/3000; the ordinary launcher remains pinned to preserved research.
+
+**Feature 3.13: all ten UX/UI reviews are accepted locally.** See
+[backend compatibility/acceptance](docs/feature-3.13/FINAL-ACCEPTANCE.md) and the
+[production upgrade and rollback runbook](docs/feature-3.13/UPGRADE.md).
+No production conversion or deployment was performed by closure.
+
 [Production operations and hosting settings](docs/deployment/PRODUCTION.md) — **Feature 3.12 is completed and user accepted.** [Closure and migration acceptance](docs/deployment/RELEASE-STATUS.md), [backup/recovery and future development](docs/deployment/OPERATIONS.md).
 
 A research workspace for planning a PhD and recording progress. NestJS 11, Mongoose 8 and MongoDB 8 run on Node.js 24 (`^24.15.0`; `.nvmrc` selects the 24.x line). The sibling [Angular frontend](https://github.com/ouahlineomaima/phd-quest-frontend) uses the same supported runtime. The application uses email/password and Google authentication, revocable sessions and workspace-scoped research. **https://phd-quest.pages.dev is the authoritative daily research application**, backed by Render and Atlas `phd_quest_auth_production`. Local ports 4200/3000, database `phd_quest_auth_dev` and ignored development configuration remain preserved; local data is a separate recovery/development snapshot, not a source to replay over production.
@@ -9,11 +19,11 @@ A research workspace for planning a PhD and recording progress. NestJS 11, Mongo
 - Manual Sunday-start plans, objectives and tasks, atomic workload budgets and safe import merging; stable task identities, completion/reopening and exactly-once XP.
 - Daily activity, streak history, achievements and read-only dashboard summaries.
 - Goals connected to tasks across weeks, and goals connected to roadmap checkpoints.
-- Independent Level 0 Preparation Camp and twelve research chapters; manual checkpoint validation and level completion.
+- Independent Level 0 Preparation Camp and configurable research years/levels (the default has twelve research levels); guarded management and manual progression.
 - Shared manual-control task/Focus timer, timestamp-based recovery, corrected durations and explicit exactly-once task-time application.
 - Supervisor profiles, meeting notes, preparation/follow-up actions and linked research activity.
 - Research Skill Tree, prerequisites, manual proficiency/history, evidence and targeted readiness.
-- Version-1 workspace backup export, validation preview and atomic restore; JSON plan/roadmap imports.
+- Flexible-roadmap workspace backups with an updated reader for V1/V2 files, validation previews and atomic restore; JSON plan/roadmap imports.
 
 Task identities are `weekId:taskId`. Derived progress never substitutes for manual goal completion, checkpoint validation, proficiency confirmation or meeting-action status. Focus application, skills and meeting actions do not automatically complete weekly tasks or award XP.
 
@@ -54,6 +64,8 @@ src/common/                    validation, calendar, origin boundary and safe di
 
 HTTP routes use `/api`. Main groups are `/health`, `/weekly-plans`, `/gamification`, `/goals`, `/roadmap`, `/achievements`, `/dashboard`, `/focus-sessions`, `/supervisors`, `/supervisor-meetings`, `/research-skills` and `/backup`. Focus history is paginated; list contracts for skills/meetings remain compatible. Summary/detail reads use targeted projections or aggregation where useful; see [performance measurements and audit closure](docs/STAGE4.md).
 
+See [flexible roadmap identities, commands, compatibility and explicit migration](docs/feature-3.13/FLEXIBLE-ROADMAP.md) for the current roadmap model. Existing research is never upgraded at startup.
+
 Existing Skill/category, Supervisor/Meeting, action and evidence mutations require the version originally loaded: `If-Match: "<editVersion>"` (actions expose the parent's `meetingVersion`). Missing versions return 428, malformed versions 400 and stale versions 409 `STALE_RECORD`. Clients retain their draft and require explicit discard/reload; they must never retry automatically with a new token. Restore rotates editor tokens.
 
 Research routes require authenticated sessions, explicit workspace permissions and scoped queries. Mutations also require trusted Origin, JSON and the authentication/CSRF headers; authentication is not replaced by the browser boundary. Public errors and auth events omit credentials and private content.
@@ -82,6 +94,22 @@ Mission 3 migrated research without changing root/embedded identifiers or histor
 Retain original phd_quest, the external volume, stopped legacy writers and all protected recovery evidence. Local-only encrypted recovery was explicitly accepted; no off-host verification is claimed and D:\PhD\recovery remains untouched. The accepted Docker/Mailpit exception includes missing synthetic emails; no exact preservation is claimed. Keys remain separate from the archive. Real rollback needs separate approval and successful guards. See [recovery evidence](docs/architecture/feature-3.10/stage-f/mission-3/01-recovery-and-authorization-gate.md) and [Mission 4 status](docs/architecture/feature-3.10/stage-f/mission-4/04-synchronization-and-acceptance.md).
 
 ## Feature references
+
+[Resource Manager backend](docs/feature-3.15/RESOURCES.md) documents categories, URLs,
+task/goal associations, additive weekly imports, optional backup sections and the
+frontend handoff. Feature 3.15 is accepted and committed locally; production release
+and real-data migration remain unauthorized.
+
+[Feature 4 social backend](docs/feature-4/BACKEND.md), [API contracts](docs/feature-4/API.md)
+and [verification](docs/feature-4/VERIFICATION.md) cover private friends, competitions,
+aggregate statistics and durable notifications. Both implementations and
+[local multi-account acceptance](docs/feature-4/LOCAL-ACCEPTANCE.md) are accepted;
+[Feature 4 closure](docs/feature-4/FINAL-ACCEPTANCE.md) authorizes separate local commits.
+Production rollout remains deferred.
+
+[Activity API, historical coverage and Part 2 handoff](docs/feature-3.14/ACTIVITY-API.md)
+documents the read-only Streak Calendar / Activity Heatmap backend. No Activity frontend
+or production rollout is included in Part 1.
 
 Unified Goals use optional strict Weekly/Monthly scopes and unrestricted Research scope in the existing collection. Legacy goals remain unrestricted; weekly objectives migrate explicitly with deterministic source mappings, preserved validation and no new rewards. Native planning uses one goal selector and atomic promotion/rescheduling review. Legacy JSON `objectives` remains the v1 transport for Weekly Goal titles. See the weekly-plan, research-progress and backup guides below for API and recovery policies.
 

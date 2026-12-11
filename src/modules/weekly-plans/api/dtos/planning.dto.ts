@@ -1,4 +1,5 @@
 import { Type, Transform } from 'class-transformer';
+import { IsObject } from 'class-validator';
 import {
   IsArray,
   ArrayMaxSize,
@@ -20,6 +21,7 @@ import {
 import { CreateGoalDto } from '../../../goals/api/dtos/goal.dto';
 import { GoalType } from '../../../goals/persistence/enums/goal.enums';
 import { ImportPlanDto } from './import-plan.dto';
+import { ResourceImportResolutionsDto } from '../../../resources/api/dtos/resource-import.dto';
 const Optional = () => ValidateIf((_object, value) => value !== undefined);
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const date = /^\d{4}-\d{2}-\d{2}$/;
@@ -112,6 +114,11 @@ export class ImportResolutionDto {
   @IsIn(['preserve', 'new']) action!: 'preserve' | 'new';
 }
 export class PlanningCommandDto {
+  @Optional()
+  @ValidateNested()
+  @Type(() => ResourceImportResolutionsDto)
+  @IsObject()
+  resourceResolutions?: ResourceImportResolutionsDto;
   @Optional() @IsBoolean() requireNewWeek?: boolean;
   @Optional() @ValidateNested() @Type(() => PlanningGoalDto) goal?: PlanningGoalDto;
   @Optional() @Matches(/^[a-f0-9]{24}$/) goalId?: string;

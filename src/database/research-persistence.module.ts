@@ -1,3 +1,8 @@
+import {
+  ROADMAP_STATE_MODEL,
+  roadmapStateSchema,
+} from '../modules/roadmap/persistence/models/roadmap-state.model';
+import { RoadmapManagementService } from '../modules/roadmap/business/services/roadmap-management.service';
 import { ensureProductionBoundary, PRODUCTION_MARKER } from '../auth/production-boundary';
 import {
   XP_TRANSACTION_MODEL,
@@ -36,6 +41,17 @@ import { ResearchPreviewService } from './research-preview.service';
 import { ResearchInitializationRepository } from '../modules/research-initialization/persistence/repositories/research-initialization.repository';
 import { ResearchInitializationService } from '../modules/research-initialization/business/services/research-initialization.service';
 import { ACTIVITY_COLLECTIONS } from './research-scope';
+import {
+  RESOURCE_INDEXES,
+  RESOURCE_MODELS,
+} from '../modules/resources/persistence/models/resource.model';
+import { ResourcesRepository } from '../modules/resources/persistence/repositories/resources.repository';
+import { ResourcesService } from '../modules/resources/business/services/resources.service';
+import {
+  SOCIAL_COLLECTIONS,
+  SOCIAL_INDEXES,
+} from '../modules/social/persistence/models/social.model';
+import { ResourceImportService } from '../modules/resources/business/services/resource-import.service';
 import { Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { InjectConnection, MongooseModule } from '@nestjs/mongoose';
@@ -80,9 +96,11 @@ import { RoadmapService } from '../modules/roadmap/business/services/roadmap.ser
 import { ResearchSkillsService } from '../modules/research-skills/business/services/research-skills.service';
 import { MeetingsService } from '../modules/supervisor-meetings/business/services/meetings.service';
 export const RESEARCH_MODELS = [
+  ...RESOURCE_MODELS,
   { name: WEEKLY_PLAN_MODEL, schema: weeklyPlanSchema },
   { name: GOAL_MODEL, schema: goalSchema },
   { name: ROADMAP_MODEL, schema: roadmapSchema },
+  { name: ROADMAP_STATE_MODEL, schema: roadmapStateSchema },
   { name: SKILL_CATEGORY_MODEL, schema: skillCategorySchema },
   { name: RESEARCH_SKILL_MODEL, schema: researchSkillSchema },
   { name: SKILL_TREE_STATE_MODEL, schema: skillTreeStateSchema },
@@ -150,6 +168,21 @@ const controlSchema = new Schema(
   { collection: '_application_control', strict: 'throw', autoCreate: false, autoIndex: false },
 );
 export const CORE_INDEXES = [
+  ...RESOURCE_INDEXES,
+  {
+    collection: 'roadmap_state',
+    key: { workspaceId: 1 },
+    options: { unique: true, name: 'roadmap_state_workspace_unique' },
+  },
+  {
+    collection: 'roadmap_levels',
+    key: { workspaceId: 1, yearId: 1, order: 1 },
+    options: {
+      unique: true,
+      name: 'roadmap_year_order_unique',
+      partialFilterExpression: { phase: 'research' },
+    },
+  },
   {
     collection: 'weekly_plans',
     key: { workspaceId: 1, weekId: 1 },
@@ -233,10 +266,22 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
         .findOne({ _id: c.testOwner! }));
     const development =
       c.mode === 'auth-dev' &&
-      c.database === 'phd_quest_auth_dev' &&
+      ['phd_quest_auth_dev', 'phd_quest_ux_demo', 'phd_quest_social_acceptance'].includes(
+        c.database,
+      ) &&
       !!(await this.connection
         .db!.collection<{ _id: string; application: string; version: number }>('_auth_development')
-        .findOne({ _id: 'auth-dev', application: 'phd-quest-auth', version: 1 }));
+        .findOne({
+          _id: 'auth-dev',
+          application: 'phd-quest-auth',
+          version: 1,
+          ...(c.database === 'phd_quest_ux_demo'
+            ? { uxDemoOwner: { $type: 'string' }, fixtureVersion: 1 }
+            : {}),
+          ...(c.database === 'phd_quest_social_acceptance'
+            ? { socialAcceptanceOwner: { $type: 'string' }, fixtureVersion: 1 }
+            : {}),
+        }));
     const production = c.mode === 'auth-production';
     if (production) await ensureProductionBoundary(this.connection, c);
     if (!test && !development && !production)
@@ -244,6 +289,7 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
         'Research persistence requires an authorized isolated database and owner marker.',
       );
     const allowed = new Set<string>([
+      ...SOCIAL_COLLECTIONS,
       ...CORE_COLLECTIONS,
       ...ACTIVITY_COLLECTIONS,
       'auth_users',
@@ -261,14 +307,17 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
       (await this.connection.db!.listCollections().toArray()).some((row) => !allowed.has(row.name))
     )
       throw new Error('Research initialization refused unrelated collections.');
-    for (const name of [...CORE_COLLECTIONS, ...ACTIVITY_COLLECTIONS])
+    for (const name of [...CORE_COLLECTIONS, ...ACTIVITY_COLLECTIONS, ...SOCIAL_COLLECTIONS])
       if (!(await this.connection.db!.listCollections({ name }).hasNext()))
         await this.connection.db!.createCollection(name);
     for (const index of [...CORE_INDEXES, ...ACTIVITY_INDEXES])
       await this.connection.collection(index.collection).createIndex(index.key, index.options);
+    for (const index of SOCIAL_INDEXES)
+      await this.connection.collection(index.collection).createIndex(index.key, index.options);
   }
 }
 const repositories = [
+  ResourcesRepository,
   WeeklyPlansRepository,
   PlanningReferencesRepository,
   GoalsRepository,
@@ -277,6 +326,9 @@ const repositories = [
   MeetingsRepository,
 ];
 const services = [
+  ResourceImportService,
+  ResourcesService,
+  RoadmapManagementService,
   WeeklyPlansService,
   WeeklyPlanningService,
   PlanningGoalsService,
@@ -331,6 +383,6 @@ const services = [
       inject: [AuthClock],
     },
   ],
-  exports: [...repositories, ...services, MongooseModule],
+  exports: [...repositories, ...services, MongooseModule, ApplicationClock],
 })
 export class ResearchPersistenceModule {}

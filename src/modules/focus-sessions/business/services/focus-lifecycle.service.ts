@@ -25,6 +25,8 @@ import {
 import { FocusHeartbeatDto, StartFocusDto } from '../../api/dtos/focus-lifecycle.dto';
 import { measuredMilliseconds, sessionView } from './focus-lifecycle';
 import { validateFocus } from './focus-validation';
+import { breakMilliseconds, completedBreak, standaloneBreak } from './focus-break';
+import type { FocusBreak } from '../../persistence/interfaces/focus-session.interface';
 
 @Injectable()
 export class FocusLifecycleService {
@@ -112,6 +114,7 @@ export class FocusLifecycleService {
             taskRef: input.taskRef,
             taskTitle: task?.title ?? null,
             kind: input.kind,
+            ...(input.kind === FocusKind.Break ? { breakPolicy: 'target' } : {}),
             state: FocusState.Running,
             activeSlot: 'workspace',
             startedAt: at,
@@ -158,8 +161,56 @@ export class FocusLifecycleService {
         Math.max(
           this.clock.now().getTime(),
           row.lastHeartbeatAt?.getTime() ?? row.startedAt.getTime(),
+          row.break?.lastChangedAt.getTime() ?? 0,
         ),
       );
+      const automatic = standaloneBreak(row);
+      const standaloneEnd = automatic && completedBreak(automatic, now);
+      if (standaloneEnd) {
+        assertEditVersion(row, version);
+        const saved = await this.repository.updateLifecycle(
+          row,
+          {
+            state: FocusState.Stopped,
+            confirmedMilliseconds: standaloneEnd.confirmedMilliseconds,
+            focusedSeconds: row.targetSeconds!,
+            intervalStartedAt: null,
+            lastHeartbeatAt: standaloneEnd.endedAt,
+            endedAt: standaloneEnd.endedAt,
+            completionType: FocusCompletion.TargetReached,
+            ownerId: null,
+            ownerToken: null,
+            heartbeatSequence: 0,
+            leaseUntil: null,
+            activityUntil: null,
+          },
+          s,
+          true,
+          research,
+        );
+        if (!saved) throw new ConflictException('The break changed.');
+        return sessionView(saved, now);
+      }
+      const finishedBreak = row.break && completedBreak(row.break, now);
+      if (
+        row.break &&
+        row.break.state !== FocusState.Stopped &&
+        !finishedBreak &&
+        action !== 'reconcile'
+      )
+        throw new ConflictException('End the break before changing Focus.');
+      if (action === 'reconcile' && finishedBreak) {
+        assertEditVersion(row, version);
+        const saved = await this.repository.updateLifecycle(
+          row,
+          { break: finishedBreak },
+          s,
+          false,
+          research,
+        );
+        if (!saved) throw new ConflictException('The break changed.');
+        return sessionView(saved, now);
+      }
       if (action === 'discard' && row.appliedAt)
         throw new ConflictException('Applied time cannot be discarded.');
       if (action === 'discard' && row.state === FocusState.Stopped) {
@@ -176,10 +227,12 @@ export class FocusLifecycleService {
         return sessionView(saved, now);
       }
       if (row.state === FocusState.Stopped) {
-        if (action === 'stop') return sessionView(row, now);
+        if (action === 'stop' || (action === 'reconcile' && row.breakPolicy === 'target'))
+          return sessionView(row, now);
         throw new ConflictException('A stopped session cannot resume or accept activity.');
       }
-      if (action === 'pause' && row.state === FocusState.Paused) return sessionView(row, now);
+      if (action === 'pause' && row.state === FocusState.Paused && !finishedBreak)
+        return sessionView(row, now);
       assertEditVersion(row, version);
       const milliseconds = measuredMilliseconds(row, now);
       // Synchronization never changes lifecycle, including legacy records with expired leases.
@@ -193,6 +246,7 @@ export class FocusLifecycleService {
       const running = action === 'resume' || action === 'claim';
       const stopped = action === 'stop' || action === 'discard';
       const fields = {
+        ...(finishedBreak ? { break: finishedBreak } : {}),
         state: stopped ? FocusState.Stopped : running ? FocusState.Running : FocusState.Paused,
         confirmedMilliseconds: milliseconds,
         focusedSeconds: Math.floor(milliseconds / 1000),
@@ -216,6 +270,139 @@ export class FocusLifecycleService {
       const saved = await this.repository.updateLifecycle(row, fields, s, stopped, research);
       if (!saved) throw new ConflictException('The timer changed. Reload before trying again.');
       return sessionView(saved, now);
+    });
+  }
+  startBreak(
+    id: string,
+    breakId: string,
+    targetSeconds: number,
+    version: string | undefined,
+    research: ResearchContext,
+  ) {
+    if (![300, 900].includes(targetSeconds))
+      throw new BadRequestException('Choose a five- or fifteen-minute break.');
+    return this.writes.run(research, [WorkspacePermission.FOCUS_MANAGE], async (s) => {
+      const row = await this.record(id, s, research);
+      if (row.break?.breakId === breakId) {
+        if (row.break.targetSeconds !== targetSeconds)
+          throw new ConflictException('This break identity has different settings.');
+        return sessionView(row, this.clock.now());
+      }
+      assertEditVersion(row, version);
+      if (
+        row.kind !== FocusKind.Focus ||
+        row.state === FocusState.Stopped ||
+        row.appliedAt ||
+        row.discardedAt
+      )
+        throw new ConflictException('A break requires an unfinished Focus session.');
+      if (row.break && row.break.state !== FocusState.Stopped)
+        throw new ConflictException('End the current break before starting another.');
+      const now = new Date(
+        Math.max(
+          this.clock.now().getTime(),
+          row.lastHeartbeatAt?.getTime() ?? 0,
+          row.break?.lastChangedAt.getTime() ?? 0,
+        ),
+      );
+      const milliseconds = measuredMilliseconds(row, now);
+      const value: FocusBreak = {
+        breakId,
+        policy: 'target',
+        targetSeconds,
+        state: FocusState.Running,
+        startedAt: now,
+        endedAt: null,
+        confirmedMilliseconds: 0,
+        intervalStartedAt: now,
+        lastChangedAt: now,
+      };
+      const saved = await this.repository.updateLifecycle(
+        row,
+        {
+          state: FocusState.Paused,
+          confirmedMilliseconds: milliseconds,
+          focusedSeconds: Math.floor(milliseconds / 1000),
+          intervalStartedAt: null,
+          lastHeartbeatAt: now,
+          ownerId: null,
+          ownerToken: null,
+          leaseUntil: null,
+          activityUntil: null,
+          heartbeatSequence: 0,
+          timerPolicy: 'manual',
+          break: value,
+        },
+        s,
+        false,
+        research,
+      );
+      if (!saved) throw new ConflictException('Focus changed.');
+      return sessionView(saved, now);
+    });
+  }
+  breakCommand(
+    id: string,
+    breakId: string,
+    action: 'pause' | 'resume' | 'end' | 'reconcile',
+    version: string | undefined,
+    research: ResearchContext,
+  ) {
+    return this.writes.run(research, [WorkspacePermission.FOCUS_MANAGE], async (s) => {
+      const row = await this.record(id, s, research),
+        value = row.break;
+      if (!value || value.breakId !== breakId)
+        throw new ConflictException('This break has been replaced. Reload the current timer.');
+      if (value.state === FocusState.Stopped && (action === 'end' || action === 'reconcile'))
+        return sessionView(row, this.clock.now());
+      assertEditVersion(row, version);
+      if (action === 'reconcile' && !completedBreak(value, this.clock.now()))
+        return sessionView(row, this.clock.now());
+      if (row.state !== FocusState.Paused || value.state === FocusState.Stopped)
+        throw new ConflictException('This break cannot accept that action.');
+      if (action === 'resume' && value.state !== FocusState.Paused)
+        throw new ConflictException('The break is already running.');
+      const now = new Date(Math.max(this.clock.now().getTime(), value.lastChangedAt.getTime()));
+      const expired = completedBreak(value, now),
+        milliseconds = breakMilliseconds(value, now);
+      const next: FocusBreak = expired ?? {
+        ...value,
+        state:
+          action === 'end'
+            ? FocusState.Stopped
+            : action === 'resume'
+              ? FocusState.Running
+              : FocusState.Paused,
+        confirmedMilliseconds: milliseconds,
+        intervalStartedAt: action === 'resume' ? now : null,
+        endedAt: action === 'end' ? now : null,
+        lastChangedAt: now,
+      };
+      const saved = await this.repository.updateLifecycle(row, { break: next }, s, false, research);
+      if (!saved) throw new ConflictException('The break changed.');
+      return sessionView(saved, now);
+    });
+  }
+  claimBreakNotice(
+    id: string,
+    breakId: string,
+    version: string | undefined,
+    research: ResearchContext,
+  ) {
+    return this.writes.run(research, [WorkspacePermission.FOCUS_MANAGE], async (s) => {
+      const row = await this.record(id, s, research),
+        value = row.break ?? standaloneBreak(row);
+      if (!value || value.breakId !== breakId || value.state !== FocusState.Stopped)
+        throw new ConflictException('The completed break is unavailable.');
+      if (value.notifiedAt) return { session: sessionView(row, this.clock.now()), announce: false };
+      assertEditVersion(row, version);
+      const now = new Date(Math.max(this.clock.now().getTime(), value.endedAt!.getTime()));
+      const fields = row.break
+        ? { break: { ...row.break, notifiedAt: now } }
+        : { breakNotifiedAt: now };
+      const saved = await this.repository.updateLifecycle(row, fields, s, false, research);
+      if (!saved) throw new ConflictException('The break changed.');
+      return { session: sessionView(saved, now), announce: true };
     });
   }
   heartbeat(

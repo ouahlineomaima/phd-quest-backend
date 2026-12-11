@@ -9,7 +9,18 @@ export interface AuthEmail {
   html: string;
 }
 export interface EmailDelivery {
-  send(message: AuthEmail): Promise<void>;
+  send(
+    message: AuthEmail,
+    options?: { idempotencyKey: string },
+  ): Promise<void | { providerId?: string }>;
+}
+export class EmailDeliveryError extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryable: boolean,
+  ) {
+    super('Email provider unavailable');
+  }
 }
 export const EMAIL_DELIVERY = Symbol('EMAIL_DELIVERY');
 @Injectable()
@@ -54,7 +65,7 @@ export class ResendEmail implements EmailDelivery {
     private readonly sendRequest: typeof fetch = fetch,
     private readonly testRecipient?: string,
   ) {}
-  async send(message: AuthEmail) {
+  async send(message: AuthEmail, options?: { idempotencyKey: string }) {
     if (!this.apiKey || /\r|\n/.test(this.from))
       throw new Error('Email provider configuration required');
     if (this.testRecipient && message.to.toLowerCase() !== this.testRecipient)
@@ -62,7 +73,11 @@ export class ResendEmail implements EmailDelivery {
     try {
       const response = await this.sendRequest('https://api.resend.com/emails', {
         method: 'POST',
-        headers: { authorization: 'Bearer ' + this.apiKey, 'content-type': 'application/json' },
+        headers: {
+          authorization: 'Bearer ' + this.apiKey,
+          'content-type': 'application/json',
+          ...(options ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+        },
         body: JSON.stringify({
           from: this.from,
           to: [message.to],
@@ -72,10 +87,24 @@ export class ResendEmail implements EmailDelivery {
         }),
         signal: AbortSignal.timeout(5000),
       });
-      if (!response.ok) throw new Error('Email provider unavailable');
+      if (!response.ok)
+        throw new EmailDeliveryError(
+          response.status,
+          response.status === 429 || response.status >= 500,
+        );
+      if (options && typeof response.json === 'function') {
+        const result: unknown = await response.json();
+        return {
+          providerId:
+            result && typeof result === 'object' && 'id' in result && typeof result.id === 'string'
+              ? result.id.slice(0, 200)
+              : undefined,
+        };
+      }
       await response.body?.cancel();
-    } catch {
-      throw new Error('Email provider unavailable');
+    } catch (error) {
+      if (error instanceof EmailDeliveryError) throw error;
+      throw new EmailDeliveryError(0, true);
     }
   }
 }
@@ -113,7 +142,11 @@ export function createEmailDelivery(
   settings: AuthSettings,
   sendRequest: typeof fetch = fetch,
 ): EmailDelivery {
-  if (settings.value.mode === 'auth-test' && settings.value.emailProvider === 'memory')
+  if (
+    settings.value.emailProvider === 'memory' &&
+    (settings.value.mode === 'auth-test' ||
+      (settings.value.mode === 'auth-dev' && settings.value.database === 'phd_quest_ux_demo'))
+  )
     return new InMemoryEmail();
   if (settings.value.mode === 'auth-dev' && settings.value.emailProvider === 'mailpit')
     return new MailpitEmail(settings);

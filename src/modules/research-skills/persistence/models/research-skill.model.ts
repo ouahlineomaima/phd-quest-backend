@@ -29,6 +29,7 @@ export const skillCategorySchema = new Schema<CategoryRecord>(
 );
 const association = new Schema(
   {
+    levelId: { type: String },
     checkpointIdentity: { type: String },
     sourceType: { type: String, required: true, enum: SOURCE_TYPES },
     sourceId: { type: String, required: true, maxlength: 150 },

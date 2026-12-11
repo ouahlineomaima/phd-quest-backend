@@ -17,6 +17,16 @@ export function publicUser(user: UserRecord): PublicUser {
 @Injectable()
 export class UsersRepository {
   constructor(@InjectModel(USER_MODEL) readonly model: Model<UserRecord>) {}
+  rename(id: string, expected: string, displayName: string, session: ClientSession) {
+    return this.model
+      .findOneAndUpdate(
+        { _id: id, displayName: expected, status: UserStatus.Active },
+        { $set: { displayName } },
+        { session, new: true, runValidators: true },
+      )
+      .lean()
+      .exec();
+  }
   byEmail(email: string, session?: ClientSession) {
     return this.model
       .findOne({ emailNormalized: email })
