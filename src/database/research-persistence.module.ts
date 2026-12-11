@@ -47,6 +47,10 @@ import {
 } from '../modules/resources/persistence/models/resource.model';
 import { ResourcesRepository } from '../modules/resources/persistence/repositories/resources.repository';
 import { ResourcesService } from '../modules/resources/business/services/resources.service';
+import {
+  SOCIAL_COLLECTIONS,
+  SOCIAL_INDEXES,
+} from '../modules/social/persistence/models/social.model';
 import { ResourceImportService } from '../modules/resources/business/services/resource-import.service';
 import { Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
@@ -262,7 +266,9 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
         .findOne({ _id: c.testOwner! }));
     const development =
       c.mode === 'auth-dev' &&
-      ['phd_quest_auth_dev', 'phd_quest_ux_demo'].includes(c.database) &&
+      ['phd_quest_auth_dev', 'phd_quest_ux_demo', 'phd_quest_social_acceptance'].includes(
+        c.database,
+      ) &&
       !!(await this.connection
         .db!.collection<{ _id: string; application: string; version: number }>('_auth_development')
         .findOne({
@@ -272,6 +278,9 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
           ...(c.database === 'phd_quest_ux_demo'
             ? { uxDemoOwner: { $type: 'string' }, fixtureVersion: 1 }
             : {}),
+          ...(c.database === 'phd_quest_social_acceptance'
+            ? { socialAcceptanceOwner: { $type: 'string' }, fixtureVersion: 1 }
+            : {}),
         }));
     const production = c.mode === 'auth-production';
     if (production) await ensureProductionBoundary(this.connection, c);
@@ -280,6 +289,7 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
         'Research persistence requires an authorized isolated database and owner marker.',
       );
     const allowed = new Set<string>([
+      ...SOCIAL_COLLECTIONS,
       ...CORE_COLLECTIONS,
       ...ACTIVITY_COLLECTIONS,
       'auth_users',
@@ -297,10 +307,12 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
       (await this.connection.db!.listCollections().toArray()).some((row) => !allowed.has(row.name))
     )
       throw new Error('Research initialization refused unrelated collections.');
-    for (const name of [...CORE_COLLECTIONS, ...ACTIVITY_COLLECTIONS])
+    for (const name of [...CORE_COLLECTIONS, ...ACTIVITY_COLLECTIONS, ...SOCIAL_COLLECTIONS])
       if (!(await this.connection.db!.listCollections({ name }).hasNext()))
         await this.connection.db!.createCollection(name);
     for (const index of [...CORE_INDEXES, ...ACTIVITY_INDEXES])
+      await this.connection.collection(index.collection).createIndex(index.key, index.options);
+    for (const index of SOCIAL_INDEXES)
       await this.connection.collection(index.collection).createIndex(index.key, index.options);
   }
 }

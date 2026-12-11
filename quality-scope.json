@@ -1,5 +1,6 @@
 {
   "typescript": [
+    "src/modules/{social,friends,competitions,notifications}/**/*.ts",
     "src/modules/resources/**/*.ts",
     "src/modules/weekly-plans/api/dtos/import-plan.dto.ts",
     "src/modules/weekly-plans/business/services/plan-validation.ts",
@@ -39,6 +40,8 @@
   ],
   "templates": [],
   "javascript": [
+    "scripts/social-acceptance/*.cjs",
+    "test/social/*.cjs",
     "test/resources/*.cjs",
     "test/activity/*.cjs",
     "scripts/start-production.cjs",

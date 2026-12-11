@@ -1,5 +1,7 @@
 # PhD Quest backend
 
+**Feature 4 is closed locally: all 43 original checks, 14 refinements and 22 final manual checks passed (user validated).** See [final acceptance](docs/feature-4/FINAL-ACCEPTANCE.md) and [production release plan](docs/feature-4/RELEASE-PLAN.md). Normal local UX demo is restored on 4200/3000; the social acceptance dataset is retained. Publication and production rollout require separate authorization.
+
 [Feature 3.13 isolated UX/UI demo](docs/feature-3.13/UX-DEMO.md): use `npm run ux:start`
 for synthetic review data on 4200/3000; the ordinary launcher remains pinned to preserved research.
 
@@ -95,8 +97,15 @@ Retain original phd_quest, the external volume, stopped legacy writers and all p
 
 [Resource Manager backend](docs/feature-3.15/RESOURCES.md) documents categories, URLs,
 task/goal associations, additive weekly imports, optional backup sections and the
-frontend handoff. Feature 3.15 is local backend work awaiting approval; no production
-release or real-data migration is authorized.
+frontend handoff. Feature 3.15 is accepted and committed locally; production release
+and real-data migration remain unauthorized.
+
+[Feature 4 social backend](docs/feature-4/BACKEND.md), [API contracts](docs/feature-4/API.md)
+and [verification](docs/feature-4/VERIFICATION.md) cover private friends, competitions,
+aggregate statistics and durable notifications. Both implementations and
+[local multi-account acceptance](docs/feature-4/LOCAL-ACCEPTANCE.md) are accepted;
+[Feature 4 closure](docs/feature-4/FINAL-ACCEPTANCE.md) authorizes separate local commits.
+Production rollout remains deferred.
 
 [Activity API, historical coverage and Part 2 handoff](docs/feature-3.14/ACTIVITY-API.md)
 documents the read-only Streak Calendar / Activity Heatmap backend. No Activity frontend

@@ -1,0 +1,46 @@
+# Feature 4 refinement verification
+
+Historical refinement verification, superseded for current acceptance by [FINAL-ACCEPTANCE.md](FINAL-ACCEPTANCE.md): the user has now validated all 43 original checks, all 14 refinements and all 22 final checks. The evidence below records the earlier uncommitted refinement checkpoint, not the final runtime/inventory. No push, PR, deployment, personal/production data operation or acceptance reset.
+
+## Changes and compatibility
+
+- Add friend uses the existing atomic request endpoint directly. No discover/check-then-create dependency, new directory or privacy relaxation.
+- New `friend-cancelled` notification is written in the same transaction as cancellation, keyed by recipient/type/pair/version. Repeated cancellation conflicts rather than emitting again. Original contextual actions revalidate persisted status. No cancellation email job is created.
+- New notifications snapshot minimal named text, optional objective/description and (only a finalized eligible race win) optional `victory` metadata. Existing notification records remain valid and retain their titles/read states. No migration/backfill.
+- Auth/social email use the same branded shell, escaped dynamic text, text alternative and authenticated app routes. Existing token behavior, outbox leases/retry/provider idempotency and local recipient restrictions remain intact.
+- Competition list/detail add authoritative `rankedCount`; detail includes the current user's server rank. Hidden rankings remain hidden from never-accepted invitees. No client scoring logic or altered lifecycle.
+- `GET /api/notifications/victories/boundary` returns `{since: ISO8601}` server time for the live authenticated shell. `POST /api/notifications/victories/claim` accepts `{since: ISO8601}`, requires session CSRF, checks only bounded owned pending target achievements via existing fenced settlement and transactionally claims at most twenty new owned wins. Returns `{items: [{id, competitionId, competitionName, metric, target, shared, achievedAt}]}`. The notification recipient/date index is reused; no new collection/index. Old pre-boundary achievements are excluded even when finalized late. `celebratedAt` is not exposed in ordinary history DTOs.
+- Durable claim means at-most-once celebration delivery across tabs/reloads/retries. A lost claim response/browser shutdown can miss a toast; permanent completion history remains. This is preferable to duplicate old celebrations and is documented in Help.
+- Leaving retains the existing `/withdraw` contract and fences. Accepted participant only, no leaving while a target outcome is settling. Scheduled creator departure cancels; active creator may leave with at least two accepted participants remaining; fewer than two cancels. Research history and XP are unchanged.
+
+## Verification evidence
+
+- Backend build PASS. Three existing integration-contract tests PASS. Six refinement tests PASS, including four command subcases: direct requests and idempotent atomic cancellation/no email; one research action producing two durable wins with concurrent-claim deduplication; creator leaving/minimum count and unchanged XP/activity; authentication/CSRF/input rejection. Shared auth/social HTML/text branding and escaping also checked.
+- Final frontend production build PASS (318.72 kB initial). Thirteen final targeted frontend tests PASS: eight social checks plus five shared achievement/toast regressions. These cover unchanged-state references/query loading, stale polling epochs/transient errors, visibility/queue/disposal, exact units/comparison ties/zero/left, partial invitation recovery without re-creation, tooltip lifecycle, private HTTP authority and unaffected achievement queue behavior. Nine existing private-scope regression checks passed earlier in this cycle and are reused (22 distinct frontend checks total).
+- Full focused real multi-account browser workflow PASS / exit0: direct email/code submission, toast errors/input retention, named cancellation and old-action invalidation, stable DOM/drafts over three unchanged refresh cycles, single-submit race/challenge creation, top actions, authoritative comparisons, active creator departure, legitimate task-driven multiple victories, no replay after polling/reload and dark/light responsive views. Early harness runs needed lazy-route/account-switch readiness fixes; formatter-triggered development reloads were separated from the final stable run. No workaround to application behavior was used.
+- Additional narrow browser verification PASS / exit0 on a disposable copy of the fresh goal fixtures: actual goal validation/confirmation produces two explicit-metric victory toasts, View competition navigates to the correct saved winner, polling/reload do not replay, desktop/light/mobile comparative bars fit. Hover pause stabilizes queue screenshots; test text locators avoid Windows shell encoding loss. The reusable source races remain at 1/2.
+- Actual Mailpit delivery/render verification PASS / exit0 for both branded social email types, plain text and authenticated review links; no external rendering requests. Screenshots: `branded-friend-email.png`, `branded-competition-email.png`, `refined-victory-toast.png`, `refined-comparative-challenge.png`, `refined-comparative-light.png`, `refined-comparative-mobile.png`, `refined-drawer-actions.png`, `refined-direct-competition-form.png` in the ignored frontend screenshots directory.
+
+The original full Feature 4 backend/frontend/regression evidence remains in VERIFICATION.md and FRONTEND-ACCEPTANCE.md; suites are not repeated wholesale.
+
+## Acceptance environment
+
+The fixed owned `phd_quest_social_acceptance` database, six accounts and existing manual activity are retained. `node scripts/social-acceptance/cli.cjs refine` is additive, requires stopped managed acceptance, checks marker/owner/UX digest and reserves a private receipt before starting. It refuses replay after an interrupted preparation and never resets existing fixtures. It adds two goal races at 1/2, a shared-goal challenge and zero-score Focus challenge through ordinary domain operations; no fabricated scores/XP/evidence. New goals can contribute normally to other ongoing synthetic competitions under the unchanged domain rules.
+
+`REFINEMENTS.private.md` beside the existing ignored acceptance guide records current manual instructions and scenarios. Existing credentials/codes/configuration/recovery artifacts are retained. Normal UX-demo digest must remain the recorded exact baseline. Email recipients remain synthetic and local Mailpit only.
+
+Final read-only fixture inventory: six accounts/six workspaces, six friendship records, eighteen competitions (six active, five scheduled, five completed, two cancelled),49 evidence records,48 captured synthetic emails. Two added goal races are active at 1/2, the goal challenge starts with tied leaders, and the Focus challenge is at zero. Previous manual acceptance activity and original scenarios were retained; no whole-environment reset occurred. The original prepared task race is already completed and is not reset.
+
+Original UX-demo research/control digest remains exactly `f056789773f385e80d7d10e1e6fbde5086bd9f29638c2a9d1f49a1c41a8a0b39`. Personal/production data, provider configuration, MongoDB volume and recovery artifacts were not modified. User final acceptance remains pending, including the originally outstanding friend-code check. No incompatible leaving-rule decision remains outstanding.
+
+## Documentation
+
+Frontend REFINEMENTS.md documents the flicker cause, silent-refresh solution, action patterns and Help & Guide impact. Design System updated in the same cycle. Feature 6 event-driven notification evaluation is explicitly backlogged (SSE/WebSocket reconnect, missed events, authentication, hosting and resources); no new transport infrastructure is introduced.
+
+## Final local readiness
+
+Affected-file lint PASS (zero warnings), all changed/untracked source/doc formatting PASS, and both Git diff whitespace checks PASS. Secret/private-artifact scans report zero findings across current files and existing outgoing history. Private configuration, guides, receipts and screenshots remain ignored; no secrets were printed or staged.
+
+Frontend4200/backend 3000 health and Mailpit8025 return200. Anonymous victory-boundary access returns401. The managed acceptance runtime is operational with the fresh goal races still at 1/2. Both repositories remain on main at frontend `773fc2244db886bd6275798e19dde95df3aaa539` / backend `d91107ed75b508393142ee72aa146d7edc52dee9`. Staging is empty; all Feature 4 changes remain uncommitted. Existing outgoing commits are unchanged (frontend 28/backend 12), with no fetch/push/PR/deployment performed.
+
+No functional or unresolved business-rule blocker remains for local acceptance. Manual confirmation of the refinements and original friend-code check remains for the user. Polling remains interim; old generic notifications are not rewritten; lost claimed-toast responses may miss transient feedback while preserving permanent history. Local capture is not production email deliverability verification. No public configuration/provider changes or production migration were made.

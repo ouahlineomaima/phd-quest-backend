@@ -1,4 +1,5 @@
 import { ResearchWriteService } from '../../../../database/research-write.service';
+import { socialEvidence } from '../../../social/business/services/social-evidence';
 import { WorkspacePermission } from '../../../workspaces/business/permissions';
 import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
 import type { ResearchContext } from '../../../../database/research-scope';
@@ -351,6 +352,8 @@ export class GoalsService {
         session,
         research,
       );
+      if (action === 'complete' && !record.firstCompletedAt)
+        await socialEvidence(this.connection, session, research, 'goals', id, now, 1);
       await this.achievements.evaluateCurrent(session, research);
       return this.response(updated, session, research);
     };

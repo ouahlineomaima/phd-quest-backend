@@ -21,6 +21,7 @@ import { TaskStatus } from '../../persistence/enums/task.enums';
 import { WeeklyPlanRecord } from '../../persistence/interfaces/weekly-plan.interface';
 import { ProgressSnapshotDto, TaskMutationDto } from '../../api/dtos/task-progress.dto';
 import { weeklyProgress } from './weekly-progress';
+import { socialEvidence } from '../../../social/business/services/social-evidence';
 
 @Injectable()
 export class TaskProgressService {
@@ -154,6 +155,27 @@ export class TaskProgressService {
                   session,
                   research,
                 );
+              if (!first) {
+                await socialEvidence(
+                  this.connection,
+                  session,
+                  research,
+                  'tasks',
+                  plan.weekId + ':' + taskId,
+                  at,
+                  1,
+                );
+                if (xpAwarded > 0)
+                  await socialEvidence(
+                    this.connection,
+                    session,
+                    research,
+                    'xp',
+                    plan.weekId + ':' + taskId,
+                    at,
+                    xpAwarded,
+                  );
+              }
               await this.activity.record(
                 {
                   eventId: randomUUID(),

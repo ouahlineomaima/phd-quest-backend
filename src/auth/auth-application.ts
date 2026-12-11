@@ -87,7 +87,7 @@ export class AuthApplicationModule {
       // Make the existing guard dependencies injectable in the feature module.
       // This registers no APP_GUARD and changes no legacy route protection.
       global: true,
-      exports: [AuthGuard, SessionService, AuthTokens, AuthRateLimit, AuthCookies],
+      exports: [AuthGuard, SessionService, AuthTokens, AuthRateLimit, AuthCookies, EMAIL_DELIVERY],
       imports: [
         AuthConfigurationModule.configure(options, clock),
         MongooseModule.forRoot(options.uri, {

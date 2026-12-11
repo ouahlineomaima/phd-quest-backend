@@ -19,6 +19,7 @@ import { FOCUS_MODEL } from '../models/focus-session.model';
 import { FocusSession } from '../interfaces/focus-session.interface';
 import { editFilter, editUpdate } from '../../../../database/edit-version';
 import { FocusState } from '../enums/focus.enums';
+import { socialFocusChange } from '../../../social/business/services/social-evidence';
 import type { FocusHistoryQuery } from '../../api/dtos/focus-session.dto';
 @Injectable()
 export class FocusSessionsRepository {
@@ -54,7 +55,7 @@ export class FocusSessionsRepository {
       .lean()
       .exec();
   }
-  updateLifecycle(
+  async updateLifecycle(
     row: FocusSession & { _id: { toString(): string } },
     fields: object,
     session: ClientSession,
@@ -64,7 +65,7 @@ export class FocusSessionsRepository {
     requireResearchScope(research);
     requireResearchTransaction(session);
 
-    return this.model
+    const saved = await this.model
       .findOneAndUpdate(
         researchActivityFilter(research, editFilter(row)),
         editUpdate({
@@ -75,6 +76,8 @@ export class FocusSessionsRepository {
       )
       .lean()
       .exec();
+    if (saved) await socialFocusChange(this.connection, session, research, row, saved);
+    return saved;
   }
   heartbeat(
     sessionId: string,

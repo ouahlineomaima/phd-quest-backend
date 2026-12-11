@@ -9,6 +9,7 @@ import type { WorkspacePermission } from '../modules/workspaces/business/permiss
 import type { ResearchContext } from './research-scope';
 import { requireResearchScope, requireResearchPermissions } from './research-scope';
 import { applicationWrite } from './application-write';
+import { fenceCompetitions } from '../modules/social/business/services/social-evidence';
 @Injectable()
 export class ResearchWriteService {
   constructor(
@@ -24,18 +25,27 @@ export class ResearchWriteService {
     options: mongo.TransactionOptions = {},
   ) {
     requireResearchPermissions(context, permissions);
-    return applicationWrite(this.connection, work, options, context, async (session) => {
-      requireResearchScope(context);
-      await this.sessions.validateInside(context.identity, session);
-      const current = await this.workspaces.resolve(context.identity, session);
-      if (current.workspaceId !== context.workspaceId)
-        throw new ForbiddenException('The research workspace is unavailable.');
-      requireResearchPermissions(current, permissions);
-      if (
-        !(await this.memberships.fenceAuthorization(current.workspaceId, current.userId, session))
-          .modifiedCount
-      )
-        throw new ForbiddenException('The research workspace is unavailable.');
-    });
+    return applicationWrite(
+      this.connection,
+      async (session) => {
+        await fenceCompetitions(this.connection, context, session);
+        return work(session);
+      },
+      options,
+      context,
+      async (session) => {
+        requireResearchScope(context);
+        await this.sessions.validateInside(context.identity, session);
+        const current = await this.workspaces.resolve(context.identity, session);
+        if (current.workspaceId !== context.workspaceId)
+          throw new ForbiddenException('The research workspace is unavailable.');
+        requireResearchPermissions(current, permissions);
+        if (
+          !(await this.memberships.fenceAuthorization(current.workspaceId, current.userId, session))
+            .modifiedCount
+        )
+          throw new ForbiddenException('The research workspace is unavailable.');
+      },
+    );
   }
 }

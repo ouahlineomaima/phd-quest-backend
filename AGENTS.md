@@ -10,4 +10,4 @@ Every feature, bug fix and UX change requires a Help & Guide impact assessment a
 
 ## Current release policy
 
-Features 3.13 and 3.14 are closed locally. Production deployment is intentionally deferred. Continue development on main and leave changes uncommitted until explicit commit approval. Do not commit, push, create PRs, merge or deploy without explicit approval for each action.
+Features 3.13, 3.14, 3.15 and Feature 4 are closed locally. Production publication and deployment remain deferred. The Feature 4 closure brief authorizes its separate local frontend/backend commits only; it does not authorize a push, PR, merge, provider configuration or deployment. Continue development on main with subsequent changes uncommitted until explicit commit approval. Preserve the Feature 6 event-driven notification backlog.
