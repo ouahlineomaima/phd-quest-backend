@@ -3,6 +3,33 @@ const assert = require('node:assert/strict');
 const { assertRuntime } = require('../../scripts/runtime.cjs');
 const { disposableName } = require('../safety/owned-database.cjs');
 const { candidates, launchBrowser } = require('../safety/browser.cjs');
+
+test('database-backed Focus cases remain in guarded integration and full verification, never unit discovery', () => {
+  const { globSync } = require('node:fs');
+  const path = require('node:path');
+  const config = require('../../verification.json');
+  const selected = (patterns) =>
+    new Set(
+      Array.from(globSync(patterns, { cwd: path.resolve(__dirname, '../..') }), (file) =>
+        file.replaceAll('\\', '/'),
+      ),
+    );
+  const unit = selected(config.groups.unit.tests);
+  const integration = selected(config.groups.integration.tests);
+  const focus = selected(config.suites.focus.tests);
+  for (const file of [
+    'test/focus/timer-breaks.integration.cjs',
+    'test/focus/timer-history.integration.cjs',
+  ]) {
+    assert.equal(unit.has(file), false);
+    assert.equal(integration.has(file), true);
+    assert.equal(focus.has(file), true);
+  }
+  assert.equal(unit.has('test/focus/timer.test.cjs'), true);
+  assert.ok(config.databaseGroups.includes('integration'));
+  assert.ok(config.databaseSuites.includes('focus'));
+  assert.ok(config.full.includes('integration'));
+});
 test('verification refuses unsupported Node versions instead of masking timezone differences', () => {
   for (const version of ['22.22.3', '24.14.0', '25.0.0'])
     assert.throws(() => assertRuntime(version), /Unsupported Node/);

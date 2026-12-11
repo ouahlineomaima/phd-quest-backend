@@ -20,7 +20,7 @@ Old V1/V2 files without these fields remain restorable. New metadata requires th
 
 ## Verification
 
-`test/focus/timer-breaks.test.cjs` uses only harness-owned UUID databases. Eight sequential integration subtests cover real transactional persistence, fractional accumulation, clock-derived expiry, app restart, concurrent commands/claims, stale identities, user-global active exclusion, immutable Focus time/statistics, exactly-once task application, strict backup validation and new/old restoration. Together with ten retained manual-clock checks, 19 results pass (including the integration parent). Frontend lifecycle/browser evidence is described in its `docs/feature-3.13/REVIEW-09B.md`.
+`test/focus/timer-breaks.integration.cjs` uses only harness-owned UUID databases. Eight sequential integration subtests cover real transactional persistence, fractional accumulation, clock-derived expiry, app restart, concurrent commands/claims, stale identities, user-global active exclusion, immutable Focus time/statistics, exactly-once task application, strict backup validation and new/old restoration. Together with ten retained manual-clock checks, 19 results pass (including the integration parent). Frontend lifecycle/browser evidence is described in its `docs/feature-3.13/REVIEW-09B.md`.
 
 The local UX demo backend serves the new code at port 3000; personal/production data and recovery artifacts are untouched. Manual acceptance is pending. No push or deployment.
 
