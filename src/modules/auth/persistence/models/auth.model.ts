@@ -67,6 +67,7 @@ export const rateSchema = new Schema<RateRecord>(
     bucketKey: { type: String, required: true },
     windowStart: { type: Date, required: true },
     count: { type: Number, required: true, min: 0 },
+    groups: { type: Map, of: Number },
     expiresAt: { type: Date, required: true },
   },
   { ...options, collection: 'auth_rate_limits' },

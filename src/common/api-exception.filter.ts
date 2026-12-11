@@ -102,6 +102,18 @@ export class ApiExceptionFilter implements ExceptionFilter {
           diagnostic: safeErrorDiagnostic(error),
         }),
       );
+    if (
+      statusCode === 429 &&
+      details &&
+      typeof details === 'object' &&
+      'retryAfterSeconds' in details &&
+      typeof details.retryAfterSeconds === 'number' &&
+      Number.isFinite(details.retryAfterSeconds)
+    )
+      response.setHeader?.(
+        'Retry-After',
+        String(Math.max(1, Math.ceil(details.retryAfterSeconds))),
+      );
     response.status(statusCode).json({
       statusCode,
       code,

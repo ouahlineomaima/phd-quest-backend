@@ -21,7 +21,7 @@ import { TaskDescriptionDto } from '../dtos/task-description.dto';
 export class WeeklyPlansController {
   constructor(private readonly plans: WeeklyPlansService) {}
 
-  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'heavy_read' })
   @RequirePermissions(WorkspacePermission.PLAN_IMPORT)
   @Post('import/preview')
   @HttpCode(200)
@@ -32,7 +32,7 @@ export class WeeklyPlansController {
     return this.plans.preview(input, research);
   }
 
-  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'heavy_write' })
   @RequirePermissions(WorkspacePermission.PLAN_IMPORT)
   @Post('import/confirm')
   confirm(

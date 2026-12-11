@@ -58,7 +58,7 @@ export class AuthGuard implements CanActivate {
         ? canonicalEmail(body.email)
         : undefined;
     await this.rates.check(
-      policy.action,
+      policy.action === 'session' ? (mutation ? 'write' : 'read') : policy.action,
       authenticationClientIp(request, this.settings.value),
       resolved?.identity.userId ?? email,
     );

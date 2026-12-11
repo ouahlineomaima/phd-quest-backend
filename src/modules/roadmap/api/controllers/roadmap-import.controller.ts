@@ -17,7 +17,7 @@ import { ConfirmRoadmapDto, PreviewRoadmapDto } from '../dtos/roadmap-import.dto
 @Controller('roadmap/import')
 export class RoadmapImportController {
   constructor(private readonly importer: RoadmapImportService) {}
-  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'heavy_read' })
   @RequirePermissions(WorkspacePermission.ROADMAP_IMPORT)
   @Post('preview')
   @HttpCode(200)
@@ -27,7 +27,7 @@ export class RoadmapImportController {
   ) {
     return this.importer.preview(input.roadmap, research);
   }
-  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'heavy_write' })
   @RequirePermissions(WorkspacePermission.ROADMAP_IMPORT)
   @Post('confirm')
   confirm(

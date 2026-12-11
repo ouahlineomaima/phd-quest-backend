@@ -11,7 +11,7 @@ import type { CurrentWorkspaceDto } from '../dtos/current-workspace.dto';
 @UseGuards(AuthGuard, WorkspaceGuard, WorkspacePermissionsGuard)
 export class WorkspacesController {
   @Get('current')
-  @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
+  @AuthPolicy({ session: 'required', csrf: 'none', action: 'identity' })
   @RequirePermissions(WorkspacePermission.WORKSPACE_READ)
   current(@CurrentWorkspace() workspace: WorkspaceContext): CurrentWorkspaceDto {
     return workspace.workspace;

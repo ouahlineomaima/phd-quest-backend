@@ -51,5 +51,6 @@ export interface RateRecord {
   bucketKey: string;
   windowStart: Date;
   count: number;
+  groups?: Record<string, number>;
   expiresAt: Date;
 }
