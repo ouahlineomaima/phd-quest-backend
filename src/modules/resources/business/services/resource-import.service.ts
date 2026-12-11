@@ -29,7 +29,7 @@ import {
   resourceUrl,
 } from './resource-rules';
 
-interface ImportIssue {
+export interface ImportIssue {
   code: string;
   id: string;
   message: string;
