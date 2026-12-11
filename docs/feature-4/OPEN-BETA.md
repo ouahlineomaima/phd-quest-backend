@@ -1,6 +1,6 @@
 # Feature 4 — open-beta preparation
 
-Final status: B4 verification and all 9 B5 manual checks passed; Privacy/Terms wording is owner approved. The owner reports successful Resend sending-domain/outgoing delivery and Cloudflare incoming-support delivery. Planned sender: `PhD Quest <notifications@send.phd-quest.com>`. No live configuration change was made. See [RELEASE-CLOSURE.md](RELEASE-CLOSURE.md); fresh verified production backup is blocked on suitable tooling. Prior preparation-only statements below are historical evidence.
+Final status: B4 verification and all 9 B5 manual checks passed; Privacy/Terms wording is owner approved. The owner reports successful Resend sending-domain/outgoing delivery and Cloudflare incoming-support delivery. Planned sender: `PhD Quest <notifications@send.phd-quest.com>`. No live configuration change was made. See [RELEASE-CLOSURE.md](RELEASE-CLOSURE.md); the owner accepts the current research-only export coverage temporarily for this release; full operational backup tooling is deferred. Prior preparation-only statements below are historical evidence.
 
 ## Exact production settings after separate approval
 

@@ -1,8 +1,8 @@
 # Feature 4 — production release plan (not executed)
 
-Final closure supersedes preparation status: B4 and 9/9 B5 are approved; Privacy/Terms and owner-reported sending/support delivery are accepted. Use [RELEASE-CLOSURE.md](RELEASE-CLOSURE.md) for the exact approved future open-registration bundle, backend-first order, rollback precautions and blocked fresh operational backup. The retained controlled-beta procedure is an optional/historical mode, not the selected upcoming release. No production setting has changed.
+Final closure supersedes preparation status: B4 and 9/9 B5 are approved; Privacy/Terms and owner-reported sending/support delivery are accepted. Use [RELEASE-CLOSURE.md](RELEASE-CLOSURE.md) for the exact approved future open-registration bundle, backend-first order, rollback precautions and accepted temporary research-only backup exception. The retained controlled-beta procedure is an optional/historical mode, not the selected upcoming release. No production setting has changed.
 
-Prepared 11 December 2026 from canonical source/configuration and existing verification. Feature 4 is accepted locally. Production remains authoritative on the previously deployed release. Every publication, production-branch merge, provider/configuration change, backup operation and deployment below needs separate approval. No production inspection or configuration values/secrets were read during closure.
+Prepared 11 December 2026 from canonical source/configuration and existing verification. Feature 4 is accepted locally. Production remains authoritative on the previously deployed release. Repository publication and local production-history integration are now authorized. Production-branch PR merge, provider/configuration changes, database access and deployment remain separately gated; the temporary research-only backup exception in RELEASE-CLOSURE.md supersedes the original full-backup prerequisite for this release. No production inspection or configuration values/secrets were read during closure.
 
 ## Deployment surface and compatibility
 

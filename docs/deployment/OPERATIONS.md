@@ -1,6 +1,6 @@
 # Production operations
 
-Feature 4 closure update: B4/B5 passed; no production release or configuration change is executed. Fresh full production backup remains BLOCKED: the reviewed production-only operator runner required below is unavailable. Do not replay migration or substitute a research export. Exact approved future deployment/configuration and rollback instructions: [release closure](../feature-4/RELEASE-CLOSURE.md).
+Feature 4 closure update: B4/B5 passed; no production release or configuration change is executed. The owner accepts a current application research export as temporary limited coverage for this release; full operational backup tooling remains deferred and its integrity is not verified. Do not replay migration or substitute a research export. Exact approved future deployment/configuration and rollback instructions: [release closure](../feature-4/RELEASE-CLOSURE.md).
 
 Production at **https://phd-quest.pages.dev**, Render `phd-quest-api` and Atlas `phd_quest_auth_production` is authoritative. [Feature 3.12 acceptance](RELEASE-STATUS.md) records deployment, migration and manual checks. Local `phd_quest` and `phd_quest_auth_dev` remain protected recovery sources, with the existing MongoDB volume, keys, evidence and ignored development configuration retained.
 

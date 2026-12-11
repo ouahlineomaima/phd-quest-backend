@@ -1,22 +1,24 @@
 # Feature 4 / Feature 4.1 — final local release closure
 
-11 December 2026. **Closed locally; production release not executed.** The owner approves B4 verification, all 9 B5 manual checks and the Privacy/Terms wording. The release remains blocked on a fresh verified operational production backup. Local commits are authorized; publication, PRs, merges, deployment and hosting configuration changes are not.
+11 December 2026. **Closed locally; production release not executed.** The owner approves B4 verification, all 9 B5 manual checks and the Privacy/Terms wording. The owner reports a successful current production research export and accepts its limited recovery coverage temporarily for this release. Full operational backup tooling is deferred. Local production-history merges into main, commits, main pushes and PRs targeting production are authorized. PR merges, deployment, hosting configuration changes and database access remain prohibited.
 
 ## Acceptance and review
 
-| Evidence                                                      | Status                                                          |
-| ------------------------------------------------------------- | --------------------------------------------------------------- |
-| B4 affected frontend results                                  | PASS, 57                                                        |
-| B4 affected backend results                                   | PASS, 26, including parent tests                                |
-| Backend and frontend builds                                   | PASS, once each during B4                                       |
-| Isolated integrated browser scenario                          | PASS                                                            |
-| B5 manual acceptance                                          | PASS, 9/9 — user validated                                      |
-| Public Privacy and Terms wording                              | APPROVED — owner                                                |
-| Resend sending domain and outgoing delivery                   | PASS — owner reported                                           |
-| Cloudflare Email Routing and incoming support delivery        | PASS — owner reported                                           |
-| Fresh encrypted production backup / integrity / separate keys | BLOCKED — no suitable reviewed production-only runner available |
-| Current production database/access inspection                 | NOT EXECUTED                                                    |
-| Publication, deployment and open-mode activation              | NOT EXECUTED                                                    |
+| Evidence                                                      | Status                                                                     |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| B4 affected frontend results                                  | PASS, 57                                                                   |
+| B4 affected backend results                                   | PASS, 26, including parent tests                                           |
+| Backend and frontend builds                                   | PASS, once each during B4                                                  |
+| Isolated integrated browser scenario                          | PASS                                                                       |
+| B5 manual acceptance                                          | PASS, 9/9 — user validated                                                 |
+| Public Privacy and Terms wording                              | APPROVED — owner                                                           |
+| Resend sending domain and outgoing delivery                   | PASS — owner reported                                                      |
+| Cloudflare Email Routing and incoming support delivery        | PASS — owner reported                                                      |
+| Fresh encrypted production backup / integrity / separate keys | DEFERRED ? owner accepts temporary research-only coverage                  |
+| Owner-reported current production research export             | ACCEPTED ? successful export reported; integrity not independently checked |
+| Current production database/access inspection                 | NOT EXECUTED                                                               |
+| Main push and PR creation                                     | AUTHORIZED ? no PR merge or deployment                                     |
+| Deployment and open-mode activation                           | NOT EXECUTED / NOT AUTHORIZED                                              |
 
 Reuse [B4](../feature-4.1/PHASE-B4.md), the accepted Phase A 25/25 local and 13/13 production checks, and previous Feature 4 evidence. No regression campaign, build, browser scenario or provider test was repeated during closure. No URL correction or application behavior change was needed.
 
@@ -34,13 +36,13 @@ Privacy/Terms approval is a product-owner decision, not legal-compliance certifi
 
 ## Backup blocker — no unsafe substitute
 
-[OPERATIONS.md](../deployment/OPERATIONS.md) explicitly requires a reviewed **production-only** operator runner. The existing atlas-cli backup command is tied to local-to-Atlas migration proofs/previews and collision checks; migration is already complete and must not be replayed. Existing capture/encryption/decryption/local-restore helpers are reusable building blocks, not that operational command. No suitable approved production-only runner was found in the repositories or accessible private runner inventory; an older synthetic-test artifact directory was inaccessible and was not opened or changed.
+The owner reports successfully exporting the current production research backup through Settings ? Backup & recovery and explicitly accepts its limited coverage for this release. This supersedes the earlier full-backup publication blocker. No backup file was accessed, validated, restored or uploaded by this operation; its time, storage, checksum, encryption and restore integrity are not independently verified. No new recovery keys or production database connection were created.
 
-Consequently **no fresh backup, new key, checksum or restore-integrity PASS is claimed**. No production connection or access validation was attempted. Historical migration backups remain preserved but do not cover latest production work. A workspace JSON export also omits account credentials, social and operational control records and cannot satisfy this gate.
+The workspace export is not full operational recovery. It omits account credentials/Google identities, sessions/action tokens/rate limits, social data/outbox and operational database controls, as documented by the current export contract. It cannot recover those records or justify database-wide rollback. Historical migration backups and all existing local databases/keys/artifacts remain preserved but are not current production recovery evidence. Subsequent legitimate activity can fall outside this export.
 
-Before release, separately prepare/review an operator runner using existing helpers: production-scoped temporary read access; existing Atlas host/database and AUTH_DATABASE_ID plus marker UUID/body pinning; consistent production-only snapshot of all durable research/authentication/workspace/social/control records and catalogs/indexes; explicit transient-session/token/rate-limit exclusion; new restricted ignored evidence and separately protected key directories; AES-256-GCM encryption, checksum/authenticated decryption and exact BSON/index restore verification in a newly owned local rehearsal namespace. Preserve live data, old backups and keys; do not sign migration approvals or reuse migration execution. Record snapshot timing and legitimate subsequent activity. The accepted local-only recovery exception remains; no off-host verification is claimed.
+**Temporary exception: accepted by the owner for this release only.** Full production-only snapshot/encryption/isolated-restore tooling remains deferred, not PASS and not implemented. Do not run migration preview/backup/transfer as a substitute or expand an app export into a full-account claim. The earlier local-only recovery exception also remains; no off-host verification is claimed.
 
-Do not release until that evidence is PASS and sufficiently fresh for the actual operator window. Persistent restore, destructive compensation or a real rollback needs separate approval.
+Future full operational backup preparation must reuse reviewed identity/snapshot/encryption/rehearsal helpers with scoped access and separately protected keys. Any real data restoration, destructive compensation or rollback requires a separately approved recovery plan. This exception does not authorize production access or deployment. Feature 4.2 remains the immediate post-deployment priority; deferred backup tooling is not silently added to its implementation scope.
 
 ## Exact future configuration bundle — approved, not applied
 
@@ -59,9 +61,16 @@ Origin: https://phd-quest.pages.dev. Google authorized JavaScript origin is the 
 
 Pages production bindings stay PHDQ_DEPLOYMENT_ENV=production, PHDQ_PUBLIC_ORIGIN=https://phd-quest.pages.dev, PHDQ_API_ORIGIN=https://phd-quest-api.onrender.com. Keep encrypted PHDQ_PROXY_SECRET matching Render; preview API isolation remains unchanged. No frontend environment change is required.
 
+## Recorded production rollback references
+
+- Backend: `f13bc71b1829e51edc0e7205b0cc5f1b7f563d31`, containing approved Phase A `e7afa9bd936c17d870e0d3d49892d5b457d235da`.
+- Frontend: `236cfbfdb6c9ce9e1cc4458a310c936b3278a182`, containing approved Phase A `cb37eb74440c1c09a45bd749d08a708f599adae0`.
+
+These are the owner-accepted deployed Phase A baselines and freshly fetched unchanged production heads. No new running-service revision or database query was made. They are reference points, not proof that an older backend can read new data after deployment. See the rollback restrictions below.
+
 ## Exact future publication / deployment order
 
-These are instructions, not actions performed during closure. In each canonical repository, after separate push/PR approval:
+These are operator reference commands; this publication performs only authorized Git/PR operations. The deployment steps remain unexecuted. In each canonical repository, push/PR publication is now authorized; PR merge and deployment remain separately gated:
 
 ```sh
 git switch main
@@ -77,7 +86,7 @@ gh pr create --base production --head main --title "Release Feature 4 and authen
 
 Require clean status, a zero ancestor-check exit code, reviewed remote divergence and an outgoing secret/private-artifact review. Stop on unexpected remote changes; do not force-push/rebase shared history or reset production. Include the accepted unreleased Features 3.13–3.15 and Feature 4 commits, not only this closure commit. Retain the already deployed Phase A protections.
 
-1. Obtain fresh backup PASS, record currently deployed frontend/backend commit IDs and preserve the current Render environment privately. Verify existing Atlas identity, capacity and grants read-only in the approved window. No migration or research initialization.
+1. Retain the owner-reported current research export and accepted limited-recovery exception. Record the production revision references below; preserve existing configuration privately during the separately approved deployment window. Full operational backup integrity remains unverified/deferred. No migration, database inspection or research initialization is authorized during publication.
 2. Review and separately approve merging the **backend** PR first. Render auto-deploy is off: manually deploy the approved production revision. Build: npm ci --include=dev && npm run build; start: npm run start:prod; health path: /api/health. Startup may create permitted additive collections/indexes; no destructive conversion/backfill. Ensure the role permits the existing documented DDL and transactional CRUD.
 3. For initial backend verification retain the existing valid admission settings (or a separately approved validated closed/verified-sender bundle). Check direct and Pages-proxied health and existing-account access. Do not expose the open mode to an older backend: its validator rejects open. Do not enable open during a rollout with mixed incompatible backend revisions.
 4. After backend/API compatibility is confirmed, separately approve the **frontend** merge. Pages production Git integration may deploy immediately on merge: keep that merge gated until backend readiness. Build: npm ci --include=dev && npm run build; output: dist/phd-quest/browser; Node 24.22.3, unchanged Functions/proxy/bindings.
