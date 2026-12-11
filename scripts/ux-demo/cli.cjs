@@ -1,4 +1,4 @@
-/* global __filename, AbortSignal */
+/* global AbortSignal */
 const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
