@@ -1,5 +1,7 @@
 # Feature 4 — production release plan (not executed)
 
+Final closure supersedes preparation status: B4 and 9/9 B5 are approved; Privacy/Terms and owner-reported sending/support delivery are accepted. Use [RELEASE-CLOSURE.md](RELEASE-CLOSURE.md) for the exact approved future open-registration bundle, backend-first order, rollback precautions and blocked fresh operational backup. The retained controlled-beta procedure is an optional/historical mode, not the selected upcoming release. No production setting has changed.
+
 Prepared 11 December 2026 from canonical source/configuration and existing verification. Feature 4 is accepted locally. Production remains authoritative on the previously deployed release. Every publication, production-branch merge, provider/configuration change, backup operation and deployment below needs separate approval. No production inspection or configuration values/secrets were read during closure.
 
 ## Deployment surface and compatibility
@@ -60,14 +62,14 @@ After a separately approved deployment, use consenting allowlisted test recipien
 
 ## Controlled multi-account beta
 
-The current application implements only `AUTH_REGISTRATION_MODE=closed|allowlist`, not an `open` mode. Existing accounts continue to authenticate under closed admission; it blocks creation of new password/Google accounts. Recommend starting closed during upgrade, then approving a small known-email beta list (maximum 50 exact, normalized unique addresses):
+The source now supports explicit `AUTH_REGISTRATION_MODE=closed|allowlist|open`. Open-beta preparation is documented in [OPEN-BETA.md](OPEN-BETA.md); essential B4 verification passed (../feature-4.1/PHASE-B4.md), but deployment and activation remain separately gated. The owner temporarily accepts registration abuse exposure; Feature 4.2 must immediately follow deployment before other backlog work. Existing accounts continue to authenticate under closed admission; it blocks creation of new password/Google accounts. Keep a controlled mode until release gates are approved; an allowlist supports a small known-email beta (maximum 50 exact, normalized unique addresses):
 
 ```text
 AUTH_REGISTRATION_MODE=allowlist
 AUTH_BETA_EMAILS=<comma-separated approved real email addresses; keep local/private>
 ```
 
-This policy applies both to password signup and new Google identities. Password accounts must still verify email; OAuth verified-email/issuer/subject checks and explicit secure linking remain. Never merge/link accounts merely by matching email. Do not rename/recreate production accounts or change encryption keys. Retain existing trusted-origin/CSRF/proxy/session boundaries and rate limits. Current defaults: registration10/IP and 3/email per hour; login40/IP and 10/email per15 minutes; resend10/IP and 3/email per hour; social discovery15, request20 and invitation40 per account/hour plus pending/friend/participation limits. Do not copy acceptance's elevated session rates to production. Expand the list gradually only after observing delivery, resource use and abuse; broad public registration requires new approved implementation/privacy/abuse work.
+This policy applies both to password signup and new Google identities. Password accounts must still verify email; OAuth verified-email/issuer/subject checks and explicit secure linking remain. Never merge/link accounts merely by matching email. Do not rename/recreate production accounts or change encryption keys. Retain existing trusted-origin/CSRF/proxy/session boundaries and rate limits. Current defaults: registration10/IP and 3/email per hour; login40/IP and 10/email per15 minutes; resend10/IP and 3/email per hour; social discovery15, request20 and invitation40 per account/hour plus pending/friend/participation limits. Do not copy acceptance's elevated session rates to production. Expand the list gradually only after observing delivery, resource use and abuse. Open mode omits the list and rejects single-recipient delivery; its privacy/abuse/operational gates in OPEN-BETA.md still require owner approval before activation.
 
 The user reviews Google Cloud audience/branding/publishing status and exact scope inventory. This code requests only `openid email profile`; Google documents a basic-identity exception to Testing test-user restrictions. Do not misdiagnose the application allowlist as Google's test-user gate. Other scopes/audience choices can impose test-user, verification or Workspace-admin restrictions; review actual configuration before inviting users. Public launch must satisfy Google's applicable branding/privacy/verification policies. [Google audience rules](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview).
 

@@ -110,23 +110,23 @@ export class AuthController {
     return this.auth.reset(input.token, input.password, input.passwordConfirmation);
   }
   @Get('me')
-  @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
+  @AuthPolicy({ session: 'required', csrf: 'none', action: 'identity' })
   me(@CurrentIdentity() identity: AuthenticatedIdentity) {
     return this.auth.me(identity);
   }
   @Get('csrf')
-  @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
+  @AuthPolicy({ session: 'required', csrf: 'none', action: 'identity' })
   csrf(@CurrentIdentity() identity: AuthenticatedIdentity) {
     return this.sessions.csrfFor(identity);
   }
   @Get('sessions')
-  @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
+  @AuthPolicy({ session: 'required', csrf: 'none', action: 'identity' })
   list(@CurrentIdentity() identity: AuthenticatedIdentity) {
     return this.sessions.list(identity);
   }
   @Post('logout')
   @HttpCode(200)
-  @AuthPolicy({ session: 'optional', csrf: 'session', action: 'session' })
+  @AuthPolicy({ session: 'optional', csrf: 'session', action: 'session_management' })
   async logout(
     @CurrentIdentity() identity: AuthenticatedIdentity | undefined,
     @Res({ passthrough: true }) response: Response,
@@ -137,7 +137,7 @@ export class AuthController {
   }
   @Post('logout-all')
   @HttpCode(200)
-  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session', recent: true })
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session_management', recent: true })
   async logoutAll(
     @CurrentIdentity() identity: AuthenticatedIdentity,
     @Res({ passthrough: true }) response: Response,
@@ -148,7 +148,7 @@ export class AuthController {
   }
   @Post('sessions/:sessionId/revoke')
   @HttpCode(200)
-  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session', recent: true })
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session_management', recent: true })
   async revoke(
     @Param('sessionId') id: string,
     @CurrentIdentity() identity: AuthenticatedIdentity,

@@ -10,4 +10,8 @@ Every feature, bug fix and UX change requires a Help & Guide impact assessment a
 
 ## Current release policy
 
+Feature 4/4.1 final local closure and B5 manual acceptance are approved. Follow docs/feature-4/RELEASE-CLOSURE.md: production backup remains blocked on suitable reviewed tooling; no publication/configuration change/deployment is authorized. Final local release commits are explicitly approved; subsequent work stays uncommitted until its own approval.
+
+The owner temporarily accepts the documented open-registration abuse exposure for the planned Feature 4 release. Feature 4.2 — Registration Security & Abuse Protection must follow Feature 4 deployment immediately, before every other backlog feature, including Feature 6. This acceptance does not authorize deployment or activation. Preserve existing controls and the closed-mode emergency admission switch.
+
 Features 3.13, 3.14, 3.15 and Feature 4 are closed locally. Production publication and deployment remain deferred. The Feature 4 closure brief authorizes its separate local frontend/backend commits only; it does not authorize a push, PR, merge, provider configuration or deployment. Continue development on main with subsequent changes uncommitted until explicit commit approval. Preserve the Feature 6 event-driven notification backlog.

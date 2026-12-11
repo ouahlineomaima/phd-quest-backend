@@ -1,5 +1,7 @@
 # Feature 4 — closed locally
 
+Final release closure: B4 and B5 are owner approved, including all 9 final manual checks and Privacy/Terms wording. See [RELEASE-CLOSURE.md](RELEASE-CLOSURE.md) for current status, the fresh production-backup blocker and exact release/rollback instructions. Original runtime and release-prerequisite notes below are historical; no production release has occurred.
+
 **11 December 2026: final manual acceptance PASS — user validated.** All 43 original functional checks (including sending by friend code), all fourteen refinements and all 22 final manual acceptance checks passed. The user reports no blocking issues. This supersedes pending-acceptance statements in the historical implementation/refinement reports. These are separate check groups, not a sum of distinct automated tests.
 
 | Accepted group                                        | Result                                 |

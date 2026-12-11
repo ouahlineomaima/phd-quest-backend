@@ -130,6 +130,9 @@ export class NotificationsService {
           .collection('notifications')
           .countDocuments({ recipient: identity.userId, readAt: null }, { session }),
         pollAfterSeconds: 30,
+        ...(query.victorySince
+          ? { victoryPending: await this.pendingVictory(identity, query.victorySince, session) }
+          : {}),
       };
     });
   }
@@ -144,21 +147,47 @@ export class NotificationsService {
   celebrationBoundary() {
     return { since: this.repo.clock.now().toISOString() };
   }
-  claimVictories(identity: AuthenticatedIdentity, since: string) {
+  private victoryFilter(identity: AuthenticatedIdentity, since: string) {
+    return {
+      recipient: identity.userId,
+      type: 'competition-completed' as const,
+      createdAt: { $gte: new Date(since) },
+      victory: { $exists: true },
+      'victory.achievedAt': { $gte: new Date(since) },
+      celebratedAt: { $exists: false },
+    };
+  }
+  private async pendingVictory(
+    identity: AuthenticatedIdentity,
+    since: string,
+    session: ClientSession,
+  ) {
+    if (
+      await this.repo
+        .collection('notifications')
+        .findOne(this.victoryFilter(identity, since), { session, projection: { _id: 1 } })
+    )
+      return true;
+    // Preserve the existing early target-settlement path; the worker remains authoritative too.
+    return !!(await this.repo.collection('competition_members').findOne(
+      {
+        userId: identity.userId,
+        status: 'accepted',
+        final: { $exists: false },
+        targetAchievedAt: { $type: 'date' },
+      },
+      { session, projection: { _id: 1 } },
+    ));
+  }
+  async claimVictories(identity: AuthenticatedIdentity, since: string) {
+    const filter = this.victoryFilter(identity, since);
+    // Old clients may still issue empty claims. Do not enter write fences for an empty read.
+    if (!(await this.repo.collection('notifications').findOne(filter, { projection: { _id: 1 } })))
+      return { items: [] };
     return this.repo.write(identity, async (session) => {
       const rows = await this.repo
         .collection('notifications')
-        .find(
-          {
-            recipient: identity.userId,
-            type: 'competition-completed',
-            createdAt: { $gte: new Date(since) },
-            victory: { $exists: true },
-            'victory.achievedAt': { $gte: new Date(since) },
-            celebratedAt: { $exists: false },
-          },
-          { session },
-        )
+        .find(filter, { session })
         .sort({ createdAt: 1, _id: 1 })
         .limit(20)
         .toArray();

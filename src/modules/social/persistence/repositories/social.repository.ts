@@ -152,7 +152,15 @@ export class SocialRepository {
       );
     if ((row?.count as number) > maximum)
       throw new HttpException(
-        { code: 'SOCIAL_RATE_LIMITED', message: 'Too many social requests. Try again later.' },
+        {
+          code: 'SOCIAL_RATE_LIMITED',
+          message: 'Too many social requests. Try again later.',
+          details: {
+            retryAfterSeconds: Math.ceil((start.getTime() + 3600000 - now.getTime()) / 1000),
+            rateLimitScope: 'social_' + action.replaceAll('-', '_'),
+            limitedBy: 'account',
+          },
+        },
         429,
       );
   }

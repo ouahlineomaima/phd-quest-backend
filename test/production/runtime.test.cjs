@@ -64,7 +64,7 @@ test('explicit production mode, Render port, HTTPS and Atlas; local launcher ref
     { AUTH_TEST_OWNER: randomUUID() },
     { AUTH_PROXY_SECRET: env.AUTH_RATE_KEY },
     { AUTH_DATABASE_ID: '' },
-    { AUTH_REGISTRATION_MODE: 'open' },
+    { AUTH_REGISTRATION_MODE: 'unknown' },
     { AUTH_BETA_EMAILS: 'reader@example.test,READER@example.test' },
     { AUTH_EMAIL_PROVIDER: 'mailpit' },
     {
@@ -79,6 +79,195 @@ test('explicit production mode, Render port, HTTPS and Atlas; local launcher ref
       JSON.stringify(Object.keys(change)),
     );
 });
+test('open admission is explicit, has no allowlist and requires unrestricted production delivery', async () => {
+  const env = { ...environment(), AUTH_REGISTRATION_MODE: 'open' };
+  delete env.AUTH_BETA_EMAILS;
+  const cfg = validateAuthEnvironment(env);
+  assert.equal(cfg.production.registration, 'open');
+  assert.deepEqual(cfg.production.betaEmails, []);
+  assert.equal(registrationAllowed(cfg, 'new-researcher@example.test'), true);
+  assert.equal(registrationAllowed(cfg, 'another@example.test'), true);
+  assert.equal(cfg.secureCookies, true);
+  for (const patch of [
+    { AUTH_REGISTRATION_MODE: undefined },
+    { AUTH_REGISTRATION_MODE: 'OPEN' },
+    { AUTH_REGISTRATION_MODE: 'allowlist' },
+    { AUTH_BETA_EMAILS: 'stale@example.test' },
+    { AUTH_RESEND_TEST_RECIPIENT: 'one@example.test' },
+    { AUTH_EMAIL_FROM: 'onboarding@resend.dev' },
+  ])
+    assert.throws(() => validateAuthEnvironment({ ...env, ...patch }));
+  const destinations = [];
+  const delivery = createEmailDelivery(new AuthSettings(cfg), async (_url, options) => {
+    destinations.push(JSON.parse(options.body).to);
+    return new Response(null, { status: 200 });
+  });
+  for (const to of ['first@example.test', 'second@example.test'])
+    await delivery.send({ to, subject: 'Synthetic', html: '<p>Synthetic</p>', text: 'Synthetic' });
+  assert.equal(
+    destinations.length,
+    2,
+    'verified sender configuration has no recipient restriction',
+  );
+});
+
+test('open signup reaches existing verification flow without issuing a session or weakening Google identity rules', async () => {
+  const cfg = validateAuthEnvironment({
+    ...environment(),
+    AUTH_REGISTRATION_MODE: 'open',
+    AUTH_BETA_EMAILS: '',
+  });
+  const {
+    googleProfile,
+  } = require('../../dist-auth/modules/auth/business/services/google.service');
+  const {
+    UserStatus,
+  } = require('../../dist-auth/modules/users/persistence/enums/user-status.enum');
+  const { TokenPurpose } = require('../../dist-auth/modules/auth/persistence/enums/auth.enums');
+  const row = {
+    _id: 'synthetic',
+    email: 'new@example.test',
+    displayName: 'Researcher',
+    status: UserStatus.Unverified,
+    emailVerifiedAt: null,
+  };
+  let sent = 0,
+    issued = 0,
+    created = 0;
+  const service = new AuthService(
+    {
+      byEmail: async () => (created ? row : null),
+      create: async () => {
+        created++;
+        return row;
+      },
+    },
+    {
+      transaction: async (work) => work({}),
+      createIdentity: async () => {},
+      identity: async () => ({ passwordHash: 'synthetic-hash' }),
+    },
+    { hash: async () => 'synthetic-hash', verify: async () => true },
+    {
+      issue: async () => {
+        issued++;
+      },
+    },
+    {
+      action: async (_user, purpose) => {
+        assert.equal(purpose, TokenPurpose.Verification);
+        return 'synthetic-token';
+      },
+    },
+    {
+      send: async () => {
+        sent++;
+      },
+    },
+    {},
+    {},
+    {},
+    new AuthSettings(cfg),
+  );
+  const input = {
+    email: row.email,
+    displayName: row.displayName,
+    password: 'a synthetic passphrase',
+    passwordConfirmation: 'a synthetic passphrase',
+  };
+  await service.register(input, 'synthetic-browser');
+  await service.register(input, 'synthetic-browser');
+  assert.equal(created, 1, 'existing accounts are not duplicated');
+  assert.equal(sent, 1);
+  assert.equal(issued, 0, 'open admission does not authenticate an unverified account');
+  await assert.rejects(
+    () => service.login(row.email, input.password),
+    (error) => error.getResponse().code === 'VERIFICATION_REQUIRED',
+  );
+  assert.equal(
+    googleProfile({
+      sub: 'synthetic',
+      email: 'researcher@example.test',
+      hd: 'example.test',
+      email_verified: true,
+    }).verified,
+    true,
+  );
+  assert.equal(
+    googleProfile({ sub: 'synthetic', email: 'researcher@example.test', email_verified: false })
+      .verified,
+    false,
+  );
+  assert.deepEqual(cfg.rateLimits.register, { ip: 10, account: 3, windowMs: 3600000 });
+});
+
+test('persisted open admission requires verification; closed mode stops signup but preserves existing login', async () => {
+  const { harness, PASSWORD, tokenFrom } = require('../auth/helpers.cjs');
+  const h = await harness();
+  try {
+    // Exercise the real production admission policy with local test transport and memory mail.
+    // Production HTTPS/proxy/provider validation is covered separately; no live provider is used.
+    const cfg = validateAuthEnvironment({
+      ...environment(),
+      AUTH_REGISTRATION_MODE: 'open',
+      AUTH_BETA_EMAILS: '',
+    });
+    h.app.get(AuthService).settings = new AuthSettings(cfg);
+    const clients = [h.client(), h.client()];
+    for (const [i, client] of clients.entries()) {
+      await client.flow();
+      const email = 'open-' + i + '@example.test';
+      assert.equal(
+        (
+          await client.request('/auth/register', {
+            email,
+            displayName: 'Open researcher',
+            password: PASSWORD,
+            passwordConfirmation: PASSWORD,
+          })
+        ).status,
+        202,
+      );
+      const token = tokenFrom(h.mail.messages.at(-1));
+      assert.equal(
+        (await client.request('/auth/login', { email, password: PASSWORD })).status,
+        403,
+      );
+      assert.equal((await client.request('/auth/email/verify', { token })).status, 200);
+      assert.equal(
+        (await client.request('/auth/login', { email, password: PASSWORD })).status,
+        200,
+      );
+      assert.equal((await client.request('/workspaces/current')).status, 200);
+    }
+    assert.equal(h.mail.messages.length, 2);
+    assert.equal(await h.users.model.countDocuments(), 2);
+    cfg.production.registration = 'closed';
+    const blocked = h.client();
+    await blocked.flow();
+    assert.equal(
+      (
+        await blocked.request('/auth/register', {
+          email: 'blocked@example.test',
+          displayName: 'Blocked',
+          password: PASSWORD,
+          passwordConfirmation: PASSWORD,
+        })
+      ).status,
+      202,
+    );
+    assert.equal(await h.users.model.countDocuments(), 2);
+    assert.equal(h.mail.messages.length, 2);
+    assert.equal(
+      (await blocked.request('/auth/login', { email: 'open-0@example.test', password: PASSWORD }))
+        .status,
+      200,
+    );
+  } finally {
+    await h.close();
+  }
+});
+
 test('production cookies are host-only Secure HttpOnly SameSite=Lax', () => {
   const cookies = new AuthCookies(new AuthSettings(validateAuthEnvironment(environment())));
   let header;

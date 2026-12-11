@@ -100,3 +100,12 @@ Notification history may contain optional `description` and finalized race `vict
 - `POST /notifications/victories/claim` with `{since: ISO8601}` → `{items: [{id, competitionId, competitionName, metric, target, shared, achievedAt}]}`; authenticated session CSRF, owned guarded settlement/transactional durable claim, maximum20. Both notification creation and achievement times must be on/after boundary. Already claimed/old/losing/challenge results are excluded. No research mutation, new scoring or XP. Claim response loss can miss a celebration; permanent history survives. Existing notification recipient/date index is reused.
 
 See REFINEMENT-VERIFICATION.md and frontend REFINEMENTS.md for delivery, compatibility and silent-refresh details.
+
+## Feature 4.1 B2/B3 — optional synchronization metadata
+
+Source implementation only; verification and publication remain pending.
+
+- `GET /notifications` additionally accepts optional `victorySince` (strict ISO8601, maximum 40 characters). Existing requests remain valid. When supplied, its existing page response adds `victoryPending: boolean`, computed independently of the visible page for the authenticated recipient. It indicates an unclaimed boundary-eligible victory or an accepted owned target achievement awaiting guarded settlement. It is a hint, not claim authority or a promise of a win.
+- Clients read this hint before calling the unchanged `/notifications/victories/claim`. No hint work means no background claim mutation. Old clients can still submit claims; empty eligible claims skip the social guarded-write/fence path. Real settlement, version/authorization checks, transactional batch size, history boundaries and durable claim markers are unchanged. Normal authentication/rate accounting remains in force.
+- Existing social command quotas now include `details:{retryAfterSeconds,rateLimitScope,limitedBy:"account"}` and the standard `Retry-After` header without changing thresholds/windows. The scopes are `social_discovery`, `social_request` and `social_competition_invite`; each cools only its corresponding action, preserving unrelated research writes, reads and identity checks.
+- Roll out backend before frontend: an older backend can reject the new optional query. Roll back frontend first. No collection/index change, migration, backfill or recovery operation is required. The implementation and pending consolidated verification plan are in `docs/feature-4.1/PHASE-B2-B3.md`.

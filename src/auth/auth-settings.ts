@@ -19,6 +19,12 @@ export const RATE_DEFAULTS = {
   callback: [60, 0, 15],
   link: [10, 10, 15],
   session: [120, 120, 15],
+  identity: [120, 30, 5],
+  session_management: [120, 30, 5],
+  read: [1000, 250, 5],
+  write: [300, 60, 5],
+  heavy_read: [60, 12, 5],
+  heavy_write: [30, 6, 5],
   reauthenticate: [20, 10, 15],
 } as const;
 export type RateAction = keyof typeof RATE_DEFAULTS;
@@ -37,7 +43,7 @@ export interface AuthOptions {
   production?: {
     databaseId: string;
     proxySecret: string;
-    registration: 'closed' | 'allowlist';
+    registration: 'closed' | 'allowlist' | 'open';
     betaEmails: readonly string[];
   };
   smtpHost: string;
@@ -269,7 +275,7 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
       /^([a-f0-9])\1+$/.test(proxySecret) ||
       [rateKey, encryptionKey].includes(proxySecret) ||
       !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(databaseId) ||
-      !['closed', 'allowlist'].includes(registration) ||
+      !['closed', 'allowlist', 'open'].includes(registration) ||
       betaEmails.length > 50 ||
       new Set(betaEmails).size !== betaEmails.length ||
       betaEmails.some((email) => !isEmail(email) || /\s/.test(email)) ||
@@ -287,10 +293,12 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
     )
       fail();
     if (resend?.testRecipient && betaEmails.some((email) => email !== resend.testRecipient)) fail();
+    // Open admission must not silently strand new accounts behind a test-only mail restriction.
+    if (registration === 'open' && resend?.testRecipient) fail();
     productionOptions = {
       proxySecret,
       databaseId,
-      registration: registration as 'closed' | 'allowlist',
+      registration: registration as 'closed' | 'allowlist' | 'open',
       betaEmails,
     };
   }
@@ -306,7 +314,17 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
         ipLimit < 1 ||
         ipLimit > 1000 ||
         !Number.isInteger(accountLimit) ||
-        accountLimit < 0 ||
+        accountLimit <
+          ([
+            'identity',
+            'session_management',
+            'read',
+            'write',
+            'heavy_read',
+            'heavy_write',
+          ].includes(action)
+            ? 1
+            : 0) ||
         accountLimit > 1000
       )
         fail();

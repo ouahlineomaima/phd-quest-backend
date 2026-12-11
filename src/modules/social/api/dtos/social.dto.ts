@@ -55,6 +55,10 @@ export class LeaderboardQuery extends SocialPage {
 }
 export class NotificationQuery extends SocialPage {
   @IsIn(['all', 'unread']) status: 'all' | 'unread' = 'all';
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsISO8601({ strict: true })
+  @MaxLength(40)
+  victorySince?: string;
 }
 export class NotificationActionDto extends VersionDto {
   @IsIn(['accept', 'decline', 'cancel']) action!: 'accept' | 'decline' | 'cancel';

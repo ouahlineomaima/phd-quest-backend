@@ -78,7 +78,11 @@
     "scripts/verify-research-isolation.mjs",
     "scripts/research-migration/*.cjs",
     "test/research-migration/*.cjs",
-    "scripts/ux-demo/{cli,roadmap-upgrade}.cjs"
+    "scripts/ux-demo/{cli,roadmap-upgrade}.cjs",
+    "scripts/auth-hotfix/cli.cjs",
+    "test/auth/sync-hotfix.test.cjs",
+    "test/auth/sync-hotfix.browser.cjs",
+    "test/auth/sync-hotfix-cost.cjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",
@@ -89,6 +93,11 @@
     "*.{ts,js,cjs,mjs,json,md,yml,yaml}",
     ".prettierrc.json",
     ".github/workflows/*.{yml,yaml}",
-    "src/modules/roadmap/**/*.ts"
+    "src/modules/roadmap/**/*.ts",
+    "scripts/auth-hotfix/cli.cjs",
+    "test/auth/sync-hotfix.test.cjs",
+    "test/auth/sync-hotfix.browser.cjs",
+    "test/auth/sync-hotfix-cost.cjs",
+    "docs/feature-4.1/*.md"
   ]
 }

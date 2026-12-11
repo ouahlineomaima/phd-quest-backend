@@ -4,6 +4,29 @@ const { randomUUID } = require('node:crypto');
 const { coreHarness } = require('../research-isolation/helpers.cjs');
 const { authEmail } = require('../../dist-auth/modules/email/business/services/auth-email');
 const { socialEmail } = require('../../dist-auth/modules/email/business/services/social-email');
+test('social command quota reports its remaining window without cooling read or identity scopes', async () => {
+  const {
+    SocialRepository,
+  } = require('../../dist-auth/modules/social/persistence/repositories/social.repository');
+  const repo = new SocialRepository(
+    { collection: () => ({ findOneAndUpdate: async () => ({ count: 2 }) }) },
+    { now: () => new Date('2026-12-11T12:10:00Z') },
+    {},
+    {},
+    { value: { rateKey: 'synthetic-test-key' } },
+    {},
+  );
+  await assert.rejects(
+    () => repo.rate('synthetic-user', 'request', 1),
+    (error) => {
+      const body = error.getResponse();
+      assert.equal(body.code, 'SOCIAL_RATE_LIMITED');
+      assert.equal(body.details.rateLimitScope, 'social_request');
+      assert.equal(body.details.retryAfterSeconds, 3000);
+      return true;
+    },
+  );
+});
 test('social/auth mail share branding, escaped content, safe review routes and text alternatives', () => {
   const notice = { type: 'competition-invitation', reference: randomUUID() };
   const c = {
@@ -176,6 +199,20 @@ test('refined social commands preserve atomic cancellation, named results, scope
           { method: 'PATCH' },
         );
         h.clock.instant++;
+        const pending = await call(
+          a,
+          '/notifications?page=100&pageSize=1&victorySince=' + encodeURIComponent(boundary.since),
+        );
+        assert.equal(
+          pending.items.length,
+          0,
+          'pending detection is independent of the visible page',
+        );
+        assert.equal(
+          pending.victoryPending,
+          true,
+          'pending hint includes unfinalized owned targets',
+        );
         const results = await Promise.all([
           call(a, '/notifications/victories/claim', boundary),
           call(a, '/notifications/victories/claim', boundary),
@@ -187,7 +224,18 @@ test('refined social commands preserve atomic cancellation, named results, scope
           new Set(wins.map((w) => w.competitionId)),
           new Set([taskRace.id, xpRace.id]),
         );
+        const profile = await db.collection('social_profiles').findOne({ _id: a.context.userId });
         assert.equal((await call(a, '/notifications/victories/claim', boundary)).items.length, 0);
+        assert.equal(
+          (await db.collection('social_profiles').findOne({ _id: a.context.userId })).fence,
+          profile.fence,
+          'an empty claim must not enter the guarded social write/fence path',
+        );
+        assert.equal(
+          (await call(a, '/notifications?victorySince=' + encodeURIComponent(boundary.since)))
+            .victoryPending,
+          false,
+        );
         assert.equal((await call(b, '/notifications/victories/claim', boundary)).items.length, 0);
         const historical = await call(a, '/notifications/victories/boundary');
         assert.equal((await call(a, '/notifications/victories/claim', historical)).items.length, 0);
@@ -224,6 +272,7 @@ test('refined social commands preserve atomic cancellation, named results, scope
     );
     await t.test('claim authentication/CSRF/input authority remain enforced', async () => {
       assert.equal((await h.client().request('/notifications/victories/boundary')).status, 401);
+      assert.equal((await a.client.request('/notifications?victorySince=bad')).status, 400);
       assert.equal(
         (await a.client.request('/notifications/victories/claim', { since: 'bad' })).status,
         400,

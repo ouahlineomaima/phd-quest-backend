@@ -1,5 +1,7 @@
 # Feature 3.12 — Production deployment and configuration
 
+Feature 4 final local release plan: approved future mode `open`, sender `PhD Quest <notifications@send.phd-quest.com>`, remove `AUTH_BETA_EMAILS` and `AUTH_RESEND_TEST_RECIPIENT`; preserve every other production setting. Not applied. B4/B5 and policies are accepted; outgoing/incoming mail success is owner reported. See [release closure](../feature-4/RELEASE-CLOSURE.md): fresh verified production backup is blocked on reviewed production-only tooling, and publication/deployment require separate approval.
+
 2026-12-02. **Features 3.10, 3.11 and 3.12 are completed and user accepted.** Production at **https://phd-quest.pages.dev** is the authoritative research environment. Pages, Render and the API proxy are deployed; the guarded Atlas transfer committed and passed integrity verification; all eight final manual checks passed by user confirmation, explicitly including Google login and preserved research progress. See [release acceptance](RELEASE-STATUS.md), [verification](VERIFICATION.md) and [operations](OPERATIONS.md). Local 4200/3000 configuration, both local databases, MongoDB volume and all recovery artifacts remain preserved.
 
 ## Existing hosting configuration
@@ -16,28 +18,28 @@ These are the existing deployment settings, not instructions to reprovision them
 
 Preserve existing values privately in hosting settings. Production encryption, rate and gateway secrets are independent of local configuration. **Do not regenerate `AUTH_DATABASE_ID` or encryption keys during redeploys.** Any credential/key rotation is a separately reviewed maintenance task, not a way to resolve a startup mismatch. The values below specify formats, not real credentials.
 
-| Variable                   | Required value                                                                                              |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| NODE_ENV                   | production                                                                                                  |
-| APP_RUNTIME_MODE           | auth-production                                                                                             |
-| NODE_VERSION               | 24.22.3                                                                                                     |
-| PORT                       | Render-managed; normally 10000                                                                              |
-| AUTH_MONGODB_URI           | mongodb+srv://USER:ENCODED_PASSWORD@ATLAS_HOST/phd_quest_auth_production?retryWrites=true&w=majority        |
-| AUTH_DATABASE_ID           | Existing production UUID v4; retain unchanged                                                               |
-| AUTH_PUBLIC_ORIGIN         | https://phd-quest.pages.dev, no trailing slash                                                              |
-| AUTH_ALLOWED_ORIGINS       | Same exact single origin                                                                                    |
-| AUTH_ENCRYPTION_KEY        | Existing independent 64-character lowercase hex secret                                                      |
-| AUTH_RATE_KEY              | Existing separate 64-character lowercase hex secret                                                         |
-| AUTH_PROXY_SECRET          | Existing 64-character lowercase hex secret, shared only with Pages                                          |
-| AUTH_EMAIL_PROVIDER        | resend                                                                                                      |
-| AUTH_EMAIL_FROM            | Verified sender address; see limited test-sender exception below                                            |
-| AUTH_RESEND_API_KEY        | Separate production Resend sending key                                                                      |
-| AUTH_REGISTRATION_MODE     | closed initially, or allowlist after selecting beta participants                                            |
-| AUTH_BETA_EMAILS           | Empty when closed; comma-separated exact invited addresses when allowlist (max 50, no duplicates/wildcards) |
-| AUTH_GOOGLE_CLIENT_ID      | Production web client ID, if Google sign-in is enabled                                                      |
-| AUTH_GOOGLE_CLIENT_SECRET  | Matching separate production web client secret                                                              |
-| AUTH_GOOGLE_REDIRECT_URI   | https://phd-quest.pages.dev/api/auth/google/callback (also the default)                                     |
-| AUTH_RESEND_TEST_RECIPIENT | Normally absent; required for the single-recipient test-sender exception                                    |
+| Variable                   | Required value                                                                                        |
+| -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| NODE_ENV                   | production                                                                                            |
+| APP_RUNTIME_MODE           | auth-production                                                                                       |
+| NODE_VERSION               | 24.22.3                                                                                               |
+| PORT                       | Render-managed; normally 10000                                                                        |
+| AUTH_MONGODB_URI           | mongodb+srv://USER:ENCODED_PASSWORD@ATLAS_HOST/phd_quest_auth_production?retryWrites=true&w=majority  |
+| AUTH_DATABASE_ID           | Existing production UUID v4; retain unchanged                                                         |
+| AUTH_PUBLIC_ORIGIN         | https://phd-quest.pages.dev, no trailing slash                                                        |
+| AUTH_ALLOWED_ORIGINS       | Same exact single origin                                                                              |
+| AUTH_ENCRYPTION_KEY        | Existing independent 64-character lowercase hex secret                                                |
+| AUTH_RATE_KEY              | Existing separate 64-character lowercase hex secret                                                   |
+| AUTH_PROXY_SECRET          | Existing 64-character lowercase hex secret, shared only with Pages                                    |
+| AUTH_EMAIL_PROVIDER        | resend                                                                                                |
+| AUTH_EMAIL_FROM            | Verified sender address; see limited test-sender exception below                                      |
+| AUTH_RESEND_API_KEY        | Separate production Resend sending key                                                                |
+| AUTH_REGISTRATION_MODE     | Explicit closed, allowlist, or open; keep closed/allowlist until open-beta release gates are approved |
+| AUTH_BETA_EMAILS           | Unset/empty in closed or open; required exact invited addresses only in allowlist (max 50, unique)    |
+| AUTH_GOOGLE_CLIENT_ID      | Production web client ID, if Google sign-in is enabled                                                |
+| AUTH_GOOGLE_CLIENT_SECRET  | Matching separate production web client secret                                                        |
+| AUTH_GOOGLE_REDIRECT_URI   | https://phd-quest.pages.dev/api/auth/google/callback (also the default)                               |
+| AUTH_RESEND_TEST_RECIPIENT | Normally absent; required for the single-recipient test-sender exception                              |
 
 Do not set legacy `MONGODB_URI`/`CORS_ORIGINS`, local `AUTH_PORT`/SMTP settings, `AUTH_TEST_OWNER` or `AUTH_OIDC_TEST_ISSUER`. A production URI must use authenticated Atlas SRV/TLS, the explicit production database, retryable writes and majority concern. Insecure TLS/directConnection/alternative database options are refused. `npm run production:check` validates hosting environment without starting the app or connecting to a database; it requires a prior build.
 
@@ -56,13 +58,15 @@ The proxy forwards the original Origin, session cookies, CSRF/auth headers, If-M
 
 ## Beta and providers
 
-Email signup outside the beta allowlist returns the same generic eligibility response and creates no account. Google may create a new account only for an invited email. Existing accounts can still sign in and explicitly link identities; no accounts are merged automatically. Email verification and existing Google authority rules remain unchanged. Changing the beta list controls **new registration**, not revocation of existing accounts. Public/unrestricted registration is deliberately unsupported by this production configuration.
+Admission is explicit: `closed` refuses new accounts, `allowlist` admits only the configured invited addresses, and `open` admits new email/password or Google accounts without an email list. Missing/unknown modes fail startup. In open mode, unset `AUTH_BETA_EMAILS` and `AUTH_RESEND_TEST_RECIPIENT`; stale nonempty lists or a test-recipient restriction are rejected. Outside an allowlist, password signup retains its generic eligibility response. Existing accounts can still sign in and explicitly link identities in all modes; no accounts are merged automatically. Email verification, Google authority/collision checks and quotas remain unchanged. Admission controls new registration, not revocation. Open mode is implemented locally but is not activated or approved for production by this document.
 
 **Google:** use a separate OAuth web client. Authorized JavaScript origin: **https://phd-quest.pages.dev**. Authorized redirect URI for login **and identity linking**: **https://phd-quest.pages.dev/api/auth/google/callback**. Never use the Render hostname, preview hostname or localhost callback in this client. Use only existing `openid email profile` scopes. Configure consent/audience for beta testers and verify provider policy/branding requirements before public expansion. Do not remove the existing local OAuth configuration. [Google testing and brand verification](https://developers.google.com/identity/verification/authentication-verification).
 
 **Resend:** verified sender/domain and a separate sending key are required for delivery to other participants. `onboarding@resend.dev` is supported only in `allowlist` mode with exactly one beta address, matching `AUTH_RESEND_TEST_RECIPIENT`; that must be the Resend account owner's address. This is a provider test restriction, not a verification bypass. A free pages.dev website supplies no DNS ownership for verifying an email sender domain. Multi-recipient beta email is blocked until a domain you control is verified. [Resend restrictions](https://resend.com/docs/api-reference/errors#validation-error-6).
 
 Before unrestricted registration, publish an accurate privacy notice and applicable terms/contact details, document collection purposes, provider processing, storage regions, retention/deletion/account recovery and incident handling, complete applicable Google verification/domain checks, verify sender ownership and implement an explicitly reviewed open-registration policy. No legal policy, ownership proof or public-readiness approval is invented here.
+
+Public legal routes are now prepared at **https://phd-quest.pages.dev/privacy** and **https://phd-quest.pages.dev/terms**, with owner-confirmed public contact **support@phd-quest.com**. These drafts and the open-mode source remain unverified/unpublished. See [open-beta requirements](../feature-4/OPEN-BETA.md) for exact settings, abuse gaps and legal/operational owner decisions. Keep existing production configuration unchanged until those gates and consolidated verification are complete.
 
 ## Free-tier compatibility and limits
 
