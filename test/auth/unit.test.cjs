@@ -79,7 +79,10 @@ test('both process entrypoints refuse production before any database connection'
     });
     assert.equal(child.status, 1);
     assert.doesNotMatch(child.stderr, /127\.0\.0\.1|mongodb:\/\//);
-    assert.match(child.stderr, /configuration|startup refused/i);
+    assert.match(
+      child.stderr,
+      /configuration|startup refused|Legacy research startup is disabled/i,
+    );
   }
 });
 test('password length uses code points and preserves spaces and normalization', () => {

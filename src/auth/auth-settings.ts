@@ -19,6 +19,12 @@ export const RATE_DEFAULTS = {
   callback: [60, 0, 15],
   link: [10, 10, 15],
   session: [120, 120, 15],
+  identity: [120, 30, 5],
+  session_management: [120, 30, 5],
+  read: [1000, 250, 5],
+  write: [300, 60, 5],
+  heavy_read: [60, 12, 5],
+  heavy_write: [30, 6, 5],
   reauthenticate: [20, 10, 15],
 } as const;
 export type RateAction = keyof typeof RATE_DEFAULTS;
@@ -257,7 +263,17 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
         ipLimit < 1 ||
         ipLimit > 1000 ||
         !Number.isInteger(accountLimit) ||
-        accountLimit < 0 ||
+        accountLimit <
+          ([
+            'identity',
+            'session_management',
+            'read',
+            'write',
+            'heavy_read',
+            'heavy_write',
+          ].includes(action)
+            ? 1
+            : 0) ||
         accountLimit > 1000
       )
         fail();

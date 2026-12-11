@@ -9,6 +9,7 @@ export default defineConfig([
   {
     files: [
       'test/research-migration/angular.browser.cjs',
+      'test/auth/sync-hotfix.browser.cjs',
       'test/stage3/browser.check.cjs',
       'test/stage4/browser-workflow.cjs',
       'test/focus/timer-browser-workflow.cjs',
@@ -26,6 +27,7 @@ export default defineConfig([
         window: 'readonly',
         MouseEvent: 'readonly',
         navigator: 'readonly',
+        Event: 'readonly',
       },
     },
   },
@@ -58,6 +60,7 @@ export default defineConfig([
         require: 'readonly',
         module: 'readonly',
         __dirname: 'readonly',
+        __filename: 'readonly',
         URL: 'readonly',
         URLSearchParams: 'readonly',
         Response: 'readonly',

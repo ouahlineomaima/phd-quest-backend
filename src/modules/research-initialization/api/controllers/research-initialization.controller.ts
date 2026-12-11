@@ -20,7 +20,7 @@ import {
 @Controller('research/initialization')
 export class ResearchInitializationController {
   constructor(private readonly service: ResearchInitializationService) {}
-  @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
+  @AuthPolicy({ session: 'required', csrf: 'none', action: 'identity' })
   @RequirePermissions(WorkspacePermission.WORKSPACE_READ)
   @Get()
   status(@CurrentWorkspace() context: ResearchContext = missingResearchScope()) {

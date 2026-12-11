@@ -290,6 +290,24 @@ export class AuthRepository implements OnModuleInit {
   reauthenticateSession(id: Types.ObjectId, at: Date, session: ClientSession) {
     return this.sessions.updateOne({ _id: id }, { $set: { reauthenticatedAt: at } }, { session });
   }
+  async incrementRateGroup(bucketKey: string, windowStart: Date, expiresAt: Date, group: string) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const row = await this.rates
+          .findOneAndUpdate(
+            { bucketKey, windowStart },
+            { $inc: { count: 1, [`groups.${group}`]: 1 }, $setOnInsert: { expiresAt } },
+            { upsert: true, new: true, setDefaultsOnInsert: true },
+          )
+          .lean();
+        return row.groups ?? {};
+      } catch (error) {
+        if (attempt < 2 && error instanceof Error && 'code' in error && error.code === 11000)
+          continue;
+        throw error;
+      }
+    }
+  }
   async incrementRate(bucketKey: string, windowStart: Date, expiresAt: Date) {
     for (let attempt = 0; ; attempt++) {
       try {

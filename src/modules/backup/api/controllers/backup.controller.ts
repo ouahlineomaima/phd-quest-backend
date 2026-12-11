@@ -17,7 +17,7 @@ import { PreviewBackupDto, RestoreBackupDto } from '../dtos/backup.dto';
 @Controller('backup')
 export class BackupController {
   constructor(private readonly backup: BackupService) {}
-  @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
+  @AuthPolicy({ session: 'required', csrf: 'none', action: 'heavy_read' })
   @RequirePermissions(WorkspacePermission.BACKUP_EXPORT)
   @Get('export')
   async export(
@@ -32,7 +32,7 @@ export class BackupController {
     response.setHeader('Cache-Control', 'no-store');
     return file;
   }
-  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'heavy_read' })
   @RequirePermissions(WorkspacePermission.BACKUP_RESTORE)
   @Post('preview')
   preview(
@@ -41,7 +41,7 @@ export class BackupController {
   ) {
     return this.backup.preview(input.backup, research);
   }
-  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'heavy_write' })
   @RequirePermissions(WorkspacePermission.BACKUP_RESTORE)
   @Post('import')
   restore(
