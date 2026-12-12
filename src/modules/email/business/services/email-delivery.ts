@@ -11,13 +11,15 @@ export interface AuthEmail {
 export interface EmailDelivery {
   send(
     message: AuthEmail,
-    options?: { idempotencyKey: string },
+    options?: { idempotencyKey: string; priority?: 'auth' | 'normal' },
   ): Promise<void | { providerId?: string }>;
 }
 export class EmailDeliveryError extends Error {
   constructor(
     readonly status: number,
     readonly retryable: boolean,
+    readonly retryAfterSeconds = 60,
+    readonly quota?: 'day' | 'month',
   ) {
     super('Email provider unavailable');
   }
@@ -87,11 +89,22 @@ export class ResendEmail implements EmailDelivery {
         }),
         signal: AbortSignal.timeout(5000),
       });
-      if (!response.ok)
+      if (!response.ok) {
+        const data: unknown = await response.json().catch(() => null);
+        const name = data && typeof data === 'object' && 'name' in data ? data.name : '';
+        const raw = response.headers?.get('retry-after');
+        const seconds = raw && /^\d+$/.test(raw) ? Math.min(86400, Math.max(1, Number(raw))) : 60;
         throw new EmailDeliveryError(
           response.status,
           response.status === 429 || response.status >= 500,
+          seconds,
+          name === 'daily_quota_exceeded'
+            ? 'day'
+            : name === 'monthly_quota_exceeded'
+              ? 'month'
+              : undefined,
         );
+      }
       if (options && typeof response.json === 'function') {
         const result: unknown = await response.json();
         return {

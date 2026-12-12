@@ -43,3 +43,9 @@ All reviews are locally accepted. Follow the [upgrade runbook](../feature-3.13/U
 ## Current release policy - 7 December 2026
 
 Feature 3.13 is closed locally, including the AI Agent Toolkit content refinement. Production deployment is intentionally deferred. Continue development on main with local commits; no push, production PR, merge or deployment until explicit approval for those actions. The deployment steps above are a future approved procedure, not standing publication authorization.
+
+## Feature 4.2 operational gate
+
+Phase D approves main publication and production PR review after local/manual acceptance. [Release instructions](../feature-4.2/RELEASE.md) are authoritative for the five deployment stages and deletion's recovery prerequisite. No PR merge/deployment/configuration or database operation is authorized; automatic deletion remains disabled.
+
+See [security controls and recovery restrictions](../feature-4.2/REGISTRATION-SECURITY.md) and [Phase C local evidence](../feature-4.2/PHASE-C.md). New operational counters/receipts and additive indexes require a compatible backend; flags off do not permit downgrading to a backend that refuses the collection. Never clear usage/receipts or replay uncertain sends. Pending cleanup is initially disabled and needs dry-run review before deletion. Existing limited-recovery exceptions remain, not full operational backup evidence. Phase C authorizes only focused synthetic verification/acceptance, not production access, real-data cleanup or publication.

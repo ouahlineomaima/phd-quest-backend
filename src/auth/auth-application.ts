@@ -51,6 +51,17 @@ import { ApiExceptionFilter } from '../common/api-exception.filter';
 import { createValidationPipe } from '../common/validation';
 import { AuthenticatedResearchModule } from './research-application.module';
 import { ResponseContextInterceptor } from '../modules/auth/api/interceptors/response-context.interceptor';
+import { AbuseRepository } from '../modules/auth/persistence/repositories/abuse.repository';
+import { AbuseProtection } from '../modules/auth/business/services/abuse-protection.service';
+import {
+  TurnstileService,
+  SITEVERIFY_FETCH,
+} from '../modules/auth/business/services/turnstile.service';
+import { PendingAccountCleanup } from '../modules/auth/business/services/pending-account-cleanup.service';
+import {
+  EmailBudgetService,
+  BudgetedEmail,
+} from '../modules/email/business/services/email-budget.service';
 
 @Global()
 @Module({})
@@ -87,7 +98,16 @@ export class AuthApplicationModule {
       // Make the existing guard dependencies injectable in the feature module.
       // This registers no APP_GUARD and changes no legacy route protection.
       global: true,
-      exports: [AuthGuard, SessionService, AuthTokens, AuthRateLimit, AuthCookies, EMAIL_DELIVERY],
+      exports: [
+        AuthGuard,
+        SessionService,
+        AuthTokens,
+        AuthRateLimit,
+        AuthCookies,
+        EMAIL_DELIVERY,
+        PendingAccountCleanup,
+        AbuseProtection,
+      ],
       imports: [
         AuthConfigurationModule.configure(options, clock),
         MongooseModule.forRoot(options.uri, {
@@ -110,6 +130,12 @@ export class AuthApplicationModule {
       ],
       controllers: [AuthController, AuthHealthController],
       providers: [
+        AbuseRepository,
+        AbuseProtection,
+        TurnstileService,
+        PendingAccountCleanup,
+        EmailBudgetService,
+        { provide: SITEVERIFY_FETCH, useValue: fetch },
         AuthRepository,
         AuthService,
         SessionService,
@@ -122,7 +148,16 @@ export class AuthApplicationModule {
         AuthCookies,
         AuthGuard,
         AuthEmailService,
-        { provide: EMAIL_DELIVERY, useFactory: createEmailDelivery, inject: [AuthSettings] },
+        {
+          provide: EMAIL_DELIVERY,
+          useFactory: (settings: AuthSettings, budget: EmailBudgetService) => {
+            const delivery = createEmailDelivery(settings);
+            return settings.value.security.mode === 'enforce'
+              ? new BudgetedEmail(delivery, budget)
+              : delivery;
+          },
+          inject: [AuthSettings, EmailBudgetService],
+        },
       ],
     };
   }

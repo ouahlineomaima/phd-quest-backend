@@ -168,6 +168,15 @@ test('open signup reaches existing verification flow without issuing a session o
     {},
     {},
     new AuthSettings(cfg),
+    {
+      count: async () => {},
+      registrationAttempt: async () => {},
+      prepareAdmission: async () => {},
+      logCommitted: () => {},
+      admit: async () => {},
+      hash: async (work) => work(),
+    },
+    { checkAvailability: async () => {} },
   );
   const input = {
     email: row.email,
@@ -360,6 +369,15 @@ test('beta restrictions precede password account creation and preserve generic r
     {},
     {},
     new AuthSettings(cfg),
+    {
+      count: async () => {},
+      registrationAttempt: async () => {},
+      prepareAdmission: async () => {},
+      logCommitted: () => {},
+      admit: async () => {},
+      hash: async (work) => work(),
+    },
+    { checkAvailability: async () => {} },
   );
   const result = await service.register(
     {

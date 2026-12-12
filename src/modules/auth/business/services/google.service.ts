@@ -21,6 +21,7 @@ import { AuthTokens, invalidAuthToken } from './token.service';
 import { SessionService, invalidSession } from './session.service';
 import { canonicalEmail, duplicateKey } from './auth.service';
 import { AuthEvents } from './auth-events';
+import { AbuseProtection, SecurityLimit } from './abuse-protection.service';
 
 export function googleProfile(claims: Record<string, unknown>) {
   if (
@@ -68,6 +69,7 @@ export class GoogleService {
     private readonly tokens: AuthTokens,
     private readonly mail: AuthEmailService,
     private readonly events: AuthEvents,
+    private readonly protection: AbuseProtection,
   ) {}
   private provider() {
     const google = this.settings.value.google;
@@ -123,7 +125,21 @@ export class GoogleService {
         });
     return this.configuration;
   }
-  async start(browser: string, returnPath = '/', identity?: AuthenticatedIdentity) {
+  async start(
+    browser: string,
+    returnPath = '/',
+    identity?: AuthenticatedIdentity,
+    challengeVerified = false,
+  ) {
+    if (
+      !identity &&
+      this.settings.value.security.turnstile.mode === 'required' &&
+      !challengeVerified
+    )
+      throw new ForbiddenException({
+        code: 'CHALLENGE_REQUIRED',
+        message: 'Complete a fresh security check before Google sign-in.',
+      });
     if (!['/', '/auth/complete'].includes(returnPath))
       throw new BadRequestException('Unsupported return path.');
     if (identity) this.sessions.recent(identity);
@@ -151,6 +167,7 @@ export class GoogleService {
           credentialVersion: identity?.credentialVersion,
           expiresAt: new Date(this.clock.now().getTime() + 600000),
           returnPath,
+          ...(challengeVerified ? { challengeVerifiedAt: this.clock.now() } : {}),
           consumedAt: null,
           invalidatedAt: null,
         },
@@ -176,6 +193,15 @@ export class GoogleService {
     const token = await this.repository.transaction(async (tx) => {
       const row = await this.repository.token(digest(raw), TokenPurpose.Oidc, tx);
       if (!row || !sameSecret(row.browserHash, digest(browser))) invalidAuthToken();
+      if (
+        row.intent !== 'link' &&
+        this.settings.value.security.turnstile.mode === 'required' &&
+        !row.challengeVerifiedAt
+      )
+        throw new ForbiddenException({
+          code: 'CHALLENGE_REQUIRED',
+          message: 'Start Google sign-in again with a fresh security check.',
+        });
       if (!(await this.repository.consume(row, tx)).modifiedCount) invalidAuthToken();
       return row;
     });
@@ -193,6 +219,8 @@ export class GoogleService {
       const claims = result.claims();
       if (!claims) throw new Error('Missing identity');
       const profile = googleProfile(claims);
+      // Prepare only; never reject existing-account login based on admission usage.
+      await this.protection.prepareAdmission();
       const context =
         token.intent === 'link'
           ? (await this.sessions.resolve(sessionToken, false)).identity
@@ -232,6 +260,8 @@ export class GoogleService {
               code: 'REGISTRATION_RESTRICTED',
               message: 'New accounts are restricted during the beta.',
             });
+          await this.protection.count('registration_attempts', tx);
+          await this.protection.admit(tx);
           user = await this.users.create(
             profile.email,
             profile.name,
@@ -254,12 +284,19 @@ export class GoogleService {
           if (!(await this.users.fence(user, tx, false))) invalidSession();
           return {
             kind: 'verification' as const,
+            admitted: !external,
             user,
             token: await this.tokens.action(user, TokenPurpose.Verification, browser, tx),
           };
         }
-        return { kind: 'session' as const, session: await this.sessions.issue(user, tx) };
+        return {
+          kind: 'session' as const,
+          admitted: !external,
+          session: await this.sessions.issue(user, tx),
+        };
       });
+      if (outcome.kind !== 'linked' && outcome.admitted)
+        this.protection.logCommitted('registration_admissions');
       if (outcome.kind === 'verification') {
         await this.mail.send(
           outcome.user.emailNormalized,
@@ -276,6 +313,11 @@ export class GoogleService {
       this.events.record('login_success', outcome.session.user.id);
       return { session: outcome.session };
     } catch (error) {
+      if (error instanceof SecurityLimit) {
+        await this.protection.count('registration_attempts');
+        await this.protection.count('registration_rejections');
+        throw error;
+      }
       if (duplicateKey(error)) conflict();
       if (error instanceof ConflictException || error instanceof ForbiddenException) throw error;
       this.events.record('provider_failed');

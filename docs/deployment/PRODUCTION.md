@@ -89,3 +89,7 @@ See [operations](OPERATIONS.md) for deployment, backups, recovery and developmen
 ## Verification and publication
 
 See [verification](VERIFICATION.md) for accepted build/test evidence, live migration verification and manual acceptance. Closure publishes `main` and review PRs to `production` in both existing repositories; it does not merge those PRs or trigger an additional deployment. Public/unrestricted registration, paid resources and broader provider/privacy readiness remain deferred.
+
+## Feature 4.2 preparation (12 December 2026)
+
+Registration security and owner manual acceptance are approved for main publication and production PR review; [Phase C](../feature-4.2/PHASE-C.md) records focused local verification. Follow [the exact release configuration and staged rollout](../feature-4.2/RELEASE.md) before any separately approved deployment/activation. Backend modes off first, compatible frontend next, then verified Turnstile keys and confirmed provider usage offsets. Cleanup stays disabled; non-deleting dry-run needs approval, and deletion additionally needs appropriate recovery coverage. No production change is authorized by this document.

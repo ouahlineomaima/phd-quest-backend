@@ -317,6 +317,15 @@ test('registration validates before hashing and delivers only after atomic persi
     { record() {} },
     null,
     new AuthSettings(validateAuthEnvironment(environment())),
+    {
+      count: async () => {},
+      registrationAttempt: async () => {},
+      prepareAdmission: async () => {},
+      logCommitted: () => {},
+      admit: async () => {},
+      hash: async (work) => work(),
+    },
+    { checkAvailability: async () => {} },
   );
   await assert.rejects(() =>
     service.register(
@@ -521,6 +530,17 @@ test('action-token purpose and browser proof are mandatory; Google-only recovery
     },
     null,
     { record() {} },
+    null,
+    new AuthSettings(validateAuthEnvironment(environment())),
+    {
+      count: async () => {},
+      registrationAttempt: async () => {},
+      prepareAdmission: async () => {},
+      logCommitted: () => {},
+      admit: async () => {},
+      hash: async (work) => work(),
+    },
+    { checkAvailability: async () => {} },
   );
   const result = await service.resend('synthetic@example.test', browser, TokenPurpose.Reset);
   assert.ok(result.message);

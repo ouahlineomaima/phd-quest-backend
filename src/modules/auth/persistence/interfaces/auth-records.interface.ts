@@ -28,6 +28,7 @@ export interface SessionRecord {
   mutationFence: number;
 }
 export interface TokenRecord {
+  challengeVerifiedAt?: Date;
   _id: Types.ObjectId;
   purpose: TokenPurpose;
   tokenHash: string;

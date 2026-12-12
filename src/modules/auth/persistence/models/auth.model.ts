@@ -59,6 +59,7 @@ export const tokenSchema = new Schema<TokenRecord>(
     intent: { type: String, enum: ['login', 'link'] },
     authSessionId: Schema.Types.ObjectId,
     returnPath: String,
+    challengeVerifiedAt: Date,
   },
   { ...options, collection: 'auth_tokens' },
 );

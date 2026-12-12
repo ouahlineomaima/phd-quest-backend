@@ -10,6 +10,7 @@ import { AuthSettings } from '../../../../auth/auth-settings';
 import { socialEmail } from '../../../email/business/services/social-email';
 import { Types } from 'mongoose';
 import type { SocialNotification } from '../../../social/persistence/interfaces/social.interface';
+import { EmailDeferred } from '../../../email/business/services/email-budget.service';
 @Injectable()
 export class NotificationDeliveryService {
   constructor(
@@ -70,6 +71,7 @@ export class NotificationDeliveryService {
         state: 'failed' | 'obsolete' | 'delivered' | 'pending',
         diagnostic?: string,
         providerId?: string,
+        deferred?: EmailDeferred,
       ) => {
         await this.repo.collection('notification_outbox').updateOne(
           { _id: job._id, leaseToken: token, state: 'processing' },
@@ -83,13 +85,17 @@ export class NotificationDeliveryService {
               ...(state === 'delivered' ? { deliveredAt: this.repo.clock.now() } : {}),
               ...(state === 'pending'
                 ? {
-                    nextAttemptAt: new Date(
-                      this.repo.clock.now().getTime() +
-                        Math.min(3600000, 30000 * 2 ** (job.attempts - 1)),
-                    ),
+                    nextAttemptAt:
+                      deferred?.until ??
+                      new Date(
+                        this.repo.clock.now().getTime() +
+                          Math.min(3600000, 30000 * 2 ** (job.attempts - 1)),
+                      ),
                   }
                 : {}),
             },
+            ...(deferred ? { $inc: { attempts: -1 } } : {}),
+            ...(deferred && !deferred.preserveWindow ? { $unset: { firstAttemptAt: '' } } : {}),
           },
         );
       };
@@ -140,9 +146,14 @@ export class NotificationDeliveryService {
         );
         const result = await this.delivery.send(message, {
           idempotencyKey: 'phdq-social-' + job._id,
+          priority: 'normal',
         });
         await finish('delivered', undefined, result?.providerId);
       } catch (error) {
+        if (error instanceof EmailDeferred) {
+          await finish('pending', 'email-budget-deferred', undefined, error);
+          continue;
+        }
         const permanent = error instanceof EmailDeliveryError && !error.retryable;
         await finish(
           permanent || job.attempts >= 6 ? 'failed' : 'pending',
