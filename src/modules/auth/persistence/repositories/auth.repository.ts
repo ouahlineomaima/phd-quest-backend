@@ -8,6 +8,7 @@ import { WorkspacesRepository } from '../../../workspaces/persistence/repositori
 import { WORKSPACE_COLLECTIONS } from '../../../workspaces/persistence/models/workspace.model';
 import { CORE_COLLECTIONS, ACTIVITY_COLLECTIONS } from '../../../../database/research-scope';
 import { SOCIAL_COLLECTIONS } from '../../../social/persistence/models/social.model';
+import { SECURITY_COLLECTION } from '../models/security-control';
 import { IDENTITY_MODEL, SESSION_MODEL, TOKEN_MODEL, RATE_MODEL } from '../models/auth.model';
 import { IdentityProvider, TokenPurpose } from '../enums/auth.enums';
 import type {
@@ -19,6 +20,7 @@ import type {
 const secrets =
   '+tokenHash +csrfToken +credentialVersion +mutationFence +browserHash +csrfHash +nonce +verifier';
 export const AUTH_COLLECTIONS = [
+  SECURITY_COLLECTION,
   'auth_users',
   'auth_identities',
   'auth_sessions',
@@ -145,6 +147,19 @@ export class AuthRepository implements OnModuleInit {
       { expireAfterSeconds: 0, name: 'auth_rate_expiry' },
     );
     await this.workspaces.initializeIndexes();
+    try {
+      await this.connection.db!.createCollection(SECURITY_COLLECTION);
+    } catch (error) {
+      if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 48)
+        throw error;
+    }
+    await this.connection
+      .collection(SECURITY_COLLECTION)
+      .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: 'auth_security_expiry' });
+    await this.users.model.collection.createIndex(
+      { status: 1, emailVerifiedAt: 1, createdAt: 1, _id: 1 },
+      { name: 'auth_pending_cleanup' },
+    );
   }
   transaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
     return this.connection.transaction(work, {

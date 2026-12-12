@@ -4,6 +4,7 @@ import { SocialRepository } from '../../persistence/repositories/social.reposito
 import { CompetitionsService } from '../../../competitions/business/services/competitions.service';
 import { NotificationDeliveryService } from '../../../notifications/business/services/notification-delivery.service';
 import { AuthSettings } from '../../../../auth/auth-settings';
+import { PendingAccountCleanup } from '../../../auth/business/services/pending-account-cleanup.service';
 @Injectable()
 export class SocialWorker implements OnApplicationBootstrap, OnModuleDestroy {
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -14,6 +15,7 @@ export class SocialWorker implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly competitions: CompetitionsService,
     private readonly delivery: NotificationDeliveryService,
     private readonly settings: AuthSettings,
+    private readonly cleanup: PendingAccountCleanup,
   ) {}
   onApplicationBootstrap() {
     if (this.settings.value.mode === 'auth-test') return;
@@ -53,6 +55,7 @@ export class SocialWorker implements OnApplicationBootstrap, OnModuleDestroy {
           );
       }
       await this.delivery.drain();
+      await this.cleanup.tick();
     } catch {
       this.logger.warn('Social reconciliation deferred; durable work remains pending.');
     } finally {

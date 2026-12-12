@@ -3,6 +3,7 @@ import { AuthSettings } from '../../../../auth/auth-settings';
 import { EMAIL_DELIVERY, EmailDelivery, AuthEmail } from './email-delivery';
 import { AuthEvents } from '../../../auth/business/services/auth-events';
 import { brandedEmail } from './branded-email';
+import { digest } from '../../../auth/business/services/auth-crypto';
 export function escapeHtml(value: string) {
   return value.replace(
     /[&<>"']/g,
@@ -43,7 +44,10 @@ export class AuthEmailService {
   ) {}
   async send(email: string, name: string, token: string, kind: 'verification' | 'reset') {
     try {
-      await this.delivery.send(authEmail(this.settings.value.origin, email, name, token, kind));
+      await this.delivery.send(authEmail(this.settings.value.origin, email, name, token, kind), {
+        idempotencyKey: 'phdq-auth-' + digest(token),
+        priority: 'auth',
+      });
       return true;
     } catch {
       this.events.record('delivery_failed');

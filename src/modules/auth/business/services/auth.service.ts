@@ -15,10 +15,13 @@ import { AuthTokens, invalidAuthToken } from './token.service';
 import { digest, sameSecret, validToken } from './auth-crypto';
 import { AuthEvents } from './auth-events';
 import { WorkspacesService } from '../../../workspaces/business/services/workspaces.service';
+import { AbuseProtection, SecurityLimit } from './abuse-protection.service';
+import { EmailBudgetService } from '../../../email/business/services/email-budget.service';
 
 export const canonicalEmail = (email: string) => email.trim().toLowerCase();
 export const accepted = () => ({
-  message: 'If eligible, an email with the next steps will arrive shortly.',
+  message:
+    'If eligible, your email request has been processed. If no link arrives, wait and explicitly request a fresh link.',
 });
 export function duplicateKey(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
@@ -37,6 +40,8 @@ export class AuthService {
     private readonly events: AuthEvents,
     private readonly workspaces: WorkspacesService,
     private readonly settings: AuthSettings,
+    private readonly protection: AbuseProtection,
+    private readonly emailBudget: EmailBudgetService,
   ) {}
   updateProfile(identity: AuthenticatedIdentity, displayName: string, expected: string) {
     return this.repository.transaction(async (tx) => {
@@ -66,12 +71,22 @@ export class AuthService {
     browser: string,
   ) {
     validatePassword(input.password, input.passwordConfirmation);
-    if (!registrationAllowed(this.settings.value, input.email)) return accepted();
-    const email = canonicalEmail(input.email),
-      hash = await this.passwords.hash(input.password);
+    if (!registrationAllowed(this.settings.value, input.email)) {
+      await this.protection.count('registration_rejections');
+      return accepted();
+    }
+    await this.protection.registrationAttempt();
+    await this.emailBudget.checkAvailability();
+    const email = canonicalEmail(input.email);
+    if (await this.users.byEmail(email)) return accepted();
+    const hash = await this.protection.hash(() => this.passwords.hash(input.password));
+    // Hashing may straddle midnight; initialize the new day's shared rows before
+    // the account transaction without consuming an admission.
+    await this.protection.prepareAdmission();
     try {
       const delivery = await this.repository.transaction(async (tx) => {
         if (await this.users.byEmail(email, tx)) return null;
+        await this.protection.admit(tx);
         const user = await this.users.create(email, input.displayName.trim(), tx);
         await this.repository.createIdentity(
           { userId: user._id, provider: IdentityProvider.Password, passwordHash: hash },
@@ -82,9 +97,15 @@ export class AuthService {
           token: await this.tokens.action(user, TokenPurpose.Verification, browser, tx),
         };
       });
-      if (delivery)
+      if (delivery) {
+        this.protection.logCommitted('registration_admissions');
         await this.mail.send(email, delivery.user.displayName, delivery.token, 'verification');
+      }
     } catch (error) {
+      if (error instanceof SecurityLimit) {
+        await this.protection.count('registration_rejections');
+        throw error;
+      }
       if (!duplicateKey(error)) throw error;
     }
     return accepted();
@@ -132,6 +153,8 @@ export class AuthService {
     browser: string,
     purpose: TokenPurpose.Verification | TokenPurpose.Reset,
   ) {
+    // Global availability is checked uniformly, before looking up the address.
+    await this.emailBudget.checkAvailability();
     const delivery = await this.repository.transaction(async (tx) => {
       const user = await this.users.byEmail(canonicalEmail(email), tx);
       if (

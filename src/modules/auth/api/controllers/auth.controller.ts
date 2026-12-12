@@ -1,6 +1,9 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthClock } from '../../../../auth/auth-settings';
+import { AuthSettings } from '../../../../auth/auth-settings';
+import { authenticationClientIp } from '../../../../auth/production-transport';
+import { TurnstileService } from '../../business/services/turnstile.service';
 import { AuthService } from '../../business/services/auth.service';
 import { GoogleService } from '../../business/services/google.service';
 import { SessionService } from '../../business/services/session.service';
@@ -12,7 +15,7 @@ import { AuthCookies } from '../services/auth-cookies';
 import { AuthPolicy, CurrentIdentity } from '../decorators/auth-policy';
 import type { AuthenticatedIdentity } from '../contracts/auth-context';
 import {
-  EmailDto,
+  ChallengeEmailDto,
   GoogleStartDto,
   LoginDto,
   ReauthenticateDto,
@@ -33,7 +36,14 @@ export class AuthController {
     private readonly tokens: AuthTokens,
     private readonly cookies: AuthCookies,
     private readonly clock: AuthClock,
+    private readonly turnstile: TurnstileService,
+    private readonly settings: AuthSettings,
   ) {}
+  @Get('protection')
+  @AuthPolicy({ session: 'none', csrf: 'none', action: 'flow' })
+  protection() {
+    return this.turnstile.configuration();
+  }
   @Post('profile')
   @HttpCode(200)
   @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
@@ -70,7 +80,12 @@ export class AuthController {
   @Post('register')
   @HttpCode(202)
   @AuthPolicy({ session: 'none', csrf: 'flow', action: 'register' })
-  register(@Body() input: RegisterDto, @Req() request: Request) {
+  async register(@Body() input: RegisterDto, @Req() request: Request) {
+    await this.turnstile.verify(
+      input.challengeToken,
+      'register',
+      authenticationClientIp(request, this.settings.value),
+    );
     return this.auth.register(input, this.browser(request));
   }
   @Post('login')
@@ -94,13 +109,23 @@ export class AuthController {
   @Post('email/resend')
   @HttpCode(202)
   @AuthPolicy({ session: 'none', csrf: 'flow', action: 'resend' })
-  resend(@Body() input: EmailDto, @Req() request: Request) {
+  async resend(@Body() input: ChallengeEmailDto, @Req() request: Request) {
+    await this.turnstile.verify(
+      input.challengeToken,
+      'resend',
+      authenticationClientIp(request, this.settings.value),
+    );
     return this.auth.resend(input.email, this.browser(request), TokenPurpose.Verification);
   }
   @Post('password/forgot')
   @HttpCode(202)
   @AuthPolicy({ session: 'none', csrf: 'flow', action: 'forgot' })
-  forgot(@Body() input: EmailDto, @Req() request: Request) {
+  async forgot(@Body() input: ChallengeEmailDto, @Req() request: Request) {
+    await this.turnstile.verify(
+      input.challengeToken,
+      'forgot',
+      authenticationClientIp(request, this.settings.value),
+    );
     return this.auth.resend(input.email, this.browser(request), TokenPurpose.Reset);
   }
   @Post('password/reset')
@@ -170,8 +195,13 @@ export class AuthController {
   @Post('google/start')
   @HttpCode(200)
   @AuthPolicy({ session: 'none', csrf: 'flow', action: 'google' })
-  googleStart(@Body() input: GoogleStartDto, @Req() request: Request) {
-    return this.google.start(this.browser(request), input.returnPath);
+  async googleStart(@Body() input: GoogleStartDto, @Req() request: Request) {
+    const verified = await this.turnstile.verify(
+      input.challengeToken,
+      'google',
+      authenticationClientIp(request, this.settings.value),
+    );
+    return this.google.start(this.browser(request), input.returnPath, undefined, verified);
   }
   @Post('identities/google/link')
   @HttpCode(200)

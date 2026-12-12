@@ -10,6 +10,8 @@ Every feature, bug fix and UX change requires a Help & Guide impact assessment a
 
 ## Current release policy
 
+Feature 4.2 Phase D: Phase C and owner manual acceptance are approved. Review/sanitize, preserve production ancestry, commit on main, push main and create PRs targeting production; confirm mergeability and actual CI. Reuse accepted verification; only a specific CI failure permits necessary corrections/affected checks. No PR merge, deployment, production settings/database access or real-data cleanup. Automatic deletion stays disabled; activation requires appropriate recovery coverage and separate approval. Preserve all environments/data/recovery artifacts. See docs/feature-4.2/RELEASE.md. This publication authorization applies only to approved Feature 4.2 changes, not future work.
+
 Feature 4/4.1 B4/B5 and the validated release candidates are approved. The owner accepts a temporary research-only production export instead of full operational recovery coverage for this release. Production-history merges into main, their local commits, main pushes and PR creation targeting production are authorized. PR merges, deployment, production settings and database access remain prohibited; see docs/feature-4/RELEASE-CLOSURE.md.
 
 The owner temporarily accepts the documented open-registration abuse exposure for the planned Feature 4 release. Feature 4.2 — Registration Security & Abuse Protection must follow Feature 4 deployment immediately, before every other backlog feature, including Feature 6. This acceptance does not authorize deployment or activation. Preserve existing controls and the closed-mode emergency admission switch.

@@ -13,6 +13,7 @@ export class LoginDto extends EmailDto {
   @IsString() @MaxLength(1024) password!: string;
 }
 export class RegisterDto extends LoginDto {
+  @IsOptional() @IsString() @Length(1, 2048) challengeToken?: string;
   @IsString() @Length(1, 100) @Matches(/\S/) displayName!: string;
   @IsString() @MaxLength(1024) passwordConfirmation!: string;
 }
@@ -29,7 +30,11 @@ export class ReauthenticateDto {
   @IsString() @MaxLength(1024) password!: string;
 }
 export class GoogleStartDto {
+  @IsOptional() @IsString() @Length(1, 2048) challengeToken?: string;
   @IsOptional() @IsIn(['/', '/auth/complete']) returnPath?: string;
+}
+export class ChallengeEmailDto extends EmailDto {
+  @IsOptional() @IsString() @Length(1, 2048) challengeToken?: string;
 }
 export class ProfileNameDto {
   @Transform(({ value }: TransformFnParams): unknown =>

@@ -4,6 +4,7 @@ import {
 } from '../modules/roadmap/persistence/models/roadmap-state.model';
 import { RoadmapManagementService } from '../modules/roadmap/business/services/roadmap-management.service';
 import { ensureProductionBoundary, PRODUCTION_MARKER } from '../auth/production-boundary';
+import { SECURITY_COLLECTION } from '../modules/auth/persistence/models/security-control';
 import {
   XP_TRANSACTION_MODEL,
   xpTransactionSchema,
@@ -289,6 +290,7 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
         'Research persistence requires an authorized isolated database and owner marker.',
       );
     const allowed = new Set<string>([
+      SECURITY_COLLECTION,
       ...SOCIAL_COLLECTIONS,
       ...CORE_COLLECTIONS,
       ...ACTIVITY_COLLECTIONS,
