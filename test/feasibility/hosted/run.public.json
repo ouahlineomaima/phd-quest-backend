@@ -1,0 +1,12 @@
+{
+  "runId": "dfc3be2a-f5cc-4c2d-9bbe-0c668d7890dd",
+  "run8": "dfc3be2a",
+  "branch": "experiment/f6-61b-dfc3be2a",
+  "pages": "phdq-f6-61b-dfc3be2a",
+  "workspace": "phdq-f6-61b-dfc3be2a",
+  "render": "phdq-f6-61b-api-dfc3be2a",
+  "atlasProject": "phdq-f6-61b-dfc3be2a",
+  "atlasCluster": "f6-experiment",
+  "database": "phdq_f6_61b_dfc3be2a",
+  "databaseUser": "f6_61b_rw_dfc3be2a"
+}
