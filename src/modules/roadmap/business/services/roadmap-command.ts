@@ -11,6 +11,8 @@ export interface RoadmapCommand {
     | 'delete-level'
     | 'add-checkpoint'
     | 'edit-checkpoint'
+    | 'edit-checkpoints'
+    | 'revalidate-level'
     | 'delete-checkpoint'
     | 'link-goals'
     | 'validate-checkpoint'
@@ -26,6 +28,14 @@ export interface RoadmapCommand {
   evidence?: string;
   activate?: boolean;
   confirm?: boolean;
+  objectives?: string[];
+  checkpoints?: {
+    checkpointIdentity?: string;
+    title: string;
+    description: string;
+    mandatory: boolean;
+  }[];
+  deleteCheckpointIds?: string[];
 }
 export function parseRoadmapCommand(input: unknown): RoadmapCommand {
   const invalid = (message: string): never => {
@@ -40,7 +50,9 @@ export function parseRoadmapCommand(input: unknown): RoadmapCommand {
     'rename-year': ['yearId', 'title'],
     'delete-year': ['yearId'],
     'add-level': ['yearId', 'title', 'description', 'activate'],
-    'edit-level': ['levelId', 'title', 'description'],
+    'edit-level': ['levelId', 'title', 'description', 'objectives'],
+    'edit-checkpoints': ['levelId', 'checkpoints', 'deleteCheckpointIds'],
+    'revalidate-level': ['levelId', 'confirm'],
     'delete-level': ['levelId'],
     'add-checkpoint': ['levelId', 'title', 'description', 'mandatory'],
     'edit-checkpoint': ['levelId', 'checkpointIdentity', 'title', 'description', 'mandatory'],
@@ -63,6 +75,8 @@ export function parseRoadmapCommand(input: unknown): RoadmapCommand {
     'delete-year': ['yearId'],
     'add-level': ['yearId', 'title'],
     'edit-level': ['levelId', 'title', 'description'],
+    'edit-checkpoints': ['levelId', 'checkpoints', 'deleteCheckpointIds'],
+    'revalidate-level': ['levelId', 'confirm'],
     'delete-level': ['levelId'],
     'add-checkpoint': ['levelId', 'title', 'mandatory'],
     'edit-checkpoint': ['levelId', 'checkpointIdentity', 'title', 'description', 'mandatory'],
@@ -110,7 +124,65 @@ export function parseRoadmapCommand(input: unknown): RoadmapCommand {
       row.goalIds.some((id) => typeof id !== 'string' || !OBJECT_ID.test(id)))
   )
     invalid('Use at most 100 unique goal IDs.');
+  if (row.objectives !== undefined) {
+    if (
+      !Array.isArray(row.objectives) ||
+      row.objectives.length > 20 ||
+      row.objectives.some(
+        (value) => typeof value !== 'string' || !value.trim() || value.length > 300,
+      )
+    )
+      invalid('Use up to 20 nonempty outcomes, at most 300 characters each.');
+    command.objectives = (row.objectives as string[]).map((value) => value.trim());
+  }
+  if (command.type === 'edit-checkpoints') {
+    if (!Array.isArray(row.checkpoints) || row.checkpoints.length > 100)
+      invalid('Use at most 100 checkpoints.');
+    command.checkpoints = (row.checkpoints as unknown[]).map((value) => {
+      if (!value || typeof value !== 'object' || Array.isArray(value))
+        invalid('Invalid checkpoint definition.');
+      const cp = value as Record<string, unknown>;
+      if (
+        Object.keys(cp).some(
+          (key) => !['checkpointIdentity', 'title', 'description', 'mandatory'].includes(key),
+        )
+      )
+        invalid('Checkpoint history and associations cannot be supplied in this editor.');
+      if (
+        typeof cp.title !== 'string' ||
+        !cp.title.trim() ||
+        cp.title.length > 300 ||
+        typeof cp.description !== 'string' ||
+        cp.description.length > 3000 ||
+        typeof cp.mandatory !== 'boolean'
+      )
+        invalid('Provide valid checkpoint title, description and required status.');
+      if (
+        cp.checkpointIdentity !== undefined &&
+        (typeof cp.checkpointIdentity !== 'string' || !UUID.test(cp.checkpointIdentity))
+      )
+        invalid('Invalid checkpoint identity.');
+      return {
+        ...(cp.checkpointIdentity !== undefined
+          ? { checkpointIdentity: cp.checkpointIdentity as string }
+          : {}),
+        title: (cp.title as string).trim(),
+        description: (cp.description as string).trim(),
+        mandatory: cp.mandatory as boolean,
+      };
+    });
+    const identities = command.checkpoints.map((cp) => cp.checkpointIdentity).filter(Boolean);
+    if (new Set(identities).size !== identities.length) invalid('Duplicate checkpoint identity.');
+    if (
+      !Array.isArray(row.deleteCheckpointIds) ||
+      row.deleteCheckpointIds.length > 100 ||
+      new Set(row.deleteCheckpointIds).size !== row.deleteCheckpointIds.length ||
+      row.deleteCheckpointIds.some((value) => typeof value !== 'string' || !UUID.test(value))
+    )
+      invalid('Use unique checkpoint deletion identities.');
+  }
   return command;
 }
 export const destructiveRoadmapCommand = (command: RoadmapCommand) =>
-  ['delete-year', 'delete-level', 'delete-checkpoint'].includes(command.type);
+  ['delete-year', 'delete-level', 'delete-checkpoint'].includes(command.type) ||
+  (command.type === 'edit-checkpoints' && !!command.deleteCheckpointIds?.length);

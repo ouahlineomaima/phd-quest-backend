@@ -232,9 +232,31 @@ export function validateTopology(levels: RoadmapLevel[], state: RoadmapState): v
       level.status === RoadmapStatus.Completed &&
       (!level.completedAt ||
         !required.length ||
-        required.some((checkpoint) => !checkpoint.completed))
+        (!level.needsRevalidation && required.some((checkpoint) => !checkpoint.completed)))
     )
       invalid('A completed level needs its required checkpoints and completion history.');
+    if (
+      level.needsRevalidation !== undefined &&
+      (typeof level.needsRevalidation !== 'boolean' || level.status !== RoadmapStatus.Completed)
+    )
+      invalid('Revalidation applies only to historically completed levels.');
+    if (
+      level.validationUpdatedAt !== undefined &&
+      (level.status !== RoadmapStatus.Completed ||
+        !Number.isFinite(time(level.validationUpdatedAt)) ||
+        time(level.validationUpdatedAt) < time(level.completedAt) ||
+        time(level.validationUpdatedAt) > updated)
+    )
+      invalid('Historical validation update time is inconsistent.');
+    if (level.needsRevalidation && !level.validationUpdatedAt)
+      invalid('Revalidation needs its validation update time.');
+    if (
+      level.firstCheckpointValidatedAt !== undefined &&
+      (!Number.isFinite(time(level.firstCheckpointValidatedAt)) ||
+        time(level.firstCheckpointValidatedAt) < created ||
+        time(level.firstCheckpointValidatedAt) > updated)
+    )
+      invalid('Historical first checkpoint validation is inconsistent.');
     if (level.status !== RoadmapStatus.Completed && level.completedAt)
       invalid('Only completed levels have a completion date.');
   }

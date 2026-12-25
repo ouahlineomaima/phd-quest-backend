@@ -35,6 +35,9 @@ export const roadmapSchema = new Schema<RoadmapLevel>(
     checkpoints: [checkpoint],
     status: { type: String, enum: Object.values(RoadmapStatus) },
     completedAt: { type: Date, default: null },
+    needsRevalidation: { type: Boolean, default: undefined },
+    validationUpdatedAt: { type: Date, default: undefined },
+    firstCheckpointValidatedAt: { type: Date, default: undefined },
   },
   { collection: 'roadmap_levels', timestamps: true, autoCreate: false, autoIndex: false },
 );

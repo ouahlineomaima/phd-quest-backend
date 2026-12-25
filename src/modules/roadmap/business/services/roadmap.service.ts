@@ -147,15 +147,25 @@ export class RoadmapService {
     research: ResearchContext,
   ) {
     const level = await this.record(number, session, research);
-    if (level.status !== RoadmapStatus.Current)
-      throw new ConflictException('Only the current level can change validation or evidence.');
+    if (![RoadmapStatus.Current, RoadmapStatus.Completed].includes(level.status))
+      throw new ConflictException(
+        'Only the current or a historically completed level can change validation or evidence.',
+      );
     const index = level.checkpoints.findIndex((checkpoint) => checkpoint.id === id);
     if (index < 0) throw new NotFoundException('Checkpoint not found.');
     const checkpoint = level.checkpoints[index],
       now = this.clock.now();
+    const historical = level.status === RoadmapStatus.Completed;
     await this.repository.update(
       number,
       {
+        ...(historical
+          ? {
+              needsRevalidation:
+                !!level.needsRevalidation || (checkpoint.mandatory && !input.completed),
+              validationUpdatedAt: now,
+            }
+          : {}),
         ['checkpoints.' + index + '.completed']: input.completed,
         ['checkpoints.' + index + '.validatedAt']: input.completed
           ? (checkpoint.validatedAt ?? now)
@@ -170,7 +180,7 @@ export class RoadmapService {
       session,
       research,
     );
-    await this.achievements.evaluateCurrent(session, research);
+    if (!historical) await this.achievements.evaluateCurrent(session, research);
     return this.detail(number, session, research);
   }
   linkGoals(
@@ -193,11 +203,8 @@ export class RoadmapService {
     future = true,
   ) {
     const level = await this.record(number, session, research);
-    if (
-      level.status === RoadmapStatus.Completed ||
-      (!future && level.status !== RoadmapStatus.Current)
-    )
-      throw new ConflictException('Completed checkpoint links are protected.');
+    if (!future && level.status !== RoadmapStatus.Current)
+      throw new ConflictException('This checkpoint is not available for goal linking.');
     const index = level.checkpoints.findIndex((checkpoint) => checkpoint.id === id);
     if (index < 0) throw new NotFoundException('Checkpoint not found.');
     if (
@@ -299,6 +306,33 @@ export class RoadmapService {
       );
     }
     await this.achievements.evaluateCurrent(session, research);
+    return this.detail(number, session, research);
+  }
+  historicalValidationChanges(level: RoadmapLevel, checkpoints: RoadmapLevel['checkpoints']) {
+    if (
+      level.status !== RoadmapStatus.Completed ||
+      !checkpoints.some((cp) => cp.mandatory && !cp.completed)
+    )
+      return {};
+    return { needsRevalidation: true, validationUpdatedAt: this.clock.now() };
+  }
+  async revalidateInside(number: number, session: ClientSession, research: ResearchContext) {
+    const level = await this.record(number, session, research);
+    if (level.status !== RoadmapStatus.Completed || !level.needsRevalidation)
+      throw new ConflictException(
+        'Only a completed level awaiting revalidation can be revalidated.',
+      );
+    const required = level.checkpoints.filter((cp) => cp.mandatory);
+    if (!required.length || required.some((cp) => !cp.completed))
+      throw new ConflictException(
+        'Validate every required checkpoint before revalidating this level.',
+      );
+    await this.repository.update(
+      number,
+      { needsRevalidation: false, validationUpdatedAt: this.clock.now() },
+      session,
+      research,
+    );
     return this.detail(number, session, research);
   }
 }

@@ -38,9 +38,9 @@ Module({
     load('modules/goals/api/controllers/goal-migration.controller', 'GoalMigrationController'),
   ],
 })(CoreTestModule);
-async function coreHarness(internalMigration = false, targetUri) {
+async function coreHarness(internalMigration = false, targetUri, authEnvironment = {}) {
   const h = await harness(
-    { AUTH_RATE_SESSION_IP: '1000', AUTH_RATE_SESSION_ACCOUNT: '1000' },
+    { AUTH_RATE_SESSION_IP: '1000', AUTH_RATE_SESSION_ACCOUNT: '1000', ...authEnvironment },
     [...(internalMigration ? [{ module: CoreTestModule }] : [])],
     targetUri,
   );

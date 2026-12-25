@@ -31,6 +31,9 @@ export interface RoadmapLevel {
   checkpoints: Checkpoint[];
   status: RoadmapStatus;
   completedAt: Date | null;
+  needsRevalidation?: boolean;
+  validationUpdatedAt?: Date;
+  firstCheckpointValidatedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
