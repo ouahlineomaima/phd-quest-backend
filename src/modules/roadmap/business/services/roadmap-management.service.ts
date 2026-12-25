@@ -306,9 +306,11 @@ export class RoadmapManagementService {
     )
       roadmapConflict('Preview this deletion and explicitly confirm it first.');
     const permissions =
-      command.type === 'validate-checkpoint'
-        ? [WorkspacePermission.CHECKPOINT_VALIDATE]
-        : [WorkspacePermission.ROADMAP_UPDATE];
+      command.type === 'revalidate-level'
+        ? [WorkspacePermission.ROADMAP_UPDATE, WorkspacePermission.CHECKPOINT_VALIDATE]
+        : command.type === 'validate-checkpoint'
+          ? [WorkspacePermission.CHECKPOINT_VALIDATE]
+          : [WorkspacePermission.ROADMAP_UPDATE];
     return this.writes.run(research, permissions, async (session) => {
       if ((await this.repository.revision(session, research)) !== input.revision + 1)
         roadmapConflict(
@@ -339,6 +341,23 @@ export class RoadmapManagementService {
       meetings: Array<Record<string, unknown>>;
     },
   ): string[] {
+    if (command.type === 'edit-checkpoints')
+      return (command.deleteCheckpointIds ?? [])
+        .flatMap((checkpointIdentity) =>
+          this.deletionBlockers(
+            { type: 'delete-checkpoint', levelId: command.levelId, checkpointIdentity },
+            levels,
+            state,
+            source,
+          ),
+        )
+        .filter(
+          (message) =>
+            !(
+              command.checkpoints?.some((cp) => cp.mandatory) &&
+              message === 'The last required checkpoint cannot be deleted.'
+            ),
+        );
     if (command.type === 'delete-year')
       return !state.years.some((year) => year.id === command.yearId)
         ? ['Year no longer exists.']
@@ -359,17 +378,19 @@ export class RoadmapManagementService {
       (level.phase === 'preparation' || level.status !== RoadmapStatus.Locked)
     )
       result.push('Only a future research level can be deleted.');
-    if (level.status === RoadmapStatus.Completed)
+    if (!checkpoint && level.status === RoadmapStatus.Completed)
       result.push('Completed level structure is protected.');
     const checkpoints = checkpoint ? [checkpoint] : level.checkpoints;
     if (
       checkpoints.some(
         (value) =>
-          value.completed || value.validatedAt || value.firstValidatedAt || value.evidence?.trim(),
+          value.completed ||
+          value.validatedAt ||
+          (!checkpoint && (value.firstValidatedAt || value.evidence?.trim())),
       )
     )
       result.push('Evidence or validation history protects this record.');
-    if (checkpoints.some((value) => value.goalIds?.length))
+    if (!checkpoint && checkpoints.some((value) => value.goalIds?.length))
       result.push('Unlink its goals explicitly before deletion.');
     if (checkpoint?.mandatory && level.checkpoints.filter((value) => value.mandatory).length === 1)
       result.push('The last required checkpoint cannot be deleted.');
@@ -507,6 +528,7 @@ export class RoadmapManagementService {
     }
     const level = levels.find((level) => level.id === command.levelId);
     if (!level) throw new NotFoundException('Level not found in this workspace.');
+    const priorCheckpoints = [...level.checkpoints];
     if (type === 'delete-level') {
       await this.repository.delete(level.id!, session, research);
       return;
@@ -514,7 +536,11 @@ export class RoadmapManagementService {
     if (type === 'edit-level') {
       await this.repository.update(
         level.levelNumber,
-        { title: command.title!, description: command.description! },
+        {
+          title: command.title!,
+          description: command.description!,
+          ...(command.objectives !== undefined ? { objectives: command.objectives } : {}),
+        },
         session,
         research,
       );
@@ -526,8 +552,57 @@ export class RoadmapManagementService {
       await this.roadmap.completeInside(level.levelNumber, session, research);
       return;
     }
-    if (level.status === RoadmapStatus.Completed)
-      roadmapConflict('Completed checkpoint structure is protected.');
+    if (type === 'revalidate-level') {
+      if (!command.confirm)
+        throw new BadRequestException('Explicit revalidation confirmation is required.');
+      await this.roadmap.revalidateInside(level.levelNumber, session, research);
+      return;
+    }
+    if (type === 'edit-checkpoints') {
+      const deleted = new Set(command.deleteCheckpointIds);
+      const existing = new Map(level.checkpoints.map((cp) => [cp.checkpointIdentity!, cp]));
+      const kept = new Set(command.checkpoints!.map((cp) => cp.checkpointIdentity).filter(Boolean));
+      if (
+        [...deleted].some((id) => !existing.has(id) || kept.has(id)) ||
+        [...existing.keys()].some((id) => !kept.has(id) && !deleted.has(id))
+      )
+        roadmapConflict('Checkpoint membership changed. Refresh before saving this draft.');
+      const checkpoints = command.checkpoints!.map((definition) => {
+        const old = definition.checkpointIdentity
+          ? existing.get(definition.checkpointIdentity)
+          : undefined;
+        if (definition.checkpointIdentity && !old)
+          roadmapConflict('A checkpoint no longer exists in this level.');
+        const identity = old?.checkpointIdentity ?? randomUUID();
+        return {
+          ...(old ?? {
+            id: 'checkpoint-' + identity,
+            checkpointIdentity: identity,
+            completed: false,
+            validatedAt: null,
+            firstValidatedAt: null,
+            evidence: '',
+            goalIds: [],
+          }),
+          title: definition.title,
+          description: definition.description,
+          mandatory: definition.mandatory,
+        };
+      });
+      if (level.checkpoints.some((cp) => cp.mandatory) && !checkpoints.some((cp) => cp.mandatory))
+        roadmapConflict('Keep at least one required checkpoint.');
+      await this.repository.update(
+        level.levelNumber,
+        {
+          checkpoints,
+          ...this.preservedCheckpointHistory(level, command.deleteCheckpointIds!),
+          ...this.roadmap.historicalValidationChanges(level, checkpoints),
+        },
+        session,
+        research,
+      );
+      return;
+    }
     if (type === 'add-checkpoint') {
       if (level.checkpoints.length >= ROADMAP_LIMITS.checkpoints)
         roadmapConflict('Checkpoint limit reached.');
@@ -571,15 +646,6 @@ export class RoadmapManagementService {
       }
       if (type === 'edit-checkpoint') {
         if (
-          checkpoint.completed ||
-          checkpoint.firstValidatedAt ||
-          checkpoint.validatedAt ||
-          checkpoint.evidence?.trim()
-        )
-          roadmapConflict(
-            'Historically validated or evidenced checkpoint definitions are protected.',
-          );
-        if (
           checkpoint.mandatory &&
           !command.mandatory &&
           level.checkpoints.filter((value) => value.mandatory).length === 1
@@ -596,9 +662,33 @@ export class RoadmapManagementService {
     }
     await this.repository.update(
       level.levelNumber,
-      { checkpoints: level.checkpoints },
+      {
+        checkpoints: level.checkpoints,
+        ...this.preservedCheckpointHistory(
+          { ...level, checkpoints: priorCheckpoints },
+          type === 'delete-checkpoint' ? [command.checkpointIdentity!] : [],
+        ),
+        ...this.roadmap.historicalValidationChanges(level, level.checkpoints),
+      },
       session,
       research,
     );
+  }
+  private preservedCheckpointHistory(level: RoadmapLevel, deletedIds: string[]) {
+    if (
+      !level.checkpoints.some(
+        (cp) => deletedIds.includes(cp.checkpointIdentity!) && cp.firstValidatedAt,
+      )
+    )
+      return {};
+    const dates = [
+      level.firstCheckpointValidatedAt,
+      ...level.checkpoints.map((cp) => cp.firstValidatedAt),
+    ].filter((value): value is Date => !!value);
+    return {
+      firstCheckpointValidatedAt: new Date(
+        Math.min(...dates.map((value) => new Date(value).getTime())),
+      ),
+    };
   }
 }

@@ -74,6 +74,8 @@ const dateFields = new Set([
   'createdAt',
   'updatedAt',
   'completedAt',
+  'validationUpdatedAt',
+  'firstCheckpointValidatedAt',
   'firstCompletedAt',
   'firstNativeCompletedAt',
   'validatedAt',

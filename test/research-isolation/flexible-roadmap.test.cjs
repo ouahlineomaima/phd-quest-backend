@@ -171,7 +171,7 @@ test(
       },
     );
     await t.test(
-      'protected deletion: goals, unverified history, evidence and last required checkpoint',
+      'protected deletion: level links, external references, validation and last required checkpoint',
       async () => {
         const linked = await deletion({ type: 'delete-level', levelId: future.id });
         assert.equal(linked.preview.canConfirm, false);
@@ -204,17 +204,17 @@ test(
           completed: true,
           evidence: 'Synthetic evidence',
         });
-        await assert.rejects(
-          command({
-            type: 'edit-checkpoint',
-            levelId: first.id,
-            checkpointIdentity: first.checkpoints[0].checkpointIdentity,
-            title: 'Changed',
-            description: '',
-            mandatory: true,
-          }),
-          /protect/i,
-        );
+        await command({
+          type: 'edit-checkpoint',
+          levelId: first.id,
+          checkpointIdentity: first.checkpoints[0].checkpointIdentity,
+          title: 'Edited historical checkpoint',
+          description: '',
+          mandatory: true,
+        });
+        const edited = (await view()).levels.find((level) => level.id === first.id).checkpoints[0];
+        assert.equal(edited.completed, true);
+        assert.equal(edited.evidence, 'Synthetic evidence');
       },
     );
     await t.test('append eligibility, stable references and display renumbering', async () => {
@@ -281,7 +281,7 @@ test(
       await removeYear.confirm();
     });
     await t.test(
-      'current completion requires required checkpoints; completed structures are protected',
+      'current completion requires required checkpoints; completed metadata remains editable',
       async () => {
         await assert.rejects(
           command({ type: 'complete-level', levelId: future.id, confirm: true }),
@@ -301,15 +301,13 @@ test(
           (await view()).levels.find((level) => level.id === camp.id).status,
           'completed',
         );
-        await assert.rejects(
-          command({
-            type: 'add-checkpoint',
-            levelId: camp.id,
-            title: 'Forbidden',
-            mandatory: true,
-          }),
-          /protected/i,
-        );
+        await command({
+          type: 'add-checkpoint',
+          levelId: camp.id,
+          title: 'Optional historical addition',
+          mandatory: false,
+        });
+        assert.ok(!(await view()).levels.find((level) => level.id === camp.id).needsRevalidation);
         const blocked = await deletion({ type: 'delete-level', levelId: camp.id });
         assert.equal(blocked.preview.canConfirm, false);
       },

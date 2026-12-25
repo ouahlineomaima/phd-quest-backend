@@ -510,7 +510,17 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         'createdAt',
         'updatedAt',
       ],
-      flexible ? ['yearTitle', 'phase', 'yearId', 'order'] : ['yearTitle'],
+      flexible
+        ? [
+            'yearTitle',
+            'phase',
+            'yearId',
+            'order',
+            'needsRevalidation',
+            'validationUpdatedAt',
+            'firstCheckpointValidatedAt',
+          ]
+        : ['yearTitle', 'needsRevalidation', 'validationUpdatedAt', 'firstCheckpointValidatedAt'],
       'roadmapLevels',
     );
     const number = index + (hasCamp ? 0 : 1);
@@ -544,6 +554,33 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     oneOf(row.status, Object.values(RoadmapStatus), 'roadmapLevels.status');
     timestamp(row.completedAt, 'roadmapLevels.completedAt', end, true);
     interval(row.completedAt, row, 'roadmapLevels.completedAt');
+    if (row.needsRevalidation !== undefined) {
+      boolean(row.needsRevalidation, 'roadmapLevels.needsRevalidation');
+      if (row.status !== RoadmapStatus.Completed)
+        invalid(
+          'roadmapLevels.needsRevalidation',
+          'Only historical completed levels can require revalidation.',
+        );
+    }
+    if (row.validationUpdatedAt !== undefined) {
+      timestamp(row.validationUpdatedAt, 'roadmapLevels.validationUpdatedAt', end);
+      interval(row.validationUpdatedAt, row, 'roadmapLevels.validationUpdatedAt');
+      if (
+        row.status !== RoadmapStatus.Completed ||
+        !row.completedAt ||
+        row.validationUpdatedAt < row.completedAt
+      )
+        invalid(
+          'roadmapLevels.validationUpdatedAt',
+          'Validation updates must follow historical completion.',
+        );
+    }
+    if (row.needsRevalidation && !row.validationUpdatedAt)
+      invalid('roadmapLevels.needsRevalidation', 'The validation update date is required.');
+    if (row.firstCheckpointValidatedAt !== undefined) {
+      timestamp(row.firstCheckpointValidatedAt, 'roadmapLevels.firstCheckpointValidatedAt', end);
+      interval(row.firstCheckpointValidatedAt, row, 'roadmapLevels.firstCheckpointValidatedAt');
+    }
     if (number === 0) {
       if (
         row.status === RoadmapStatus.Locked ||
@@ -606,8 +643,11 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         checkpoint.completed !== !!validated ||
         (validated && (!first || first > validated)) ||
         (row.status === RoadmapStatus.Locked && first && !preparationPending) ||
-        (row.status === RoadmapStatus.Completed && checkpoint.mandatory && !checkpoint.completed) ||
-        (row.completedAt && validated && validated > row.completedAt)
+        (row.status === RoadmapStatus.Completed &&
+          !row.needsRevalidation &&
+          checkpoint.mandatory &&
+          !checkpoint.completed) ||
+        (row.completedAt && validated && validated > (row.validationUpdatedAt ?? row.completedAt))
       )
         invalid('checkpoints', 'Checkpoint history conflicts with research progression.');
     }
@@ -861,7 +901,11 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
           levels.filter((l) => l.levelNumber > 0).every((l) => l.createdAt >= at)) ||
         levels
           .filter((l) => l.levelNumber > 0)
-          .some((l) => l.checkpoints.some((c) => c.firstValidatedAt && c.firstValidatedAt <= at)),
+          .some(
+            (l) =>
+              (l.firstCheckpointValidatedAt && l.firstCheckpointValidatedAt <= at) ||
+              l.checkpoints.some((c) => c.firstValidatedAt && c.firstValidatedAt <= at),
+          ),
       first_level:
         (levels.some((l) => l.levelNumber > 0) &&
           levels.filter((l) => l.levelNumber > 0).every((l) => l.createdAt >= at)) ||
