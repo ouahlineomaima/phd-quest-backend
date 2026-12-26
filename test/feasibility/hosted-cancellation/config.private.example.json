@@ -1,0 +1,18 @@
+{
+  "HOSTED_EXECUTION_APPROVED": false,
+  "runId": "3fe78c78-7247-4881-978e-d300487ddc4c",
+  "publicOrigin": "https://phdq-f6-62b-cancel-3fe78c78.pages.dev",
+  "apiOrigin": "https://phdq-f6-62b-cancel-api-3fe78c78.onrender.com",
+  "expiresAt": "",
+  "clientKey": "",
+  "edgeKey": "",
+  "controlKey": "",
+  "backendCommit": "",
+  "pagesDeploymentId": "",
+  "resourcesConfirmed": false,
+  "quotasConfirmed": false,
+  "logCaptureConfirmed": false,
+  "remainingServiceHours": 0,
+  "remainingTransferMiB": 0,
+  "remainingFunctionRequests": 0
+}

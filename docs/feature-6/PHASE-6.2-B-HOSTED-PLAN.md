@@ -1,0 +1,137 @@
+# Phase 6.2.B — targeted hosted cancellation plan
+
+26 December 2026. **PLAN AND LOCAL HARNESS ACCEPTED; ISOLATED BACKEND PUBLICATION/PRIVATE PREPARATION AUTHORIZED.** Local runtime investigation is closed: the pinned Windows/Linux runtime and the one approved Linux candidate failed cancellation; candidate TLS startup was corrected in its disposable environment. Preserve [all implementation and evidence](PHASE-6.2-B.md). No hosted result is claimed here. The accepted local harness, upload package and subsequent isolated-publication/private-configuration handoff are documented in the [implementation handoff](PHASE-6.2-B-HOSTED-HANDOFF.md). Infrastructure, deployment and hosted execution remain separately gated. The implementation specification and budgets below remain the approved execution plan; historical preparation steps do not authorize new hosted actions.
+
+## Purpose and smallest topology
+
+`controlled client → new temporary Pages Function → new temporary Render Node HTTP/SSE server`
+
+Compare native body pass-through with the **current unchanged application relay**, using quiet responses and the existing 15-second heartbeat cadence. Exercise reader cancellation, fetch abort and actual browser-tab closure. The upstream has no MongoDB driver, application bootstrap, authentication/session infrastructure, scheduler, business data or persistence. Experiment access keys protect its synthetic routes; they are not application credentials.
+
+Use fresh `RUN_ID`/`RUN8` values and new resources, proposed names `phdq-f6-62b-cancel-RUN8` (Pages Direct Upload) and `phdq-f6-62b-cancel-api-RUN8` (Render Free). Use an owner-confirmed non-production Hobby workspace with sufficient remaining quota; do not select the production workspace or reactivate the old `dfc3be2a` resources. Preserve their branches, manifests, keys, logs and Atlas project. **No Atlas resource or credential is needed.** Target additional cost: $0; no paid fallback.
+
+## Implementation specification and reuse
+
+After approval, prepare small standalone adapters under `test/feasibility/hosted-cancellation/` in the existing repositories, outside application bundles. Proposed backend files: `server.cjs`, bounded controller/runner and a public run profile. Proposed frontend files: packer, `_worker.js` template and a static controlled-browser page. Use Node `24.22.3`, built-in Node modules, existing Wrangler/browser tooling and no new dependencies. This is an implementation specification, **not an already built or tested harness**.
+
+Reuse selectively:
+
+| Existing material                                                               | Reuse                                                                                                                                                 | Exclude                                                                                                                                                                                                         |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend `test/feasibility/hosted/config.cjs`, `server.cjs`, `runner.cjs`        | Exact temporary-origin/run guards, distinct key roles, request/byte ceilings, boot IDs, `render.open`/close logging and bounded writer/stop patterns. | Do not import or retarget the old server/config/store: they require Atlas and persistent experiments. No event, due-work, idle/sleep or storage scenarios.                                                      |
+| Frontend `test/feasibility/hosted/pack.cjs`, `worker.template.mjs`, `client.js` | Direct Upload layout, public fingerprints, explicit user-controlled starts and private in-memory keys.                                                | The old packer rewrites the proxy; its Worker replaces the fetch signal and adds another body relay. Neither is a valid unchanged-proxy measurement. Do not run that packer or reuse that outer stream wrapper. |
+| Frontend `test/realtime/cancellation-diagnostic.cjs`                            | Initial SSE frame, separate reader/abort actions, stage names, five-second assertion and explicit forced-cleanup exclusion.                           | Keep the loopback-only diagnostic and its guards unchanged. Adapt its approach in the new hosted harness; do not point it at remote hosts or repeat Miniflare comparisons.                                      |
+| Frontend `hosting/cloudflare/api-proxy.mjs`                                     | Copy byte-for-byte into the upload package as an imported module; record SHA-256 before packaging and before execution.                               | No edits, signal substitution, extra stream wrapper, shorter heartbeat, lifetime hook or new application cancellation endpoint.                                                                                 |
+
+### Worker arms
+
+Accept only the pinned temporary Pages hostname and a fixed `GET /api/events/stream` route with allowlisted synthetic `caseId`, `arm=native|relay` and `cadence=quiet|heartbeat` parameters. Reject previews, arbitrary upstreams, redirects, cookies, unsupported methods/parameters and wrong run/key identities. No automatic fetch on page load. Only explicit controls open a stream; browser fetches omit credentials and there is no storage/service worker/reconnect loop.
+
+- **Native:** mirror the diagnostic's native branch: explicit upstream AbortController bound to the incoming request signal, one fetch to the fixed temporary Render origin, then return its body directly. Do not read/repackage it through a JavaScript relay.
+- **Relay:** call the unchanged `proxyApi` with the original request and fresh temporary bindings. Its fixed-path `/api/events/stream` logic must execute. The injected `send` adapter may verify the fixed URL and attach observational listeners to `options.signal`; it must pass that same signal/options to fetch. Do not add or override cancellation, caching or body behavior. Authentication of the public experiment request stays outside the proxy.
+
+Both arms use manual redirects, no-store and the same upstream/admission/byte limits. Incoming-request signal and outbound fetch-signal listeners emit bounded console records only. No outer stream observes/cancels the body's reader. Consequently, internal relay `reader.cancel`/downstream-cancel callback execution is not directly instrumented in the unchanged arm; absence of that internal trace is **not** evidence it was never called. Tail outcomes, signal records and upstream socket closure are the available boundaries. Do not patch the relay just to fill a missing trace.
+
+Set experimental Pages compatibility date `2026-07-30` and explicit `enable_request_signal`, matching the closed diagnostic. Hosted workerd executable versions cannot be pinned through Pages; record deployment ID/date/flags and distinguish this managed runtime from either local binary. Keep all application/root Wrangler configuration unchanged.
+
+### Synthetic upstream
+
+Serve HTTP internally on Render's `PORT`/`0.0.0.0`, exposed only through its managed HTTPS hostname. Flush headers and one small SSE readiness frame containing run/case/boot IDs. Quiet mode sends nothing further; heartbeat mode sends the existing `: heartbeat` comment every **15 seconds**, without shorter probes. Each stream has a fixed experimental safety expiry: quiet 15 seconds, heartbeat 35 seconds, at most 16 KiB total and 1 KiB/frame. These are synthetic safety caps, not changes to application stream lifetime.
+
+Record request-aborted, response-close and socket-close independently. Response `close`/resource release is the subscriber-cleanup criterion; a reusable underlying TCP socket alone is not proof of a remaining subscription. Clear heartbeat/expiry timers and release the active slot on natural close. Forced expiry/global stop gets a distinct reason recorded **before** destruction. Keep at most 20 bounded case receipts in memory; no files or database are needed. A restart changes boot ID and invalidates the run rather than resetting an authorized budget.
+
+Allow a controller-only direct Render readiness/read-metrics route, two direct-stream controls and a global stop route. The stop route is emergency synthetic-fixture teardown, never a measured cancellation action or application workaround. There is no per-case client-to-server cancellation command. Metrics are bounded snapshots, not a polling worker.
+
+## Temporary configuration and publication gates
+
+Prepare a new ignored restricted manifest/configuration later, separate from previous evidence. Record owner-confirmed project/service/workspace IDs, exact hostnames, deployment/commit/source fingerprints, free-quota headroom, immutable UTC expiry and cleanup ownership. Do not read or copy existing production/provider configurations. Generate fresh independent 32-byte keys later; none are generated in this preparation.
+
+| Setting                                                               | Location and purpose                                                                                                                                      |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `F6_CANCEL_RUN_ID`, `F6_CANCEL_PUBLIC_ORIGIN`, `F6_CANCEL_API_ORIGIN` | Both resources: exact public run profile and temporary HTTPS origins; reject mismatches and aliases.                                                      |
+| `F6_CANCEL_EXPIRES_AT`                                                | Both: fixed UTC deadline, at most one hour from first temporary service deployment; no renewal/reset during execution.                                    |
+| `F6_CANCEL_ENABLED=false`                                             | Render initial setting; listener/guarded readiness only until separately approved activation.                                                             |
+| `F6_CANCEL_CLIENT_KEY`                                                | Pages secret; entered into the controlled browser's memory only to admit streams. Never a URL/static asset/storage value.                                 |
+| `F6_CANCEL_EDGE_KEY`                                                  | Both resources, secret; render stream admission. Supplied to `proxyApi` as its temporary `PHDQ_PROXY_SECRET` binding, and equivalently to the native arm. |
+| `F6_CANCEL_CONTROL_KEY`                                               | Render secret plus private local controller; direct metrics, baseline controls and global stop. Never given to the browser or Pages.                      |
+| `NODE_VERSION=24.22.3`                                                | Temporary Render service only.                                                                                                                            |
+| `HOSTED_EXECUTION_APPROVED=false`                                     | Private local runner gate; independent of the service flag.                                                                                               |
+
+All Pages bindings may be encrypted secrets if dashboard restrictions require it. The Worker constructs the existing `PHDQ_*` proxy bindings **in memory** from these temporary values; no real application environment file is loaded. Reject application cookies, database URIs and AUTH_/Google/Resend settings in the harness configuration. Keys must differ and never appear in logs, chat, URLs or public artifacts. Direct Render controls require their control key; stream access requires the edge key, with a separate controller-only direct-baseline route. No wildcard CORS; browser clients stay on the temporary Pages origin.
+
+After explicit publication/resource/deployment approval:
+
+1. Package only reviewed experimental files and public hashes. Render needs a separately authorized temporary branch in the existing backend repository, pinned commit and auto-deploy OFF; do not update main/production. Standalone build command: `node --check test/feasibility/hosted-cancellation/server.cjs`; start command: `node test/feasibility/hosted-cancellation/server.cjs`. No npm install or application build/start is required by this dependency-free harness.
+2. Owner creates only the new Free Render service and Pages Direct Upload project. No disks, database, cron, uptime monitor, custom domain or paid add-on. Bind only new keys/configuration; initial service and local execution flags remain false.
+3. Use the already available Wrangler to upload an isolated output folder containing `_worker.js`, the unchanged proxy module, narrow `_routes.json`, static controls and safe headers. Use explicit temporary project/config/output paths, not root Wrangler discovery or a production deploy command. Confirm runtime bindings/date/flag in the published deployment; binding changes require a fresh deployment before measurement.
+4. Start a Pages live-log tail for that exact deployment and the temporary Render log view **before** activating/running. Filter logs into sanitized evidence; do not retain raw tail envelopes with request headers. Set only the temporary service flag, then enable the private runner gate after identity/quota checks. No provider-admin token is embedded in either harness.
+
+Resource creation, experimental publication, deployment and measurement are separate actions requiring owner authorization; this plan grants none of them. Existing provider login sessions may be reused after approval, with dashboard permissions limited to the temporary resources where supported.
+
+## One bounded execution sequence
+
+No local runtime comparison, successful suite, long-stream campaign, sleep window or capacity test is repeated. Packaging later needs only focused identity/isolation/source-hash checks, not Angular/Nest builds.
+
+1. Verify the exact pinned experiment and guards; one Pages readiness and one direct Render readiness establish matching run/boot IDs. A cold start occurs outside any cancellation measurement, with no repeated warm-up polling. If readiness fails, stop for review.
+2. Run two short direct Render controls (reader cancellation and fetch abort, quiet mode), using the existing controlled-fetch approach and control-only credentials. This separates the client/Render path from Pages. A failed/ambiguous direct control blocks attribution; stop rather than blaming Cloudflare.
+3. Run the matrix below sequentially, **once per cell**, with one stream at a time. Use an isolated browser context without real cookies and the existing browser launcher. Reader/fetch actions run in-page; tab closure uses the controller to actually close that page. No unload beacon, explicit server-close request, automatic retry or reconnect is allowed.
+4. Quiet cases cancel after receiving the first frame. Heartbeat cases wait for the first actual 15-second comment, then cancel promptly. Never measure before headers/first frame. Missing frames or insufficient safety-expiry headroom make a case UNVERIFIED, not a cancellation failure or pass.
+5. After the client action, make at most three scheduled direct Render metrics reads: approximately +1.5 seconds, +4 seconds if needed, and just after the five-second boundary if still unresolved. After classification, confirm the active slot is zero before the next case. On a failed case, await the known safety expiry and classify that closure as forced; never count it as success. Capture the final case receipt with at most one additional read. Expected cancellation failures may be recorded across this one matrix, but only while identity, logging and cleanup remain unambiguous; do not speculate or rerun failed cells.
+
+| Cadence                      | Native pass-through                   | Unchanged relay                       |
+| ---------------------------- | ------------------------------------- | ------------------------------------- |
+| Quiet after readiness        | Reader cancel; fetch abort; tab close | Reader cancel; fetch abort; tab close |
+| Existing 15-second heartbeat | Reader cancel; fetch abort; tab close | Reader cancel; fetch abort; tab close |
+
+Twelve Pages cancellation cases, plus two direct controls; not a repetition of the full Phase 6.1.B campaign. This tests stream teardown only, not application authentication, session revocation, replay, backpressure capacity or reminder availability.
+
+## Correlation and the unchanged five-second criterion
+
+Use a fresh case UUID as `x-request-id`, echoed in the first synthetic frame and every allowed client/Workers/upstream record. Log only run/case/boot/deployment IDs, arm/cadence, stage, byte/subscriber counts, reason and timestamps. Record client/controller monotonic times and per-process elapsed times in addition to UTC. Never infer exact latency by subtracting unrelated hosts' wall clocks.
+
+The local controller brackets the real browser action with monotonic times **A** (immediately before invoking it) and **B** (acknowledgement that it occurred). Do not await a potentially hanging `reader.cancel()` promise before starting the deadline; record invocation and settle/error separately. For tab closure, preserve controller invocation/completion and browser close events. The actual action lies within `[A, B]`; keep wide/ambiguous brackets visible.
+
+- **PASS:** a same-boot authoritative snapshot reporting natural response closure/slot release is received by the controller no later than `A + 5,000 ms`, and no expiry, stop, independent upstream fault or restart caused closure. Expected disconnect/reset errors are recorded separately and are not independent faults. This is a conservative causal upper bound on cleanup, independent of server clock offset.
+- **FAIL:** a snapshot requested no earlier than `B + 5,000 ms` still reports that case's response/slot open. It proves the deadline was missed. A later forced close is not success.
+- **UNVERIFIED:** snapshots arrive too late to establish the upper bound but already show closed, logs are missing/ambiguous, boot ID changes, or a safety expiry/error overlaps the measurement. Do not widen the threshold to absorb network/clock uncertainty. Report wall-clock estimates separately, explicitly approximate.
+
+Pages console/tail observations identify incoming-request abort, the unchanged relay/native outbound signal abort, fetch resolution/error and platform request outcome where delivered. Render records its independent resource-release boundary. Cloudflare may terminate execution before a log callback is delivered; a missing console line alone does not establish an absent cancellation event. Missing per-hop evidence remains UNVERIFIED even if end-to-end cleanup passes. Do not add `waitUntil`, telemetry fetches, extra heartbeat traffic or stream wrappers to make traces appear.
+
+## Hard budgets and stopping
+
+| Item                               | Ceiling                                                                                                                                                          |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Measurement cases / concurrency    | 14 total streams; one open stream; no reruns/reconnects.                                                                                                         |
+| Operator-issued Function requests  | 60 total; planned approximately 14 (12 streams + readiness allowance). Static assets are excluded from Function routes and counted separately.                   |
+| Requests reaching synthetic Render | 120 total, including direct controls, metrics and stop; normal plan below 90.                                                                                    |
+| Transfer / storage                 | 2 MiB response-body transfer across both hops, conservatively double-counted; at most 1 MiB sanitized evidence and 20 in-memory receipts. No persistent storage. |
+| Stream lifetime / data             | Quiet 15 seconds, heartbeat 35 seconds; 16 KiB/stream, 1 KiB/frame, bounded writes.                                                                              |
+| Time / cost                        | Estimated 10–20 minutes active measurement; hard 45-minute measurement stop and one service-hour including setup. $0 additional cost.                            |
+
+Owner must confirm at least one remaining Free service-hour, sufficient pipeline minutes and at least 10 MiB available transfer headroom in the isolated workspace, plus available Pages/Workers request quota (reserve 1,000 unused requests). These are execution prerequisites, **not verified quota claims**. Service-hour accounting continues while a stopped harness remains hosted; owner suspension is mandatory by the hour ceiling.
+
+In-memory Render counters and per-isolate Pages counters are secondary guards, not durable/global billing caps. The controller's non-resetting local ledger and fixed UTC expiry own the complete run budget. Anonymous Internet traffic cannot be globally capped by this stateless setup; monitor temporary project usage and stop on unexpected traffic or cost exposure. No traffic is sent merely to prevent Render sleep.
+
+Stop immediately on wrong identity/hostname, key leakage, production reference, unapproved setting, missing log capture, unavailable quota, unexpected restart/deployment, ambiguous control outcome, overlapping streams, byte/request/time ceiling, or inability to verify cleanup. Do not retry, reset counters, rotate to another runtime, expand the matrix or change the relay to continue.
+
+## Evidence, cleanup and owner decisions
+
+Preserve a sanitized report/ledger plus source/deployment hashes and correlated case records in a new restricted ignored run directory. Private manifests/keys remain separate. No HAR, browser profile, raw request headers, live session, secret binding export or production screenshot is retained. Pages logs are live-only, so start collection before the first case and label missing records explicitly.
+
+After the matrix or any stop: close owned client readers/controllers/pages, wait only for bounded synthetic expiry if required, use one authenticated **global harness stop** if safe/needed, and inspect zero active streams. Every forced action is labelled and excluded from cancellation success. If stop is ambiguous, do not retry it blindly; owner suspends the exact temporary Render service. Disable the private gate and request owner suspension immediately; stopping the harness does not stop instance-hour billing. Close only this run's log tails/browser contexts.
+
+After evidence review and explicit cleanup approval, delete only the exact temporary Pages project and Render service by recorded IDs, revoke the new experiment keys/access, and remove the new temporary branch only if authorized. Retain local evidence and all existing application/recovery artifacts; never touch Atlas, databases, Docker volumes or old experimental resources.
+
+| Hosted outcome                                                | Decision supported — not automatic authorization                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Both arms pass all cases with complete correlation            | Local runtime limitation becomes plausible; preserve failing local assertions as recorded evidence. Owner separately decides acceptance and any authenticated hosted integration needed before release. Synthetic success alone does not prove session/security or slow-client memory behavior. |
+| Native passes, relay fails                                    | Narrow application-relay investigation becomes justified. Propose the smallest evidence-supported correction separately; do not change it during this run.                                                                                                                                      |
+| Native and relay fail while direct controls pass              | Hosted ingress/proxy cancellation boundary remains implicated. Keep foundation disabled and assess an upstream report or separately approved transport/hosting alternative; no cancellation endpoint, shorter heartbeat or relaxed deadline as a workaround.                                    |
+| Only heartbeat cases pass, or results differ by client action | Quiet-stream/action-specific behavior remains a blocker. Do not treat the ordinary 15-second heartbeat as a five-second guarantee.                                                                                                                                                              |
+| Direct control fails or timing/log evidence is incomplete     | Report FAIL/UNVERIFIED precisely; do not attribute a Cloudflare defect or activate the foundation.                                                                                                                                                                                              |
+
+**Approval gate:** local implementation/packaging is accepted, and the owner has separately authorized publishing only `experiment/f6-62b-cancel-3fe78c78` in the backend repository and preparing restricted private setup files. See the handoff for verified publication status. Named free-resource creation/deployment and this bounded measurement sequence still need separate approval. No frontend/main/production publication or hosted action is authorized. Phase 6.2.B remains blocked; no Phase 6.2.C/6.3 or later work is authorized.
+
+**Help & Guide impact:** none. This is an isolated operational experiment with no available application behavior change; no user-facing real-time guarantee is added. This plan is the documentation update.
+
+Official references checked for preparation: [Pages live logging](https://developers.cloudflare.com/pages/functions/debugging-and-logging/) (deployment-specific live logs, not persistent evidence); [Workers Request](https://developers.cloudflare.com/workers/runtime-apis/request/) (signals are runtime behavior, not a five-second SLA); [Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) (isolated package publication); [Render Free](https://render.com/docs/free) (free-hour/bandwidth limitations, ephemeral state and possible restarts). No provider account or experiment endpoint was accessed.
