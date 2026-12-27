@@ -1,0 +1,47 @@
+{
+  "runId": "957ebd06-2e68-4fa1-83ee-0a3bfc1bc158",
+  "node": "24.22.3",
+  "files": [
+    {
+      "name": "run.public.json",
+      "sha256": "2aaf6e0da134f8844ee0a2cc3c47844f432b21fc6135be8d36a9ccfbf1cb0e0c"
+    },
+    {
+      "name": "settings.cjs",
+      "sha256": "92ba9a00fd60eb2d6935ef65aa076f09ca0f98bc32dee0dec1abbe2111cc198f"
+    },
+    {
+      "name": "source.cjs",
+      "sha256": "a0bf0022972dcccca8281d9e879332aedde870f06072dd91b038d1790dd29011"
+    },
+    {
+      "name": "timing.cjs",
+      "sha256": "59b8ef3715722d858a50ad762054cba5ff3133fcc5338e30c7b991ef6375606f"
+    },
+    {
+      "name": "server.cjs",
+      "sha256": "0e33f4f065973636fc40b2b937fe349bb76131cce492103ac9364c3462f40c13"
+    },
+    {
+      "name": "fixture.cjs",
+      "sha256": "9593bebd6e110a611c5342605758bffcf8f307feaf40a919dadec5ae41cbf4a8"
+    },
+    {
+      "name": "client.js",
+      "sha256": "003192df3b76faa03a3effc637f95e47074248e20f881a2ea9cd28254a364cf4"
+    },
+    {
+      "name": "index.html",
+      "sha256": "9013ccfb5593b9ab99344a4128d54ff592eed22b630d4850fad95e0a0d3bbce2"
+    },
+    {
+      "name": "runner.cjs",
+      "sha256": "d14ea63e39bd6bf63f3bd82e6e58388de48544bd1969d07cc0fb0cdcddf79dbd"
+    },
+    {
+      "name": "harness.test.cjs",
+      "sha256": "4f4ae1124ddafbe58a61d30c3e5494cb0c1db47406c2edd164b3555dfd00a4c3"
+    }
+  ],
+  "bundleSha256": "61c588040d5ed8b38aee915f56298fd867e500363473f8284c5c191ba723cc51"
+}
