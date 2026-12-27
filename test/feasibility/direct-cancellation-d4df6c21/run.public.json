@@ -1,0 +1,10 @@
+{
+  "preparationOnly": false,
+  "closedParentRunId": "957ebd06-2e68-4fa1-83ee-0a3bfc1bc158",
+  "runId": "d4df6c21-4076-49e6-ba4c-cb272ca8c1aa",
+  "run8": "d4df6c21",
+  "render": "phdq-f6-direct-api-d4df6c21",
+  "apiOrigin": "https://phdq-f6-direct-api-d4df6c21.onrender.com",
+  "fixtureOrigin": "http://localhost:19081",
+  "node": "24.22.3"
+}
