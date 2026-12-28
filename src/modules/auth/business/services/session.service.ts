@@ -130,6 +130,24 @@ export class SessionService {
     if (!(await this.repository.fenceSession(row, tx)).modifiedCount) invalidSession();
     return { user, row };
   }
+  // Read-only streaming checks must never touch idle expiry or authorization fences.
+  async inspect(identity: AuthenticatedIdentity) {
+    const row = await this.repository.sessionById(
+      new Types.ObjectId(identity.sessionId),
+      new Types.ObjectId(identity.userId),
+    );
+    const user = await this.users.byId(identity.userId);
+    if (
+      !row ||
+      !user ||
+      user.status !== UserStatus.Active ||
+      !user.emailVerifiedAt ||
+      user.credentialVersion !== identity.credentialVersion ||
+      row.credentialVersion !== user.credentialVersion
+    )
+      invalidSession();
+    return row;
+  }
   async csrfFor(identity: AuthenticatedIdentity) {
     return this.repository.transaction(async (tx) => {
       const row = await this.repository.sessionById(

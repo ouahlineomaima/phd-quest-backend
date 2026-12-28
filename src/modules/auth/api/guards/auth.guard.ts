@@ -44,6 +44,12 @@ export class AuthGuard implements CanActivate {
         if (policy.session === 'required') throw error;
       }
       if (resolved) {
+        const tab = request.headers['x-phdq-presentation-tab'];
+        if (
+          typeof tab === 'string' &&
+          /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(tab)
+        )
+          resolved.identity = { ...resolved.identity, presentationTab: tab };
         Object.defineProperty(request, IDENTITY, {
           value: resolved.identity,
           enumerable: false,

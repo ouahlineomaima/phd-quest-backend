@@ -6,7 +6,6 @@
     "src/modules/weekly-plans/business/services/plan-validation.ts",
     "src/modules/research-initialization/**/*.ts",
     "src/modules/activity/**/*.ts",
-    "src/modules/research-initialization/**/*.ts",
     "src/modules/focus-sessions/{api/**/*.ts,business/**/*.ts,persistence/**/*.ts}",
     "src/common/{api-exception.filter,request-logging,request-context,safe-error-diagnostic,configure-api}.ts",
     "src/modules/research-skills/{business/services/research-skills.service,persistence/repositories/skills.repository}.ts",
@@ -36,7 +35,9 @@
     "src/modules/weekly-plans/api/controllers/task-progress.controller.ts",
     "src/modules/weekly-plans/business/services/task-progress.service.ts",
     "src/modules/research-skills/business/services/skills-backup-validation.ts",
-    "src/modules/roadmap/**/*.ts"
+    "src/modules/roadmap/**/*.ts",
+    "src/modules/realtime/**/*.ts",
+    "src/database/transaction-commit.ts"
   ],
   "templates": [],
   "javascript": [
@@ -82,7 +83,10 @@
     "scripts/auth-hotfix/cli.cjs",
     "test/auth/sync-hotfix.test.cjs",
     "test/auth/sync-hotfix.browser.cjs",
-    "test/auth/sync-hotfix-cost.cjs"
+    "test/auth/sync-hotfix-cost.cjs",
+    "test/realtime/*.cjs",
+    "test/notifications/*.cjs",
+    "test/auth/email-period.integration.cjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",
@@ -98,6 +102,35 @@
     "test/auth/sync-hotfix.test.cjs",
     "test/auth/sync-hotfix.browser.cjs",
     "test/auth/sync-hotfix-cost.cjs",
-    "docs/feature-4.1/*.md"
+    "docs/feature-4.1/*.md",
+    "test/realtime/*.cjs",
+    "docs/feature-6/PHASE-6.2-A.md",
+    "src/auth/auth-settings.ts",
+    "src/database/research-write.service.ts",
+    "src/database/research-persistence.module.ts",
+    "src/modules/backup/business/services/backup.service.ts",
+    "src/modules/notifications/api/controllers/notifications.controller.ts",
+    "src/modules/notifications/api/dtos/notification-preferences.dto.ts",
+    "src/modules/notifications/business/services/notification-delivery.service.ts",
+    "src/modules/notifications/business/services/notification-policy.ts",
+    "src/modules/notifications/business/services/notification-preferences.service.ts",
+    "src/modules/notifications/business/services/notification-settings.ts",
+    "src/modules/notifications/business/services/notifications.service.ts",
+    "src/modules/notifications/business/services/push-delivery.service.ts",
+    "src/modules/notifications/business/services/reminders.service.ts",
+    "src/modules/notifications/business/services/research-notifications.ts",
+    "src/modules/notifications/persistence/interfaces/notification.interface.ts",
+    "src/modules/notifications/persistence/models/notification.model.ts",
+    "src/modules/social/api/dtos/social.dto.ts",
+    "src/modules/social/business/services/social-worker.ts",
+    "src/modules/social/persistence/enums/social.enums.ts",
+    "src/modules/social/persistence/interfaces/social.interface.ts",
+    "src/modules/social/social.module.ts",
+    "test/notifications/feature6.integration.cjs",
+    "test/notifications/feature6.test.cjs",
+    "docs/feature-6/NOTIFICATIONS-IMPLEMENTATION.md",
+    "quality-scope.json",
+    "verification.json",
+    "test/auth/email-period.integration.cjs"
   ]
 }

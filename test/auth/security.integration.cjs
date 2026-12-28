@@ -289,7 +289,7 @@ test('20 committed password/Google admissions share one atomic day; existing log
     await h.close();
   }
 });
-test('concurrent normal/auth email reservations preserve daily/monthly ceilings and idempotency', async () => {
+test('concurrent normal/auth email reservations preserve daily/rolling ceilings and idempotency', async () => {
   const h = await harness({
     ...cfg,
     AUTH_EMAIL_DAILY_LIMIT: '8',
@@ -337,7 +337,17 @@ test('concurrent normal/auth email reservations preserve daily/monthly ceilings 
       });
     }
     assert.equal(sends, 16);
-    assert.equal((await repo.records.findOne({ _id: 'email-month:2026-12-01' })).normal, 6);
+    assert.equal(
+      (
+        await repo.records
+          .aggregate([
+            { $match: { kind: 'email-rolling' } },
+            { $group: { _id: null, normal: { $sum: '$normal' } } },
+          ])
+          .toArray()
+      )[0].normal,
+      6,
+    );
     h.clock.advance(DAY_MS);
     await assert.rejects(
       budget.send(provider, message, { idempotencyKey: 'month-over', priority: 'auth' }),
@@ -419,13 +429,41 @@ test('provider429 defers, ambiguous failure stays charged and cannot be blindly 
   }
 });
 test('normal outbox quota deferral preserves in-app notice, attempts and recovery without consuming auth reserve', async () => {
-  const h = await harness({ ...cfg, AUTH_EMAIL_NORMAL_DAILY_LIMIT: '0' });
+  const h = await harness({
+    ...cfg,
+    AUTH_EMAIL_NORMAL_DAILY_LIMIT: '0',
+    NOTIFICATIONS_EMAIL_ENABLED: 'true',
+  });
   try {
     h.mail = h.mail.delivery;
     const a = h.client(),
       b = h.client();
     await verified(h, a, 'social-a@example.test');
     await verified(h, b, 'social-b@example.test');
+    // Feature 6 requires explicit Email opt-in; this case exercises budget deferral.
+    const prefs = (await b.request('/notifications/preferences')).body;
+    prefs.categories.social.email = true;
+    prefs.notificationQuiet.enabled = false;
+    const opted = await b.request(
+      '/notifications/preferences',
+      Object.fromEntries(
+        [
+          'version',
+          'categories',
+          'reminders',
+          'leadMinutes',
+          'dailyHour',
+          'quietStart',
+          'quietEnd',
+          'reminderSettings',
+          'reminderSound',
+          'celebrations',
+          'desktopDetails',
+          'notificationQuiet',
+        ].map((key) => [key, prefs[key]]),
+      ),
+    );
+    assert.ok(opted.status === 200 || opted.status === 201);
     const request = await a.request('/friends/requests', {
       by: 'email',
       value: 'social-b@example.test',
@@ -440,6 +478,7 @@ test('normal outbox quota deferral preserves in-app notice, attempts and recover
     const job = await db.collection('notification_outbox').findOne({});
     assert.equal(job.state, 'pending');
     assert.equal(job.attempts, 0);
+    assert.equal(job.diagnostic, 'email-budget-deferred');
     assert.ok(job.nextAttemptAt > h.clock.now());
     assert.ok(await db.collection('notifications').findOne({ _id: job.notificationId }));
     await h.app.get(EmailBudgetService).send({ send: async () => {} }, message, {

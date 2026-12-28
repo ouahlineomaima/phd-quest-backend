@@ -10,6 +10,14 @@ import type { ResearchContext } from './research-scope';
 import { requireResearchScope, requireResearchPermissions } from './research-scope';
 import { applicationWrite } from './application-write';
 import { fenceCompetitions } from '../modules/social/business/services/social-evidence';
+import { AuthClock, AuthSettings } from '../auth/auth-settings';
+import {
+  noticeObservedWrite,
+  researchNoticeState,
+  publishResearchTransitions,
+  streakMilestoneState,
+  publishStreakMilestones,
+} from '../modules/notifications/business/services/research-notifications';
 @Injectable()
 export class ResearchWriteService {
   constructor(
@@ -17,6 +25,8 @@ export class ResearchWriteService {
     private readonly sessions: SessionService,
     private readonly workspaces: WorkspacesService,
     private readonly memberships: WorkspacesRepository,
+    private readonly clock: AuthClock,
+    private readonly settings: AuthSettings,
   ) {}
   run<T>(
     context: ResearchContext,
@@ -29,7 +39,52 @@ export class ResearchWriteService {
       this.connection,
       async (session) => {
         await fenceCompetitions(this.connection, context, session);
-        return work(session);
+        const observe = noticeObservedWrite(permissions),
+          now = this.clock.now();
+        const before = observe
+          ? await researchNoticeState(this.connection, session, context)
+          : null;
+        const streakBefore = permissions.includes('TASK_COMPLETE' as WorkspacePermission)
+          ? await streakMilestoneState(
+              this.connection,
+              session,
+              context,
+              now,
+              context.identity.user.timezone,
+            )
+          : null;
+        const result = await work(session);
+        const finishedAt = this.clock.now();
+        if (before)
+          await publishResearchTransitions(
+            this.connection,
+            session,
+            context,
+            before,
+            await researchNoticeState(this.connection, session, context),
+            finishedAt,
+            permissions,
+            this.settings.value.notifications.pushEnabled,
+            this.settings.value.notifications.emailEnabled,
+          );
+        if (streakBefore !== null)
+          await publishStreakMilestones(
+            this.connection,
+            session,
+            context,
+            streakBefore,
+            await streakMilestoneState(
+              this.connection,
+              session,
+              context,
+              finishedAt,
+              context.identity.user.timezone,
+            ),
+            finishedAt,
+            this.settings.value.notifications.pushEnabled,
+            this.settings.value.notifications.emailEnabled,
+          );
+        return result;
       },
       options,
       context,

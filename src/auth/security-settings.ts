@@ -16,7 +16,9 @@ export interface SecurityOptions {
     normalDaily: number;
     monthly: number;
     normalMonthly: number;
+    rollingMigrationApproved: boolean;
     monthStartDay: number;
+    monthResetTime: string;
     initialDay: string;
     initialMonth: string;
     dayUsed: number;
@@ -94,14 +96,34 @@ export function securitySettings(
     normalDaily: number('AUTH_EMAIL_NORMAL_DAILY_LIMIT', 30, 0, 100),
     monthly: number('AUTH_EMAIL_MONTHLY_LIMIT', 2400, 1, 3000),
     normalMonthly: number('AUTH_EMAIL_NORMAL_MONTHLY_LIMIT', 900, 0, 3000),
+    rollingMigrationApproved:
+      choice(
+        'AUTH_EMAIL_ROLLING_MIGRATION_APPROVED',
+        ['true', 'false'],
+        mode === 'auth-production' ? 'false' : 'true',
+      ) === 'true',
     monthStartDay: number('AUTH_EMAIL_MONTH_START_DAY', 1, 1, 31),
+    monthResetTime: key('AUTH_EMAIL_MONTH_RESET_TIME_UTC') || '00:00:00.000',
     initialDay: date('AUTH_EMAIL_INITIAL_DAY'),
-    initialMonth: date('AUTH_EMAIL_INITIAL_MONTH_START'),
+    initialMonth: key('AUTH_EMAIL_INITIAL_MONTH_START').includes('T')
+      ? ''
+      : date('AUTH_EMAIL_INITIAL_MONTH_START'),
     dayUsed: number('AUTH_EMAIL_INITIAL_DAY_USED', 0, 0, 1000000),
     dayNormal: number('AUTH_EMAIL_INITIAL_DAY_NORMAL', 0, 0, 1000000),
     monthUsed: number('AUTH_EMAIL_INITIAL_MONTH_USED', 0, 0, 1000000),
     monthNormal: number('AUTH_EMAIL_INITIAL_MONTH_NORMAL', 0, 0, 1000000),
   };
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{3}$/.test(email.monthResetTime)) fail();
+  const initialMonth = key('AUTH_EMAIL_INITIAL_MONTH_START');
+  if (initialMonth.includes('T')) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(initialMonth) ||
+      !Number.isFinite(Date.parse(initialMonth)) ||
+      new Date(initialMonth).toISOString() !== initialMonth
+    )
+      fail();
+    email.initialMonth = initialMonth;
+  }
   if (
     email.normalDaily + email.reserved > email.daily ||
     email.normalMonthly > email.monthly ||
@@ -120,7 +142,6 @@ export function securitySettings(
     protection === 'enforce' &&
     (env.AUTH_EMAIL_USAGE_CONFIRMED !== 'true' ||
       !email.initialDay ||
-      !email.initialMonth ||
       [
         'AUTH_EMAIL_INITIAL_DAY_USED',
         'AUTH_EMAIL_INITIAL_DAY_NORMAL',

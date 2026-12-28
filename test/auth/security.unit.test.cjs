@@ -10,6 +10,46 @@ const {
   TurnstileService,
 } = require('../../dist-auth/modules/auth/business/services/turnstile.service');
 
+test('exact recurring email reset preserves anniversary day, milliseconds and legacy identities', () => {
+  const time = '20:34:22.041';
+  const before = emailMonth(new Date('2026-12-30T20:34:22.040Z'), 30, time);
+  assert.equal(before.id, '2026-11-30T20:34:22.041Z');
+  assert.equal(before.end.toISOString(), '2026-12-30T20:34:22.041Z');
+  for (const at of ['2026-12-30T20:34:22.041Z', '2026-12-30T20:34:22.042Z'])
+    assert.equal(emailMonth(new Date(at), 30, time).id, '2026-12-30T20:34:22.041Z');
+  assert.equal(
+    emailMonth(new Date('2027-02-28T21:00Z'), 30, time).end.toISOString(),
+    '2027-03-30T20:34:22.041Z',
+  );
+  assert.equal(
+    emailMonth(new Date('2028-02-29T21:00Z'), 31, time).end.toISOString(),
+    '2028-03-31T20:34:22.041Z',
+  );
+  assert.equal(
+    emailMonth(new Date('2026-12-31T22:00Z'), 31, time).end.toISOString(),
+    '2027-01-31T20:34:22.041Z',
+  );
+  assert.equal(emailMonth(new Date('2026-12-10T10:00Z'), 1).id, '2026-12-01');
+  const cfg = securitySettings(
+    {
+      AUTH_EMAIL_MONTH_RESET_TIME_UTC: time,
+      AUTH_EMAIL_INITIAL_MONTH_START: '2026-11-30T20:34:22.041Z',
+    },
+    'auth-test',
+    'http://localhost:3199',
+  );
+  assert.equal(cfg.email.monthResetTime, time);
+  assert.equal(cfg.email.initialMonth, '2026-11-30T20:34:22.041Z');
+  for (const bad of ['24:00:00.000', '20:34:22', '20:34:22.041Z', 'garbage'])
+    assert.throws(() =>
+      securitySettings(
+        { AUTH_EMAIL_MONTH_RESET_TIME_UTC: bad },
+        'auth-test',
+        'http://localhost:3199',
+      ),
+    );
+});
+
 test('approved limits, fail-closed modes, test-key restrictions and usage confirmation validate', () => {
   const cfg = securitySettings({}, 'auth-test', 'http://localhost:3199');
   assert.equal(cfg.registrationDaily, 20);

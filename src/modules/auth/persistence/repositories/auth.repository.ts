@@ -8,6 +8,8 @@ import { WorkspacesRepository } from '../../../workspaces/persistence/repositori
 import { WORKSPACE_COLLECTIONS } from '../../../workspaces/persistence/models/workspace.model';
 import { CORE_COLLECTIONS, ACTIVITY_COLLECTIONS } from '../../../../database/research-scope';
 import { SOCIAL_COLLECTIONS } from '../../../social/persistence/models/social.model';
+import { NOTICE_COLLECTIONS } from '../../../notifications/persistence/models/notification.model';
+import { REALTIME_COLLECTIONS } from '../../../realtime/persistence/models/realtime.model';
 import { SECURITY_COLLECTION } from '../models/security-control';
 import { IDENTITY_MODEL, SESSION_MODEL, TOKEN_MODEL, RATE_MODEL } from '../models/auth.model';
 import { IdentityProvider, TokenPurpose } from '../enums/auth.enums';
@@ -55,6 +57,8 @@ export class AuthRepository implements OnModuleInit {
               ...CORE_COLLECTIONS,
               ...ACTIVITY_COLLECTIONS,
               ...SOCIAL_COLLECTIONS,
+              ...NOTICE_COLLECTIONS,
+              ...REALTIME_COLLECTIONS,
               '_auth_development',
               '_test_owner',
               ...(cfg.mode === 'auth-production' ? [PRODUCTION_MARKER] : []),
@@ -156,6 +160,9 @@ export class AuthRepository implements OnModuleInit {
     await this.connection
       .collection(SECURITY_COLLECTION)
       .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: 'auth_security_expiry' });
+    await this.connection
+      .collection(SECURITY_COLLECTION)
+      .createIndex({ kind: 1, until: 1 }, { name: 'auth_email_rolling_window' });
     await this.users.model.collection.createIndex(
       { status: 1, emailVerifiedAt: 1, createdAt: 1, _id: 1 },
       { name: 'auth_pending_cleanup' },
@@ -254,7 +261,7 @@ export class AuthRepository implements OnModuleInit {
       .lean()
       .exec();
   }
-  sessionById(id: Types.ObjectId, userId: Types.ObjectId, session: ClientSession) {
+  sessionById(id: Types.ObjectId, userId: Types.ObjectId, session?: ClientSession) {
     const now = this.clock.now();
     return this.sessions
       .findOne({
@@ -265,7 +272,7 @@ export class AuthRepository implements OnModuleInit {
         absoluteExpiresAt: { $gt: now },
       })
       .select(secrets)
-      .session(session)
+      .session(session ?? null)
       .lean()
       .exec();
   }

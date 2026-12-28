@@ -2,6 +2,7 @@ import { RoadmapManagementController } from '../modules/roadmap/api/controllers/
 import { ActivityModule } from '../modules/activity/activity.module';
 import { ResourcesModule } from '../modules/resources/resources.module';
 import { SocialModule } from '../modules/social/social.module';
+import { RealtimeModule } from '../modules/realtime/realtime.module';
 import { Module } from '@nestjs/common';
 import { ResearchPersistenceModule } from '../database/research-persistence.module';
 import { WorkspacesModule } from '../modules/workspaces/workspaces.module';
@@ -50,6 +51,7 @@ export const RESEARCH_CONTROLLERS = [
     ActivityModule,
     ResourcesModule,
     SocialModule,
+    RealtimeModule,
   ],
   controllers: RESEARCH_CONTROLLERS,
 })

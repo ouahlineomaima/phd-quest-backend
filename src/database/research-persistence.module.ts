@@ -43,6 +43,12 @@ import { ResearchInitializationRepository } from '../modules/research-initializa
 import { ResearchInitializationService } from '../modules/research-initialization/business/services/research-initialization.service';
 import { ACTIVITY_COLLECTIONS } from './research-scope';
 import {
+  NOTICE_COLLECTIONS,
+  NOTICE_INDEXES,
+  noticeValidator,
+} from '../modules/notifications/persistence/models/notification.model';
+import { REALTIME_COLLECTIONS } from '../modules/realtime/persistence/models/realtime.model';
+import {
   RESOURCE_INDEXES,
   RESOURCE_MODELS,
 } from '../modules/resources/persistence/models/resource.model';
@@ -290,6 +296,8 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
         'Research persistence requires an authorized isolated database and owner marker.',
       );
     const allowed = new Set<string>([
+      ...REALTIME_COLLECTIONS,
+      ...NOTICE_COLLECTIONS,
       SECURITY_COLLECTION,
       ...SOCIAL_COLLECTIONS,
       ...CORE_COLLECTIONS,
@@ -309,12 +317,33 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
       (await this.connection.db!.listCollections().toArray()).some((row) => !allowed.has(row.name))
     )
       throw new Error('Research initialization refused unrelated collections.');
-    for (const name of [...CORE_COLLECTIONS, ...ACTIVITY_COLLECTIONS, ...SOCIAL_COLLECTIONS])
-      if (!(await this.connection.db!.listCollections({ name }).hasNext()))
-        await this.connection.db!.createCollection(name);
+    for (const name of [
+      ...CORE_COLLECTIONS,
+      ...ACTIVITY_COLLECTIONS,
+      ...SOCIAL_COLLECTIONS,
+      ...NOTICE_COLLECTIONS,
+    ]) {
+      const existing = await this.connection.db!.listCollections({ name }).next();
+      if (!existing)
+        await this.connection.db!.createCollection(
+          name,
+          NOTICE_COLLECTIONS.some((n) => n === name) ? { validator: noticeValidator(name) } : {},
+        );
+      else if (
+        NOTICE_COLLECTIONS.some((n) => n === name) &&
+        JSON.stringify('options' in existing ? existing.options?.validator : undefined) !==
+          JSON.stringify(noticeValidator(name))
+      )
+        await this.connection.db!.command({
+          collMod: name,
+          validator: noticeValidator(name),
+          validationLevel: 'strict',
+          validationAction: 'error',
+        });
+    }
     for (const index of [...CORE_INDEXES, ...ACTIVITY_INDEXES])
       await this.connection.collection(index.collection).createIndex(index.key, index.options);
-    for (const index of SOCIAL_INDEXES)
+    for (const index of [...SOCIAL_INDEXES, ...NOTICE_INDEXES])
       await this.connection.collection(index.collection).createIndex(index.key, index.options);
   }
 }

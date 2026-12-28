@@ -14,11 +14,19 @@ import type { AuthenticatedIdentity } from '../../../auth/api/contracts/auth-con
 import { NotificationsService } from '../../business/services/notifications.service';
 import { FriendsService } from '../../../friends/business/services/friends.service';
 import { CompetitionsService } from '../../../competitions/business/services/competitions.service';
+import { NotificationPreferencesService } from '../../business/services/notification-preferences.service';
+import {
+  NotificationPreferencesDto,
+  PushSubscriptionDto,
+  PushRemovalDto,
+  ResetNotificationsDto,
+} from '../dtos/notification-preferences.dto';
 import {
   NotificationQuery,
   ReadNotificationDto,
   NotificationActionDto,
   VictoryClaimDto,
+  PresentationClaimDto,
 } from '../../../social/api/dtos/social.dto';
 @Controller('notifications')
 @UseGuards(AuthGuard)
@@ -27,7 +35,47 @@ export class NotificationsController {
     private readonly notifications: NotificationsService,
     private readonly friends: FriendsService,
     private readonly competitions: CompetitionsService,
+    private readonly preferences: NotificationPreferencesService,
   ) {}
+  @Get('preferences')
+  @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
+  preferencesRead(@CurrentIdentity() identity: AuthenticatedIdentity) {
+    return this.preferences.read(identity);
+  }
+  @Post('preferences')
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  preferencesSave(
+    @Body() input: NotificationPreferencesDto,
+    @CurrentIdentity() identity: AuthenticatedIdentity,
+  ) {
+    return this.preferences.save(identity, input);
+  }
+  @Post('preferences/reset')
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  reset(@Body() input: ResetNotificationsDto, @CurrentIdentity() identity: AuthenticatedIdentity) {
+    return this.preferences.reset(identity, input);
+  }
+  @Post('push/subscribe')
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  subscribe(
+    @Body() input: PushSubscriptionDto,
+    @CurrentIdentity() identity: AuthenticatedIdentity,
+  ) {
+    return this.preferences.subscribe(identity, input);
+  }
+  @Post('push/unsubscribe')
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  unsubscribe(@Body() input: PushRemovalDto, @CurrentIdentity() identity: AuthenticatedIdentity) {
+    return this.preferences.remove(identity, input.deviceId);
+  }
+  @Post('presentations/claim')
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  presentations(
+    @Body() input: PresentationClaimDto,
+    @CurrentIdentity() identity: AuthenticatedIdentity,
+  ) {
+    return this.notifications.claimPresentations(identity, input.ids, input.since);
+  }
   @Get('victories/boundary')
   @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
   boundary() {
