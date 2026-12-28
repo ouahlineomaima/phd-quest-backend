@@ -24,3 +24,7 @@ Existing approved backup coverage is limited to the owner-operated research expo
 Frontend rollback may retain the compatible backend. After rolling initialization, do not downgrade an email-sending backend, remove controls, reseed offsets or restore selected operational records. Prefer a compatible forward fix. Render Free can delay scheduled delivery; quotas remain provider-dependent. Research-only recovery cannot reconstruct operational delivery/budget guarantees.
 
 Help & Guide, Privacy and Design System are updated. Publication does not authorize another SSE experiment, Push activation, automatic deletion, additional real acceptance emails or unrelated changes.
+
+## Publication CI correction
+
+The first backend verify job passed build/lint and stopped at formatting in eleven historical Feature 6 Markdown reports. Only those reports were formatted and checked; recorded source fingerprints and measurement evidence remain preserved. The frontend verify job found five auth-interceptor fixtures lacking the new `PresentationContext` provider. Adding the real provider to the isolated test injector made all five failed cases pass, with test-file lint/format passing. Application source and security assertions are unchanged; no successful build or accepted campaign was repeated locally. Required GitHub CI must pass on the corrected heads before merge. Help & Guide impact: none from these documentation/test-only corrections.

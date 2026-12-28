@@ -27,11 +27,11 @@ Expected additional hosting cost **$0**, conditional on confirmed remaining free
 
 One current installed Chromium-based browser, fresh owned context, no copied profile/session. Six admitted streams total, sequentially; no separate Node-control rerun and no native/relay arms. Existing Node-direct results are reference evidence only.
 
-| Client cancellation action | Quiet stream | Existing heartbeat every 15 seconds |
-| --- | --- | --- |
-| `reader.cancel()` only | One case after initial frame | One case after first heartbeat |
-| Fetch `AbortController.abort()` only | One case after initial frame | One case after first heartbeat |
-| Close the owned browser tab | One case after initial frame | One case after first heartbeat |
+| Client cancellation action           | Quiet stream                 | Existing heartbeat every 15 seconds |
+| ------------------------------------ | ---------------------------- | ----------------------------------- |
+| `reader.cancel()` only               | One case after initial frame | One case after first heartbeat      |
+| Fetch `AbortController.abort()` only | One case after initial frame | One case after first heartbeat      |
+| Close the owned browser tab          | One case after initial frame | One case after first heartbeat      |
 
 Reader-only cancellation must not also abort the fetch until after classification/cleanup. Tab closure must not install an unload/pagehide handler that explicitly aborts: measure genuine browser teardown. The controller/receipt channel remains outside the closed tab. No automatic reconnect, cancellation endpoint or extra heartbeat. Quiet fixture safety expiry remains 15 seconds; heartbeat fixture expiry remains 35 seconds. Neither forced deadline can count as a cancellation PASS.
 
@@ -50,15 +50,15 @@ The slot here is the synthetic server's authoritative in-memory admission slot, 
 
 ## Hard budgets and stopping rules
 
-| Budget | Ceiling |
-| --- | --- |
-| Admitted streams / concurrent streams | Six / one |
-| All Render HTTP requests | 60, including OPTIONS, denials, readiness, receipts and reserved stop |
-| Outbound/body reservation | 1 MiB; reserve at most 16 KiB for each of the 60 requests (960 KiB total), covering stream bodies within that reservation |
-| Per-stream/frame bytes | 16 KiB / 1 KiB |
-| Local sanitized evidence | 1 MiB total; no raw credential envelopes |
-| Controller measurements | Ten minutes maximum; expected 3-5 minutes |
-| Entire temporary enabled window | Fixed expiry, at most one hour; setup/suspension time counts toward free hours |
+| Budget                                | Ceiling                                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Admitted streams / concurrent streams | Six / one                                                                                                                 |
+| All Render HTTP requests              | 60, including OPTIONS, denials, readiness, receipts and reserved stop                                                     |
+| Outbound/body reservation             | 1 MiB; reserve at most 16 KiB for each of the 60 requests (960 KiB total), covering stream bodies within that reservation |
+| Per-stream/frame bytes                | 16 KiB / 1 KiB                                                                                                            |
+| Local sanitized evidence              | 1 MiB total; no raw credential envelopes                                                                                  |
+| Controller measurements               | Ten minutes maximum; expected 3-5 minutes                                                                                 |
+| Entire temporary enabled window       | Fixed expiry, at most one hour; setup/suspension time counts toward free hours                                            |
 
 Count actual browser preflights and server requests as well as controller requests. Bound every control response and rejected request's body. Reserve enough request capacity for final receipts and one stop before any next dispatch. At most two receipt reads per case: one targeted to establish a <=5-second upper bound and one at/after the deadline if necessary. Browser preflight caching never justifies increasing the request budget. Provider metadata/TLS/header overhead is additional to body accounting; keep 10 MiB quota headroom and stop if transfer/resource uncertainty defeats the cost bound.
 

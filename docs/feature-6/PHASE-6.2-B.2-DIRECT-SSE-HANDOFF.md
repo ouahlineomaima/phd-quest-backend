@@ -12,16 +12,16 @@ The source/package fingerprints and published experimental branch remain preserv
 
 ## Prepared identity and files
 
-| Item | Exact prepared value |
-| --- | --- |
-| Fresh run | `957ebd06-2e68-4fa1-83ee-0a3bfc1bc158` |
-| Future Render Free service | `phdq-f6-direct-api-957ebd06` |
-| Future API origin | `https://phdq-f6-direct-api-957ebd06.onrender.com` |
-| Loopback browser fixture | `http://localhost:19081`, bound only to `127.0.0.1`; occupied-port failure does not change the port |
-| Approved temporary publication branch | `experiment/f6-direct-957ebd06` |
-| Public source directory | `test/feasibility/direct-cancellation/` in the canonical backend |
-| Public fingerprint manifest | Same directory, `source.public.json` |
-| Private directory | `D:\PhD\phd-quest\phd-quest-backend\.artifacts\feature-6-direct\957ebd06\` |
+| Item                                  | Exact prepared value                                                                                |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Fresh run                             | `957ebd06-2e68-4fa1-83ee-0a3bfc1bc158`                                                              |
+| Future Render Free service            | `phdq-f6-direct-api-957ebd06`                                                                       |
+| Future API origin                     | `https://phdq-f6-direct-api-957ebd06.onrender.com`                                                  |
+| Loopback browser fixture              | `http://localhost:19081`, bound only to `127.0.0.1`; occupied-port failure does not change the port |
+| Approved temporary publication branch | `experiment/f6-direct-957ebd06`                                                                     |
+| Public source directory               | `test/feasibility/direct-cancellation/` in the canonical backend                                    |
+| Public fingerprint manifest           | Same directory, `source.public.json`                                                                |
+| Private directory                     | `D:\PhD\phd-quest\phd-quest-backend\.artifacts\feature-6-direct\957ebd06\`                          |
 
 The private directory contains `config.private.json`, `render.private.env`, `manifest.private.json` and `SETUP.private.md`. Two independent new 32-byte synthetic client/control keys are stored only in the restricted configuration/export; they were not used for local tests. ACLs permit only the current Windows owner and SYSTEM. No Pages export, third edge/proxy key, Atlas or production setting exists. Both execution gates are **false**; expiry, deployment/resource IDs and quota confirmations remain pending. The exact publication commit is pinned in the private config/manifest only after remote verification. There is **no consumed attempt or hosted ledger for this run**.
 
@@ -73,6 +73,7 @@ During final safety review, the environment guard was tightened to reject all pr
    ```
 
    **Do not run it now or to inspect setup.** It consumes a new journal before its first network request and never retries. The existing browser helper uses installed Edge/Chrome/Chromium only; missing tooling is a blocker, not download permission.
+
 8. On completion/failure, the controller closes only owned browser/context/loopback fixture and records the single stop outcome. Immediately suspend exactly `phdq-f6-direct-api-957ebd06`, even if expiry already halted the harness. Preserve receipt ledger, consumed journal, source manifest and sanitized owner logs. Separate cleanup approval is required before deleting the service or retiring keys. Never touch production or old run resources/evidence.
 
 ## Cold-start implications for future application tickets

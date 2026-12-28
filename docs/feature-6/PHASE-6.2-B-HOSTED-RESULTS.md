@@ -12,10 +12,10 @@ The final local time gate recorded **640 seconds remaining**, above the required
 
 ## Direct Render controls
 
-| Action | Result | Conservative client-action-to-confirmation upper bound | Upstream open-to-close duration |
-| --- | --- | --- | --- |
-| Reader cancellation | PASS | 3,012 ms | 291 ms |
-| Fetch abort | PASS | 2,976 ms | 114 ms |
+| Action              | Result | Conservative client-action-to-confirmation upper bound | Upstream open-to-close duration |
+| ------------------- | ------ | ------------------------------------------------------ | ------------------------------- |
+| Reader cancellation | PASS   | 3,012 ms                                               | 291 ms                          |
+| Fetch abort         | PASS   | 2,976 ms                                               | 114 ms                          |
 
 Both controls closed naturally as `client-disconnect`, without safety expiry. The upper bounds establish the five-second PASS. Open-to-close duration is a different measurement and must not be presented as cancellation latency.
 
@@ -23,14 +23,14 @@ Both controls closed naturally as `client-disconnect`, without safety expiry. Th
 
 Each value is a **FAIL lower bound after the client action**: an authoritative upstream snapshot still showed the stream open beyond five seconds. It is not the eventual cleanup time.
 
-| Arm / action | Quiet | Existing 15-second heartbeat |
-| --- | --- | --- |
-| Native / reader cancellation | FAIL > 5,108 ms | FAIL > 5,111 ms |
-| Unchanged relay / reader cancellation | FAIL > 5,114 ms | FAIL > 5,113 ms |
-| Native / fetch abort | FAIL > 5,111 ms | FAIL > 5,106 ms |
-| Unchanged relay / fetch abort | FAIL > 5,109 ms | FAIL > 5,104 ms |
-| Native / tab closure | FAIL > 5,104 ms | FAIL > 5,112 ms |
-| Unchanged relay / tab closure | FAIL > 5,108 ms | FAIL > 5,103 ms |
+| Arm / action                          | Quiet           | Existing 15-second heartbeat |
+| ------------------------------------- | --------------- | ---------------------------- |
+| Native / reader cancellation          | FAIL > 5,108 ms | FAIL > 5,111 ms              |
+| Unchanged relay / reader cancellation | FAIL > 5,114 ms | FAIL > 5,113 ms              |
+| Native / fetch abort                  | FAIL > 5,111 ms | FAIL > 5,106 ms              |
+| Unchanged relay / fetch abort         | FAIL > 5,109 ms | FAIL > 5,104 ms              |
+| Native / tab closure                  | FAIL > 5,104 ms | FAIL > 5,112 ms              |
+| Unchanged relay / tab closure         | FAIL > 5,108 ms | FAIL > 5,103 ms              |
 
 - **Quiet: six forced closures.** Fixture safety expiry caused cleanup approximately 15,001-15,008 ms after upstream open. Forced cleanup is not successful cancellation propagation.
 - **Heartbeat: six late natural closures.** After the browser received the first heartbeat and cancelled, upstream closure was recorded approximately 30,034-30,046 ms after upstream open, near the next heartbeat. No safety expiry caused those closures. This is consistent with write-associated disconnect detection, but does not establish the responsible layer or exact client-to-close latency.
@@ -46,14 +46,14 @@ Earlier owner logs showing `NODE_VERSION_MISMATCH` under Node 24.24.0 belong to 
 
 ## Consumption and shutdown
 
-| Meter | Recorded use | Approved limit |
-| --- | --- | --- |
-| Controller Render requests, including stop | 67 | 120 |
-| Controller Function requests | 13 | 60 |
-| Stream admissions | 14; at most one concurrent | 14 / one concurrent |
-| Conservative reserved body transfer | 892,928 bytes (872 KiB) | 2 MiB |
-| Controller evidence ledger | 41,657 bytes | 768 KiB |
-| Retained sanitized edge evidence | 0 bytes / 0 records | 128 KiB |
+| Meter                                      | Recorded use               | Approved limit      |
+| ------------------------------------------ | -------------------------- | ------------------- |
+| Controller Render requests, including stop | 67                         | 120                 |
+| Controller Function requests               | 13                         | 60                  |
+| Stream admissions                          | 14; at most one concurrent | 14 / one concurrent |
+| Conservative reserved body transfer        | 892,928 bytes (872 KiB)    | 2 MiB               |
+| Controller evidence ledger                 | 41,657 bytes               | 768 KiB             |
+| Retained sanitized edge evidence           | 0 bytes / 0 records        | 128 KiB             |
 
 The last timing snapshot, before final cleanup/stop, reported 65 server requests, 14 streams and 47,774 conservatively counted payload bytes. It is not a post-shutdown counter or provider billing measurement. Control-plane, tail and static-asset traffic is distinct from controller counters. Owner-recorded preflight headroom was 749 service-hours, 5,000 MiB transfer and 1,000 Function requests; no provider billing verification or exact service-hour consumption is claimed. No paid resource/upgrade was used.
 

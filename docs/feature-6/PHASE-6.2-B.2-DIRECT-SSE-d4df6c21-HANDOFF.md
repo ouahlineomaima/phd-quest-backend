@@ -24,16 +24,16 @@ Retirement is logical, not guaranteed physical erasure. It does not erase storag
 
 ## Fresh identity and package
 
-| Item | Prepared value |
-| --- | --- |
-| Run UUID | `d4df6c21-4076-49e6-ba4c-cb272ca8c1aa` |
-| Source directory | `test/feasibility/direct-cancellation-d4df6c21/` |
-| Approved publication branch | `experiment/f6-direct-d4df6c21` |
-| Proposed Render Free service | `phdq-f6-direct-api-d4df6c21` |
-| Exact API origin | `https://phdq-f6-direct-api-d4df6c21.onrender.com` |
-| Exact browser fixture origin | `http://localhost:19081`, bound only to 127.0.0.1 |
-| Node | `24.22.3` |
-| Bundle SHA-256 | `cc6abfba8c5ee3ccc1a8f80a15ac87c044adcc5206339f578df492a2b84951f4` |
+| Item                         | Prepared value                                                             |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| Run UUID                     | `d4df6c21-4076-49e6-ba4c-cb272ca8c1aa`                                     |
+| Source directory             | `test/feasibility/direct-cancellation-d4df6c21/`                           |
+| Approved publication branch  | `experiment/f6-direct-d4df6c21`                                            |
+| Proposed Render Free service | `phdq-f6-direct-api-d4df6c21`                                              |
+| Exact API origin             | `https://phdq-f6-direct-api-d4df6c21.onrender.com`                         |
+| Exact browser fixture origin | `http://localhost:19081`, bound only to 127.0.0.1                          |
+| Node                         | `24.22.3`                                                                  |
+| Bundle SHA-256               | `cc6abfba8c5ee3ccc1a8f80a15ac87c044adcc5206339f578df492a2b84951f4`         |
 | Restricted private directory | `D:\PhD\phd-quest\phd-quest-backend\.artifacts\feature-6-direct\d4df6c21\` |
 
 The private directory contains `config.private.json`, `render.private.env`, `manifest.private.json`, `SETUP.private.md`, a preservation snapshot and validation receipt. Local deployment preparation additionally provides protected `initialize-expiry.private.ps1` and the consolidated owner checklist in `SETUP.private.md`; neither belongs in Git. Two independent fresh 32-byte client/control credentials exist only in protected configuration/export and differ from retired credentials. Permissions allow only the current Windows owner and SYSTEM. Both gates remain false. Publication commit is pinned after verification; resource/deployment IDs and current quota confirmations require the owner. Expiry stays blank until the owner runs the one-time initializer immediately before deployment. No attempt/hosted ledger exists.

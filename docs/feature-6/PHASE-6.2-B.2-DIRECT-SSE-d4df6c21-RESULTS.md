@@ -8,16 +8,16 @@
 
 The retained sanitized diagnostic reports:
 
-| Field | Observed value |
-| --- | --- |
-| Controller / expected server request count | 1 / 1 |
-| Actual server request count at readiness | 3 |
-| Bearer-denied / unexpected counters | 2 / 2 |
-| Preflights / origin denials | 0 / 0 |
-| Streams / active slots | 0 / 0 |
-| Enabled / halted | true / false |
-| Server reserved body bytes | 49,152 |
-| Server body bytes before the current readiness response | 48 |
+| Field                                                   | Observed value |
+| ------------------------------------------------------- | -------------- |
+| Controller / expected server request count              | 1 / 1          |
+| Actual server request count at readiness                | 3              |
+| Bearer-denied / unexpected counters                     | 2 / 2          |
+| Preflights / origin denials                             | 0 / 0          |
+| Streams / active slots                                  | 0 / 0          |
+| Enabled / halted                                        | true / false   |
+| Server reserved body bytes                              | 49,152         |
+| Server body bytes before the current readiness response | 48             |
 
 Exactly three predicates failed: **`requests.withinReservation`**, **`requests.expected`**, **`unexpected.zero`**. Readiness was request three, not the sole reserved first request. The server was enabled and not halted; request and byte ceilings were not exhausted at this snapshot.
 
@@ -36,25 +36,25 @@ The guard behaved as specified: no baseline subtraction, counter reset, unexpect
 
 ## Matrix and budgets
 
-| Action | Quiet | Existing 15-second heartbeat | Timing bounds |
-| --- | --- | --- | --- |
-| Reader cancellation | NOT EXECUTED | NOT EXECUTED | None |
-| Fetch abort | NOT EXECUTED | NOT EXECUTED | None |
-| Genuine tab closure | NOT EXECUTED | NOT EXECUTED | None |
+| Action              | Quiet        | Existing 15-second heartbeat | Timing bounds |
+| ------------------- | ------------ | ---------------------------- | ------------- |
+| Reader cancellation | NOT EXECUTED | NOT EXECUTED                 | None          |
+| Fetch abort         | NOT EXECUTED | NOT EXECUTED                 | None          |
+| Genuine tab closure | NOT EXECUTED | NOT EXECUTED                 | None          |
 
 Hosted preflight/exposed-header checks, missing-bearer and wrong-origin probes: **NOT EXECUTED**. Neither browser nor loopback fixture was started. The two earlier bearer denials are unsolicited traffic evidence, not results of the planned admission probes.
 
-| Budget/evidence | Recorded result |
-| --- | --- |
-| Controller HTTP requests / stream admissions | 1 / 0 |
-| Authoritative server snapshot / ceiling | 3 requests / 60 |
-| Controller body reservation / ceiling | 16,384 bytes / 1 MiB |
-| Server body reservation at rejection / ceiling | 49,152 bytes / 1 MiB |
-| Readiness response body | Bounded to 4,096 bytes; exact size not retained |
-| Sanitized ledger / ceiling | 1,145 bytes / 1 MiB |
-| Rejection records | One, 534 bytes / 2 KiB |
-| Measurement watchdog | Not reached; early readiness stop |
-| Final provider/server totals after response | Not observed |
+| Budget/evidence                                | Recorded result                                 |
+| ---------------------------------------------- | ----------------------------------------------- |
+| Controller HTTP requests / stream admissions   | 1 / 0                                           |
+| Authoritative server snapshot / ceiling        | 3 requests / 60                                 |
+| Controller body reservation / ceiling          | 16,384 bytes / 1 MiB                            |
+| Server body reservation at rejection / ceiling | 49,152 bytes / 1 MiB                            |
+| Readiness response body                        | Bounded to 4,096 bytes; exact size not retained |
+| Sanitized ledger / ceiling                     | 1,145 bytes / 1 MiB                             |
+| Rejection records                              | One, 534 bytes / 2 KiB                          |
+| Measurement watchdog                           | Not reached; early readiness stop               |
+| Final provider/server totals after response    | Not observed                                    |
 
 Captured counters show no ceiling exhaustion. They do not certify all later external traffic or provider billing. No Cloudflare, Atlas, production or research endpoint was contacted. Fixed expiry, heartbeat, conservative five-second natural-cleanup criterion and six-case stopping rules remain unchanged.
 

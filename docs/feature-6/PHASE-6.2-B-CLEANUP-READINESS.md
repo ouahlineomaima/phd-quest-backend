@@ -6,11 +6,11 @@
 
 Only the three experiment-specific keys (`clientKey`, `edgeKey`, `controlKey`) were logically retired. Their usable values were replaced in place with `[RETIRED_EXPERIMENT_KEY]`; fields, environment variable names, file structure and non-secret configuration metadata remain intact.
 
-| Local file under `.artifacts/feature-6-cancellation/3fe78c78/` | Intentional redactions |
-| --- | --- |
-| `config.private.json` | Client, edge and control key values |
-| `pages.private.env` | Client and edge key values |
-| `render.private.env` | Edge and control key values |
+| Local file under `.artifacts/feature-6-cancellation/3fe78c78/` | Intentional redactions              |
+| -------------------------------------------------------------- | ----------------------------------- |
+| `config.private.json`                                          | Client, edge and control key values |
+| `pages.private.env`                                            | Client and edge key values          |
+| `render.private.env`                                           | Edge and control key values         |
 
 Execution approval stays false. The private manifest records owner-confirmed resource deletion and final cleanup status while preserving historical identities. The separate restricted `credential-retirement.private.json` records before/after whole-file hashes for the three credential files and manifest, without retaining key values. Original hashes in `cleanup-readiness.private.json` remain untouched: intentional redactions do not revise or invalidate the original measurement ledger hash.
 
@@ -35,17 +35,17 @@ Logical retirement does not securely erase storage sectors or retract earlier ed
 
 ## Exact resources deleted - owner-confirmed
 
-| Provider | Temporary identity |
-| --- | --- |
-| Render service | `phdq-f6-62b-cancel-api-3fe78c78` |
-| Render service ID | `srv-dco16kl9fdbs73fbgirg` |
-| Render hostname | `phdq-f6-62b-cancel-api-3fe78c78.onrender.com` |
-| Cloudflare Pages project | `phdq-f6-62b-cancel-3fe78c78` |
-| Pages project ID | `c998d471-dff6-46c3-ace8-220a1f2504fc` |
-| Pages hostname | `phdq-f6-62b-cancel-3fe78c78.pages.dev` |
-| Current Pages deployment | `49ae3051-dc49-4aea-965f-719068973198` |
-| Superseded Pages deployment | `ec084e96-ebcb-483c-8037-7b3659686270` |
-| Pages branch label | `experiment` |
+| Provider                    | Temporary identity                             |
+| --------------------------- | ---------------------------------------------- |
+| Render service              | `phdq-f6-62b-cancel-api-3fe78c78`              |
+| Render service ID           | `srv-dco16kl9fdbs73fbgirg`                     |
+| Render hostname             | `phdq-f6-62b-cancel-api-3fe78c78.onrender.com` |
+| Cloudflare Pages project    | `phdq-f6-62b-cancel-3fe78c78`                  |
+| Pages project ID            | `c998d471-dff6-46c3-ace8-220a1f2504fc`         |
+| Pages hostname              | `phdq-f6-62b-cancel-3fe78c78.pages.dev`        |
+| Current Pages deployment    | `49ae3051-dc49-4aea-965f-719068973198`         |
+| Superseded Pages deployment | `ec084e96-ebcb-483c-8037-7b3659686270`         |
+| Pages branch label          | `experiment`                                   |
 
 These identities come from preserved local control-plane/owner records, not a new provider inventory. The current Render dashboard deployment ID was unavailable and owner-waived during execution; do not substitute the Pages deployment ID. Identify Render by the exact service ID above. This experiment has no Atlas resource to delete.
 

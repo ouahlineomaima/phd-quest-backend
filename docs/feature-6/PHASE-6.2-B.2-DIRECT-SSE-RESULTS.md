@@ -24,26 +24,26 @@ The owner supplied two sanitized startup records: disabled boot `a63a1e8d-d2e0-4
 
 ## Cancellation and CORS results
 
-| Browser action | Quiet | 15-second heartbeat | Timing bounds |
-| --- | --- | --- | --- |
-| Reader cancellation | NOT EXECUTED | NOT EXECUTED | None |
-| Fetch abort | NOT EXECUTED | NOT EXECUTED | None |
-| Tab closure | NOT EXECUTED | NOT EXECUTED | None |
+| Browser action      | Quiet        | 15-second heartbeat | Timing bounds |
+| ------------------- | ------------ | ------------------- | ------------- |
+| Reader cancellation | NOT EXECUTED | NOT EXECUTED        | None          |
+| Fetch abort         | NOT EXECUTED | NOT EXECUTED        | None          |
+| Tab closure         | NOT EXECUTED | NOT EXECUTED        | None          |
 
 Hosted CORS/exposed headers, wrong-origin and missing-bearer admission probes: **NOT EXECUTED**. No slot-release or natural/forced cancellation measurement occurred. Prior eight local harness checks remain accepted local evidence only; they do not supply a hosted PASS. The five-second criterion and original matrix are unchanged.
 
 ## Budgets and shutdown
 
-| Item | Recorded result |
-| --- | --- |
-| Controller-initiated HTTP requests | One, against the temporary Render `/ready` only |
-| Controller stream admissions | Zero of six; no browser or fixture started |
-| Controller body reservation | 16,384 bytes of 1 MiB |
-| Accepted readiness body size | Bounded by 4,096 bytes; exact size not retained |
-| Sanitized controller ledger | 611 bytes of 1 MiB |
-| Authoritative server request/transfer totals | Unavailable; rejected counters were not saved |
-| Measurement watchdog | Not reached; early readiness failure |
-| Boot-bound stop | NOT ATTEMPTED - no verified boot identity |
+| Item                                         | Recorded result                                 |
+| -------------------------------------------- | ----------------------------------------------- |
+| Controller-initiated HTTP requests           | One, against the temporary Render `/ready` only |
+| Controller stream admissions                 | Zero of six; no browser or fixture started      |
+| Controller body reservation                  | 16,384 bytes of 1 MiB                           |
+| Accepted readiness body size                 | Bounded by 4,096 bytes; exact size not retained |
+| Sanitized controller ledger                  | 611 bytes of 1 MiB                              |
+| Authoritative server request/transfer totals | Unavailable; rejected counters were not saved   |
+| Measurement watchdog                         | Not reached; early readiness failure            |
+| Boot-bound stop                              | NOT ATTEMPTED - no verified boot identity       |
 
 Do not certify the server-wide 60-request budget or provider billing from the controller's single reservation: unknown existing traffic/counters are exactly why readiness stopped. No database, Cloudflare or production request occurred.
 
