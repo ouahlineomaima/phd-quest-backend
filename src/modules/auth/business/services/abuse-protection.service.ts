@@ -9,7 +9,11 @@ export function utcDay(now: Date) {
   const id = now.toISOString().slice(0, 10);
   return { id, end: new Date(Date.parse(id) + DAY_MS) };
 }
-export function emailMonth(now: Date, startDay: number) {
+export function emailMonth(now: Date, startDay: number, resetTime = '00:00:00.000') {
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{3}$/.test(resetTime))
+    throw Error('Invalid UTC email reset time');
+  const [hour, minute, seconds] = resetTime.split(':'),
+    [second, millis] = seconds.split('.');
   const start = (offset: number) => {
     const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
     date.setUTCDate(
@@ -18,10 +22,12 @@ export function emailMonth(now: Date, startDay: number) {
         new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate(),
       ),
     );
+    date.setUTCHours(Number(hour), Number(minute), Number(second), Number(millis));
     return date;
   };
   const offset = now < start(0) ? -1 : 0;
-  return { id: start(offset).toISOString().slice(0, 10), end: start(offset + 1) };
+  const stamp = start(offset).toISOString();
+  return { id: resetTime === '00:00:00.000' ? stamp.slice(0, 10) : stamp, end: start(offset + 1) };
 }
 export class SecurityLimit extends HttpException {
   constructor(

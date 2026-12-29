@@ -3,6 +3,7 @@ import { mongo, Types } from 'mongoose';
 import type { ResearchContext } from './research-scope';
 import { missingResearchScope, requireResearchScope } from './research-scope';
 import { ForbiddenException } from '@nestjs/common';
+import { beginCommitScope, finishCommitScope } from './transaction-commit';
 export async function applicationWrite<T>(
   connection: Connection,
   work: (session: ClientSession) => Promise<T>,
@@ -13,9 +14,12 @@ export async function applicationWrite<T>(
   requireResearchScope(research);
   if (!authorize) throw new ForbiddenException('Transactional research authorization is required.');
   for (let attempt = 0; ; attempt++) {
+    let transaction: ClientSession | undefined;
     try {
-      return await connection.transaction(
+      const result = await connection.transaction(
         async (session) => {
+          transaction = session;
+          beginCommitScope(session);
           await authorize(session);
           await connection
             .collection<{ workspaceId: Types.ObjectId; revision: number }>('_application_control')
@@ -28,7 +32,10 @@ export async function applicationWrite<T>(
         },
         { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, ...options },
       );
+      if (transaction) finishCommitScope(transaction, true);
+      return result;
     } catch (error) {
+      if (transaction) finishCommitScope(transaction, false);
       if (
         attempt < 2 &&
         error instanceof mongo.MongoServerError &&

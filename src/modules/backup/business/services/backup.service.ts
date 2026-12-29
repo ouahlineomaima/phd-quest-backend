@@ -178,6 +178,29 @@ export class BackupService {
           );
         await freezeRestoredCompetitionWork(this.connection, session, research, this.clock.now());
         await this.repository.replace(prepared, session, research);
+        // Never replay pre-restore prompts against replacement research data.
+        await this.connection
+          .collection('notification_reminders')
+          .updateMany(
+            { workspaceId: research.workspaceId, state: { $in: ['pending', 'processing'] } },
+            { $set: { state: 'obsolete', leaseToken: null, leaseUntil: null } },
+            { session },
+          );
+        await this.connection
+          .collection('notification_outbox')
+          .updateMany(
+            { workspaceId: research.workspaceId, state: { $in: ['pending', 'processing'] } },
+            { $set: { state: 'obsolete', leaseToken: null, leaseUntil: null } },
+            { session },
+          );
+        await this.connection.collection('notifications').updateMany(
+          {
+            workspaceId: research.workspaceId,
+            type: { $in: ['research-ready', 'research-reminder'] },
+          },
+          { $set: { obsoleteAt: this.clock.now() } },
+          { session },
+        );
         await this.initialization.mark(this.clock.now(), 'restore', session, research);
         return {
           restored: true,

@@ -104,6 +104,7 @@ export class AuthApplicationModule {
         AuthTokens,
         AuthRateLimit,
         AuthCookies,
+        AuthEvents,
         EMAIL_DELIVERY,
         PendingAccountCleanup,
         AbuseProtection,
@@ -206,7 +207,7 @@ export async function createAuthApplication(
   app.enableCors({
     origin: options.origins.slice(),
     credentials: true,
-    allowedHeaders: ['Content-Type', 'X-PhDQ-Auth', 'X-CSRF-Token', 'If-Match'],
+    allowedHeaders: ['Content-Type', 'X-PhDQ-Auth', 'X-CSRF-Token', 'If-Match', 'Last-Event-ID'],
     methods: ['GET', 'POST', 'OPTIONS', 'PATCH', 'DELETE'],
   });
   return app;

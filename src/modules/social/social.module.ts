@@ -11,6 +11,13 @@ import { CompetitionsController } from '../competitions/api/controllers/competit
 import { NotificationsService } from '../notifications/business/services/notifications.service';
 import { NotificationDeliveryService } from '../notifications/business/services/notification-delivery.service';
 import { NotificationsController } from '../notifications/api/controllers/notifications.controller';
+import { NotificationPreferencesService } from '../notifications/business/services/notification-preferences.service';
+import { RemindersService } from '../notifications/business/services/reminders.service';
+import {
+  PushDeliveryService,
+  PUSH_SENDER,
+  defaultPushSender,
+} from '../notifications/business/services/push-delivery.service';
 @Module({
   imports: [WorkspacesModule, ResearchPersistenceModule],
   controllers: [FriendsController, CompetitionsController, NotificationsController],
@@ -22,6 +29,10 @@ import { NotificationsController } from '../notifications/api/controllers/notifi
     CompetitionsService,
     NotificationsService,
     NotificationDeliveryService,
+    NotificationPreferencesService,
+    RemindersService,
+    PushDeliveryService,
+    { provide: PUSH_SENDER, useValue: defaultPushSender },
   ],
 })
 export class SocialModule {}

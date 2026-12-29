@@ -24,7 +24,9 @@
     "planning",
     "browser-planning",
     "unified-goals",
-    "browser-unified-goals"
+    "browser-unified-goals",
+    "realtime",
+    "notifications"
   ],
   "groups": {
     "unit": {
@@ -38,7 +40,9 @@
         "test/contracts/*.test.cjs",
         "test/stage3/diagnostics.test.cjs",
         "test/stage4/*.test.cjs",
-        "test/focus/*.test.cjs"
+        "test/focus/*.test.cjs",
+        "test/realtime/unit.test.cjs",
+        "test/notifications/*.test.cjs"
       ]
     },
     "integration": {
@@ -53,7 +57,9 @@
         "test/stage4/*.integration.cjs",
         "test/focus/*.integration.cjs",
         "test/plans/planning.integration.cjs",
-        "test/plans/unified-goals.integration.cjs"
+        "test/plans/unified-goals.integration.cjs",
+        "test/realtime/foundation.integration.cjs",
+        "test/notifications/*.integration.cjs"
       ],
       "commands": [
         ["test/focus/focus.check.cjs"],
@@ -154,6 +160,19 @@
     },
     "browser-unified-goals": {
       "commands": [["test/plans/unified-goals.browser.cjs"]]
+    },
+    "realtime": {
+      "tests": ["test/realtime/foundation.integration.cjs"]
+    },
+    "notifications": {
+      "tests": [
+        "test/notifications/feature6.test.cjs",
+        "test/notifications/feature6.integration.cjs",
+        "test/notifications/delivery.integration.cjs",
+        "test/notifications/reminder-settings.test.cjs",
+        "test/notifications/reminder-settings.integration.cjs",
+        "test/notifications/manual-corrections.integration.cjs"
+      ]
     }
   },
   "frontendBuild": "../../phd-quest-frontend/dist/phd-quest/browser/index.html"

@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { isEmail } from 'class-validator';
 import { securitySettings } from './security-settings';
+import { notificationSettings } from '../modules/notifications/business/services/notification-settings';
+import type { NotificationOptions } from '../modules/notifications/business/services/notification-settings';
 import type { SecurityOptions } from './security-settings';
+import { realtimeSettings } from '../modules/realtime/business/services/realtime-settings';
+import type { RealtimeOptions } from '../modules/realtime/business/services/realtime-settings';
 
 export const DAY = 86400000;
 export const SESSION_IDLE = 7 * DAY;
@@ -31,6 +35,8 @@ export const RATE_DEFAULTS = {
 } as const;
 export type RateAction = keyof typeof RATE_DEFAULTS;
 export interface AuthOptions {
+  notifications: NotificationOptions;
+  realtime: RealtimeOptions;
   security: SecurityOptions;
   mode: AuthMode;
   uri: string;
@@ -335,6 +341,8 @@ export function validateAuthEnvironment(env: Record<string, unknown>): AuthOptio
     }),
   ) as AuthOptions['rateLimits'];
   return {
+    notifications: notificationSettings(env),
+    realtime: realtimeSettings(env),
     security: securitySettings(env, String(mode), origin.origin),
     mode: mode as AuthMode,
     uri: setting(env.AUTH_MONGODB_URI),

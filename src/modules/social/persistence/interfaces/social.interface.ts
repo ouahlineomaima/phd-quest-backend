@@ -64,6 +64,18 @@ export interface CompetitionMember {
   final?: { score: number; rank: number | null; winner: boolean; eligible: boolean };
 }
 export interface SocialNotification {
+  originTab?: string;
+  originSession?: string;
+  positive?: boolean;
+  workspaceId?: string;
+  category?: 'social' | 'readiness' | 'milestones' | 'reminders';
+  route?: string;
+  sourceKey?: string;
+  expiresAt?: Date;
+  presentedAt?: Date;
+  obsoleteAt?: Date;
+  reminderKind?: 'tasks' | 'streak' | 'goals' | 'weekly' | 'meetings' | 'competitions';
+  inAppVisible?: boolean;
   _id: string;
   recipient: string;
   actor: string;
@@ -84,6 +96,10 @@ export interface SocialNotification {
   celebratedAt?: Date;
 }
 export interface NotificationJob {
+  reminderKind?: SocialNotification['reminderKind'];
+  workspaceId?: string;
+  channel?: 'email' | 'push';
+  pushDelivered?: string[];
   _id: string;
   notificationId: string;
   state: 'pending' | 'processing' | 'delivered' | 'failed' | 'obsolete';

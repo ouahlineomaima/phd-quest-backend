@@ -9,6 +9,8 @@ import {
   Matches,
   ValidateIf,
   IsISO8601,
+  IsArray,
+  ArrayMaxSize,
 } from 'class-validator';
 import { METRICS } from '../../persistence/enums/social.enums';
 import type { SocialMetric } from '../../persistence/enums/social.enums';
@@ -54,6 +56,7 @@ export class LeaderboardQuery extends SocialPage {
   @IsIn(METRICS) metric: SocialMetric = 'xp';
 }
 export class NotificationQuery extends SocialPage {
+  @IsIn(['all', 'social', 'readiness', 'milestones', 'reminders']) category = 'all';
   @IsIn(['all', 'unread']) status: 'all' | 'unread' = 'all';
   @ValidateIf((_o, v) => v !== undefined)
   @IsISO8601({ strict: true })
@@ -67,5 +70,9 @@ export class ReadNotificationDto {
   @IsIn(['read', 'unread']) state!: 'read' | 'unread';
 }
 export class VictoryClaimDto {
+  @IsISO8601({ strict: true }) @MaxLength(40) since!: string;
+}
+export class PresentationClaimDto {
+  @IsArray() @ArrayMaxSize(20) @Matches(/^[a-f0-9]{64}$/, { each: true }) ids!: string[];
   @IsISO8601({ strict: true }) @MaxLength(40) since!: string;
 }
