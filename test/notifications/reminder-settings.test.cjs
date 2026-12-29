@@ -9,7 +9,7 @@ const {
   reminderQuiet,
   scheduledTime,
   reminderPolicyVersion,
-} = require('../../dist-auth/modules/notifications/business/services/notification-policy');
+} = require('../../dist/modules/notifications/business/services/notification-policy');
 test('clarified defaults and strict bounded reminder settings', () => {
   const s = defaultReminderSettings('UTC');
   assert.equal(s.rules.tasks.time, '18:00');

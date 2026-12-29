@@ -7,13 +7,13 @@ const {
   quiet,
   scheduledHour,
   pushEndpoint,
-} = require('../../dist-auth/modules/notifications/business/services/notification-policy');
+} = require('../../dist/modules/notifications/business/services/notification-policy');
 const {
   notificationSettings,
-} = require('../../dist-auth/modules/notifications/business/services/notification-settings');
+} = require('../../dist/modules/notifications/business/services/notification-settings');
 const {
   noticeObservedWrite,
-} = require('../../dist-auth/modules/notifications/business/services/research-notifications');
+} = require('../../dist/modules/notifications/business/services/research-notifications');
 test('independent channel defaults and strict explicit-save preference validation', () => {
   const p = defaultPreferences('u', 'w');
   for (const c of Object.values(p.categories))
@@ -83,7 +83,7 @@ test('standard Web Push encryption uses bounded transport and sanitized provider
   const { createECDH, randomBytes } = require('node:crypto'),
     {
       defaultPushSender,
-    } = require('../../dist-auth/modules/notifications/business/services/push-delivery.service');
+    } = require('../../dist/modules/notifications/business/services/push-delivery.service');
   const vapid = sender.generateVAPIDKeys(),
     point = createECDH('prime256v1');
   point.generateKeys();
