@@ -1,32 +1,54 @@
-# Feature 6 production release record
+# Feature 6 - closed on owner acceptance
 
-Owner local/manual acceptance, the 12 final targeted budgeting/release cases, builds, scoped quality and the one received real email are accepted. The final three-channel label refinement passed its frontend build/lint/format. Production release and eventual optional-email activation are authorized; production acceptance is still pending.
+**29 December 2026:** the owner confirms production deployment and feasible non-destructive production smoke acceptance. Local functional/manual acceptance remains the primary evidence for scenarios requiring synthetic research activity. Feature 6 is closed on that acceptance; no known functional release blocker is reported.
 
-## Publication scope
+## Release revisions and publication
 
-Publish accepted notification/reminder/celebration/Desktop/email implementation, shared UI, documentation and regressions. Retain the disabled realtime foundation and its evidence; SSE remains suspended indefinitely and direct SSE remains UNVERIFIED. Web Push stays hidden and disabled, with its dormant implementation retained. Standalone feasibility harnesses, private configurations, credentials, datasets, runtime files and measurement artifacts are excluded. Historical experiment branches and local evidence remain untouched.
+| Repository | Accepted main source                       | Production release revision                | PR                                                                |
+| ---------- | ------------------------------------------ | ------------------------------------------ | ----------------------------------------------------------------- |
+| Backend    | `0663ed22286006cd3031bea3457f66db28ab3ad9` | `d8952ca8a7febd01a6607eaa4dc2b538adf76b70` | [#7](https://github.com/ouahlineomaima/phd-quest-backend/pull/7)  |
+| Frontend   | `d137e2b3efe06d27d609051d0ede3d67e750f010` | `143001c84eb4f93876c30167dcbb32992a8aede1` | [#9](https://github.com/ouahlineomaima/phd-quest-frontend/pull/9) |
 
-Production ancestry was fetched and integrated by fast-forward only: production trees exactly matched the accepted main trees. Rollback reference **before this release**: backend production branch `03fceb1e6b1464d8b6c4325915fbaeceed1bd1d1`, frontend production branch `77da9be34bc857bbf917b13a4710267a09016d1d`. These are verified branch references; actual hosted revisions must be confirmed by the owner/deployment records before deployment.
+Production Git refs/merge ancestry were read and verified. Both contain the accepted source, with no application-tree differences. Backend PR merged at 2026-12-29T01:51:20Z; frontend PR merged at 01:57:12Z. Required push/PR CI passed on both accepted main heads. Hosted deployment is **owner-confirmed**; final Render/Pages deployment IDs and the exact provider-reported live hashes were not supplied or independently queried. The table records verified release revisions, not independent provider attestation.
 
-## Deployment gate
+Previous release references: backend `03fceb1e6b1464d8b6c4325915fbaeceed1bd1d1`, frontend `77da9be34bc857bbf917b13a4710267a09016d1d`. These are historical references, not permission to downgrade an email sender after rolling initialization.
 
-Follow [exact configuration, cutover, recovery and smoke instructions](RELEASE-READINESS.md). Backend PR first; hold the frontend PR until compatible backend checks pass. Keep automatic notification email, migration approval, Push and realtime false and automatic cleanup disabled initially. Preserve actual limits, offsets, secrets and database identity. Exclude all old-version senders before setting migration approval true. The ordinary budget path must initialize conservatively before any provider send; never force a send to seed controls. Activate notification email only after the preceding safeguards, with security enforcement and saved opt-in intact.
+## Evidence and actual production coverage
 
-Existing approved backup coverage is limited to the owner-operated research export; it does not preserve credentials, security controls/counters, receipts or the notification outbox. Historical migration artifacts are not current production backups. Full operational backup tooling remains deferred and must not be improvised from transfer tooling. Before backend deployment, record the best available fresh protected backup and its actual scope, and explicitly resolve/retain the operational recovery limitation. No production backup, database access or recovery integrity is claimed by this publication record.
+| Evidence                                                                                                                                    | Status and limit                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Production deployment and feasible non-destructive smoke                                                                                    | Owner-confirmed PASS. No individual endpoint/check result breakdown was provided; do not infer additional production tests from this summary.               |
+| State-changing research scenarios, readiness transitions, milestones, reminders, preferences, sounds/Desktop and cross-tab/account behavior | Accepted local synthetic functional/manual/browser evidence; not repeated against real production research.                                                 |
+| Rolling budgets, conservative migration, reserves/concurrency, restart/idempotency, quota/ambiguity and disabled delivery                   | 12 targeted local results PASS; production counter/marker contents were not inspected.                                                                      |
+| Real notification email                                                                                                                     | Previously received and owner-accepted through the isolated controlled adapter attempt; not a new production delivery test. No repeat send.                 |
+| Builds/quality and publication CI                                                                                                           | Accepted builds and scoped quality reused. CI corrections changed Markdown formatting and test setup/imports only; application/security behavior unchanged. |
 
-## Current execution status
+No production research mutation, destructive test, forced budget initialization, extra send, deployment or new test campaign was performed for closure. Production isolation and exactly-once claims rely on the accepted local regression evidence, not newly exercised production mutations. Read/unread changes and preference saves are state changes and were not repeated merely to close this release.
 
-- Local functional/manual acceptance: complete; no repeated local campaign.
-- Outgoing scope/secret review and main-to-production PR/CI: publication in progress; exact hashes/PR/check results are recorded by the release operator.
-- Hosted deployment revisions, recovery precautions, rolling marker and automatic-email activation: not yet verified.
-- Production smoke and final production closure: pending; no unnecessary real email or research mutation.
+## Rolling cutover and automatic email: recorded status
 
-Frontend rollback may retain the compatible backend. After rolling initialization, do not downgrade an email-sending backend, remove controls, reseed offsets or restore selected operational records. Prefer a compatible forward fix. Render Free can delay scheduled delivery; quotas remain provider-dependent. Research-only recovery cannot reconstruct operational delivery/budget guarantees.
+The approved policy retains UTC daily caps, authentication reserves, atomic reservations, durable receipts/idempotency, conservative legacy usage/offset carry and provider cooldowns. Continuing operation needs no provider reset timestamp synchronization.
 
-Help & Guide, Privacy and Design System are updated. Publication does not authorize another SSE experiment, Push activation, automatic deletion, additional real acceptance emails or unrelated changes.
+- Initial staging flags were explicitly owner-confirmed: notification email, rolling migration approval, Push and realtime false; cleanup disabled; other settings/caps/offsets/secrets preserved. Render service: `srv-dc7ujvmq1p3s73eoe06g`; auto-deploy was off at handoff.
+- Owner authorized backend-first release and eventual activation. The instructed final update sets `AUTH_EMAIL_ROLLING_MIGRATION_APPROVED=true` and `NOTIFICATIONS_EMAIL_ENABLED=true` together after old-sender exclusion. The guard must initialize the rolling policy before a provider send.
+- **Final live flag values, persisted `email-rolling-control` marker and old-instance shutdown evidence were not separately supplied.** Production cutover completion and automatic-email activation therefore remain **not independently verified / not separately confirmed in this record**. Do not label either as observed successful. Optional email may safely remain paused; no forced send or database query is required for closure. Recording a later owner configuration confirmation is an evidence completion, not a request for more acceptance tests.
 
-## Publication CI correction
+No known failed cutover or email delivery is reported. Missing operational attestations are documented evidence limits; local acceptance is not promoted to production verification. The [release readiness procedure](RELEASE-READINESS.md) remains the operational reference if those settings are reviewed later.
 
-The first backend verify job passed build/lint and stopped at formatting in eleven historical Feature 6 Markdown reports. Only those reports were formatted and checked; recorded source fingerprints and measurement evidence remain preserved. The frontend verify job found five auth-interceptor fixtures lacking the new `PresentationContext` provider. Adding the real provider to the isolated test injector made all five failed cases pass, with test-file lint/format passing. Application source and security assertions are unchanged; no successful build or accepted campaign was repeated locally. Required GitHub CI must pass on the corrected heads before merge. Help & Guide impact: none from these documentation/test-only corrections.
+## Recovery and accepted limitations
 
-Once formatting passed, backend CI exposed two unit-test files using `dist-auth` instead of the standard CI `dist` output. Their imports now use `dist`, matching the existing realtime/unit convention; integration files retain `dist-auth`. Preparing the previously absent normal local output was necessary to run just those failed unit files. This changes no application source or assertion and adds no build/suite requirement to CI.
+The owner provided a full-coverage `mongodump` gzip archive dated **2026-12-29T01:41:27.406+0000**. Gzip integrity passed and SHA-256/size/location are retained in the ignored local production-backup record. Full collection coverage is owner-confirmed; no isolated restore, decryption or off-host recovery was verified. Compression is not encryption. The attempted archive-permission restriction failed; permissions/content were unchanged, and the owner explicitly instructed no restriction. No further permission changes were made.
+
+This supersedes the earlier absence of a current full database archive, but does not establish an automated, encrypted, restore-tested operational backup service. That tooling remains deferred. Preserve the archive, credentials/database identity, email counters/offsets, security controls, receipts, outbox and all historical recovery artifacts. Never reset controls or restore selected operational records to regain capacity.
+
+After rolling initialization, keep a compatible backend during frontend rollback; prefer a compatible forward fix to an unsafe old sender. Render Free sleep/cold starts can delay reminders/delivery. External delivery is not guaranteed exactly once; application budgets do not guarantee provider quota availability. Conservative carry can defer mail for 32 days, or longer where coarse retained daily attribution requires it.
+
+## Deferred work and documentation
+
+Web Push remains hidden and disabled; dormant implementation and technical activation material are retained. No VAPID activation or delivery acceptance is claimed. SSE investigation is suspended indefinitely; its foundation stays disabled. Direct SSE remains **UNVERIFIED**, distinct from the measured proxied-cancellation failure. Preserve experimental branches, harnesses, consumed journals, fingerprints and historical evidence; no new experiment is authorized. Automatic cleanup/deletion remains disabled under the release policy.
+
+Help & Guide, Privacy and Design System were already updated for released channels, service availability, reminders and limits. **Closure Help & Guide impact: assessed; no additional user-facing change is needed**, because this step records acceptance/evidence only. This record, release readiness status and frontend release/backlog status are updated locally. No additional commit, push, deployment or production configuration change accompanies this documentation step.
+
+## Publication CI corrections retained
+
+Initial backend CI formatting failures affected eleven historical Markdown files; only formatting changed, with recorded SHA-256 values preserved. Five frontend auth-interceptor fixtures lacked `PresentationContext`; supplying the real provider made all five affected cases pass. Two backend unit files imported `dist-auth` instead of the standard CI `dist`; matching the normal build output made all nine affected cases pass. Final required CI was green before the owner merges. No assertion, branch protection or security check was weakened.
