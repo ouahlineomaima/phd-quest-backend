@@ -1,6 +1,6 @@
-﻿# Feature 6 final release readiness
+# Feature 6 final release readiness
 
-Owner acceptance covers notifications, reminders, readiness, celebrations, sounds and Desktop delivery. The single authorized real notification email was received successfully; reuse its protected receipt and consumed journal. No further send is needed. The owner now authorizes production publication, backend-first deployment and eventual automatic-email activation subject to the safeguards below. See [release execution status](RELEASE-CLOSURE.md); do not infer deployment or cutover success from publication authorization.
+Feature 6 is closed on the owner-confirmed 29 December 2026 production deployment and feasible non-destructive smoke acceptance. See [final closure and evidence boundaries](RELEASE-CLOSURE.md) for verified release revisions, owner-confirmed behavior, backup coverage and unconfirmed live activation details. The operational procedure below is retained for reference, not an instruction to repeat deployment or tests.
 
 ## Approved email policy
 
@@ -23,9 +23,9 @@ This is an application safeguard, **not a guarantee of provider quota availabili
 
 Production migration is default-off unless `AUTH_EMAIL_ROLLING_MIGRATION_APPROVED=true`. Set it only after all old-version senders have stopped. Once the marker exists, returning the flag to false does not reseed or disable the active policy. The first budget availability/reservation call performs the bridge before any provider call. No separate historical backfill or database reset is required. Migration may temporarily exhaust budgets, including authentication mail; existing-account password login is unaffected. Do not raise limits/reset records to avoid this deliberate hold.
 
-**Mixed old/new email senders are unsafe:** old code cannot honor the new rolling fence. Suspend/quiesce the old backend before cutover, and do not run an old binary as a parallel worker. Preserve the full security-controls collection, original budget/control rows, receipts and notification outbox together during recovery. Research-only exports do not cover these records; previously accepted limited operational recovery coverage remains a release risk, and full operational backup tooling remains deferred. No database access or migration has occurred in production during this work.
+**Mixed old/new email senders are unsafe:** old code cannot honor the new rolling fence. Suspend/quiesce the old backend before cutover, and do not run an old binary as a parallel worker. Preserve the full security-controls collection, original budget/control rows, receipts and notification outbox together during recovery. Research-only exports do not cover these records. The owner subsequently supplied a full-coverage compressed database archive; integrity and remaining recovery limits are recorded in RELEASE-CLOSURE.md. Automated encrypted/restore-tested operational backup tooling remains deferred. This preparation step performed no production database access or migration.
 
-## Exact production configuration
+## Initial production staging configuration (retained reference)
 
 Backend additions:
 
@@ -54,7 +54,7 @@ Preserve `AUTH_RESEND_API_KEY`, database URI/identity, encryption/proxy/rate key
 
 Obsolete active-policy settings: `AUTH_EMAIL_MONTH_START_DAY`, `AUTH_EMAIL_MONTH_RESET_TIME_UTC`, `AUTH_EMAIL_INITIAL_MONTH_START`. They may remain valid legacy values during rollout; parsing stays backward-compatible but they no longer grant/reset monthly allocation. They may be removed after cutover without changing usage. Do not remove usage-offset amounts or old database rows. Do not configure VAPID keys. Preserve frontend realtime default-off configuration and do not enable proxy streaming.
 
-## Deployment, activation and rollback (instructions only)
+## Retained deployment, activation and rollback procedure
 
 1. Obtain separate release authorization. Review/stage only approved application/docs/tests, exclude protected artifacts, and follow main-to-production PR/CI workflow. Preserve experiment branches and evidence. Take the best available protected operational backup; explicitly retain the accepted recovery limitation if only a research export is available.
 2. Stop old backend email writers/instances during the backend-first cutover. Deploy this backend with automatic notification email, Push and realtime off, cleanup disabled and migration approval false. Startup adds the non-unique `{kind:1, until:1}` index `auth_email_rolling_window` to the existing security-controls collection; allow normal application index permissions and operational notification validators/indexes from the Feature 6 foundation. No destructive research migration/backfill.
@@ -66,7 +66,7 @@ Emergency optional-email shutdown: `NOTIFICATIONS_EMAIL_ENABLED=false`. Authenti
 
 Frontend rollback can retain the new backend. **Do not downgrade an email-sending backend after rolling initialization:** old versions ignore rolling metadata and can overspend. Keep writers stopped until a compatible forward build exists; never remove the marker, restore only selected counters, replay pending leases, or silently strip Feature 6 metadata. Restore operational data only as a coherent reviewed recovery set; research-only restoration cannot reconstruct quota or delivery guarantees.
 
-## Minimal production smoke checklist (no sends authorized here)
+## Retained smoke checklist (not a record of executed checks)
 
 - Health, existing-account login, workspace/account isolation and ordinary REST remain healthy; realtime and Push stay disabled.
 - Notification history/unread/actions and saved preferences work; email availability matches the release gate. No Push UI or subscription traffic.
@@ -88,4 +88,4 @@ Actual targeted results are recorded below. Accepted notification/reminder/celeb
 - Outgoing working-file review covers both repositories: no private Resend-key match, tracked private artifacts, or credential-pattern finding after identifying the older experiment URI as an explicit password/cluster placeholder. Existing application/experimental changes and branches remain preserved; indexes remain unstaged.
 - Sole current acceptance URL: **http://127.0.0.1:4312**, backend **http://127.0.0.1:53154**. The same saved auth-test database/configuration is resumed with memory delivery (PID 2128); application and backend health returned 200. No fixture/account regeneration or production changes.
 
-**Readiness:** implementation and targeted verification complete. Remaining owner actions are release/publication authorization, old-sender exclusion, protected operational recovery precautions, production cutover approval and optional-email activation. No provider reset synchronization or additional real email acceptance is required. Conservative holds, Render Free scheduling delay, external-provider quotas and limited operational recovery remain documented limitations. Web Push stays hidden/disabled; SSE stays suspended indefinitely. No commit, push, PR, deployment or production configuration operation was performed.
+**Historical pre-publication readiness, 28 December 2026:** implementation and targeted verification complete. Remaining owner actions are release/publication authorization, old-sender exclusion, protected operational recovery precautions, production cutover approval and optional-email activation. No provider reset synchronization or additional real email acceptance is required. Conservative holds, Render Free scheduling delay, external-provider quotas and limited operational recovery remain documented limitations. Web Push stays hidden/disabled; SSE stays suspended indefinitely. No commit, push, PR, deployment or production configuration operation was performed.
