@@ -37,6 +37,25 @@ interface PlanningGoalsContext {
   }[];
 }
 export interface GoalProjection {
+  importReview?: {
+    savedTaskGoals: { taskId: string; goals: { id: string; title: string }[] }[];
+    goals: {
+      sourceId: string;
+      title: string;
+      action: 'create' | 'reuse' | 'skip' | 'decision';
+      goalId?: string;
+    }[];
+    eligibleGoals: {
+      id: string;
+      title: string;
+      scope: GoalType;
+      weekId: string | null;
+      month: string | null;
+      status: GoalStatus;
+    }[];
+    warnings: { taskId: string; goalRef: string; message: string }[];
+    associationCount: number;
+  };
   goals: Goal[];
   changed: Goal[];
   migration: ReturnType<typeof migrateObjectives>['report'];
@@ -104,13 +123,21 @@ export class PlanningGoalsService {
     }
     const goals = migration.goals,
       aliases = new Map<string, string>();
-    const create = (input: PlanningGoalDto, index: number, defaultWeek?: string) => {
-      const id = planningDigest([
-        research.workspaceId,
-        'planning-goal',
-        command.requestId,
-        input.draftId ?? index,
-      ]).slice(0, 24);
+    let importReview: GoalProjection['importReview'];
+    const create = (
+      input: PlanningGoalDto,
+      index: number,
+      defaultWeek?: string,
+      stableId?: string,
+    ) => {
+      const id =
+        stableId ??
+        planningDigest([
+          research.workspaceId,
+          'planning-goal',
+          command.requestId,
+          input.draftId ?? index,
+        ]).slice(0, 24);
       if (goals.some((goal) => goal.id === id))
         throw new ConflictException('This goal creation was already saved. Start a fresh draft.');
       const scope = input.scope ?? (defaultWeek ? GoalType.Weekly : GoalType.Research);
@@ -143,6 +170,170 @@ export class PlanningGoalsService {
     (command.plan?.goals ?? []).forEach((input, index) =>
       create(input, index, [...context.plans.values()][0]?.weekId),
     );
+    if (
+      command.kind === 'import' &&
+      command.importedPlan?.schemaVersion === 2 &&
+      command.importMode !== 'metadata'
+    ) {
+      const input = command.importedPlan;
+      const plan = context.plans.get(input.weekId)!;
+      const choices = command.importGoalResolutions ?? [];
+      const declarations = input.goals ?? [];
+      if (
+        new Set(choices.map((choice) => choice.sourceId)).size !== choices.length ||
+        choices.some(
+          (choice) =>
+            !declarations.some((goal) => goal.id === choice.sourceId) ||
+            (choice.action === 'reuse') !== !!choice.goalId,
+        )
+      )
+        throw new BadRequestException(
+          'Choose one valid resolution per declared goal. Only reuse accepts a saved goal ID.',
+        );
+      const eligible = goals.filter(
+        (goal) =>
+          goal.status !== GoalStatus.Archived &&
+          (goalContainsDate(goal, input.startDate) || goalContainsDate(goal, input.endDate)),
+      );
+      importReview = {
+        savedTaskGoals: input.tasks.map((task) => ({
+          taskId: task.id,
+          goals: goals
+            .filter((goal) => goal.linkedTaskIds?.includes(input.weekId + ':' + task.id))
+            .map(({ id, title }) => ({ id, title })),
+        })),
+        goals: [],
+        warnings: [],
+        associationCount: 0,
+        eligibleGoals: eligible.map(({ id, title, scope, weekId, month, status }) => ({
+          id,
+          title,
+          scope: scope ?? GoalType.Research,
+          weekId: weekId ?? null,
+          month: month ?? null,
+          status,
+        })),
+      };
+      const mappings = (plan.importedGoalMappings ??= []);
+      const resolved = new Map<string, string>();
+      for (const [index, declaration] of declarations.entries()) {
+        const binding = mappings.find((row) => row.sourceId === declaration.id);
+        const choice = choices.find((row) => row.sourceId === declaration.id);
+        if (choice?.action === 'skip') {
+          importReview.goals.push({
+            sourceId: declaration.id,
+            title: declaration.title,
+            action: 'skip',
+          });
+          continue;
+        }
+        if (binding) {
+          if (choice && (choice.action === 'create' || choice.goalId !== binding.goalId)) {
+            context.issues.push({
+              code: 'IMPORT_GOAL_IDENTITY',
+              id: 'import-goal:' + declaration.id,
+              message:
+                'This file-local ID is already bound. Reuse its saved identity or skip it; use a new file-local ID for a different goal.',
+            });
+            continue;
+          }
+          if (!binding.goalId || !eligible.some((goal) => goal.id === binding.goalId)) {
+            context.issues.push({
+              code: 'IMPORT_GOAL_INELIGIBLE',
+              id: 'import-goal:' + declaration.id,
+              message:
+                'The saved goal is no longer eligible. Skip this declaration or adjust the goal separately.',
+            });
+            continue;
+          }
+          resolved.set(declaration.id, binding.goalId);
+          importReview.goals.push({
+            sourceId: declaration.id,
+            title: declaration.title,
+            action: 'reuse',
+            goalId: binding.goalId,
+          });
+          continue;
+        }
+        if (
+          !choice &&
+          (goals.some(
+            (goal) =>
+              goal.title.trim().toLocaleLowerCase() ===
+              declaration.title.trim().toLocaleLowerCase(),
+          ) ||
+            declarations.some(
+              (goal, other) =>
+                other !== index &&
+                goal.title.toLocaleLowerCase() === declaration.title.toLocaleLowerCase(),
+            ))
+        ) {
+          context.issues.push({
+            code: 'IMPORT_GOAL_DECISION',
+            id: 'import-goal:' + declaration.id,
+            message:
+              'A goal has this title. Explicitly create a separate goal, reuse an eligible goal, or skip it.',
+          });
+          importReview.goals.push({
+            sourceId: declaration.id,
+            title: declaration.title,
+            action: 'decision',
+          });
+          continue;
+        }
+        const goal =
+          choice?.action === 'reuse'
+            ? eligible.find((goal) => goal.id === choice.goalId)
+            : create(
+                { title: declaration.title },
+                index,
+                input.weekId,
+                planningDigest([
+                  research.workspaceId,
+                  'weekly-import-v2',
+                  input.weekId,
+                  declaration.id,
+                ]).slice(0, 24),
+              );
+        if (!goal)
+          throw new BadRequestException('Select an eligible goal owned by this workspace.');
+        mappings.push({ sourceId: declaration.id, goalId: goal.id });
+        resolved.set(declaration.id, goal.id);
+        importReview.goals.push({
+          sourceId: declaration.id,
+          title: declaration.title,
+          action: choice?.action === 'reuse' ? 'reuse' : 'create',
+          goalId: goal.id,
+        });
+      }
+      if (mappings.length > 200)
+        throw new BadRequestException(
+          'A week supports at most 200 persistent imported goal identities.',
+        );
+      for (const task of input.tasks) {
+        if (!plan.tasks.some((row) => row.id === task.id)) continue;
+        const selected: string[] = [];
+        for (const ref of task.goalRefs ?? []) {
+          const id = resolved.get(ref);
+          if (id) selected.push(id);
+          else
+            importReview.warnings.push({
+              taskId: task.id,
+              goalRef: ref,
+              message: 'Association omitted: goal reference is undeclared, skipped or unresolved.',
+            });
+        }
+        importReview.associationCount += new Set(selected).size;
+        context.taskGoals.push({
+          plan,
+          taskId: task.id,
+          goalIds: [...new Set(selected)],
+          replace: false,
+        });
+      }
+    } else if (command.importGoalResolutions?.length) {
+      throw new BadRequestException('Goal import resolutions require a version-2 content import.');
+    }
     if (command.kind === 'create-goal') {
       if (!command.goal) throw new BadRequestException('Goal fields are required.');
       create(
@@ -338,6 +529,19 @@ export class PlanningGoalsService {
           promotions: eligiblePromotions(goal, dates),
         });
     }
+    const contributionCounts = new Map<string, number>();
+    for (const goal of goals)
+      for (const ref of goal.linkedTaskIds ?? []) {
+        const count = (contributionCounts.get(ref) ?? 0) + 1;
+        contributionCounts.set(ref, count);
+        if (
+          count > 100 &&
+          context.taskGoals.some(
+            (operation) => operation.plan.weekId + ':' + operation.taskId === ref,
+          )
+        )
+          throw new BadRequestException('A task can contribute to at most 100 goals.');
+      }
     const changed = goals.filter(
       (goal) =>
         canonicalJson(goal) !==
@@ -349,7 +553,7 @@ export class PlanningGoalsService {
         !migration.report.mappings.some((mapping) => mapping.goalId === goal.id)
       )
         goal.updatedAt = now.toISOString();
-    return { goals, changed, migration: migration.report };
+    return { goals, changed, migration: migration.report, importReview };
   }
   async persist(
     projection: GoalProjection,

@@ -63,6 +63,15 @@ export const weeklyPlanSchema = new Schema<WeeklyPlanRecord>(
     retiredTaskIds: { type: [String], default: undefined },
     editVersion: String,
     goalMigrationVersion: { type: Number, enum: [1] },
+    importedGoalMappings: {
+      type: [
+        new Schema(
+          { sourceId: { type: String, required: true }, goalId: { type: String, required: true } },
+          { _id: false, strict: 'throw' },
+        ),
+      ],
+      default: undefined,
+    },
     objectiveGoalMappings: {
       type: [new Schema({ objectiveId: String, goalId: String }, { _id: false, strict: 'throw' })],
       default: undefined,

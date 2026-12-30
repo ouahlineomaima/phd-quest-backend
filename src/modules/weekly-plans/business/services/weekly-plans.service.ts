@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
 import { WeeklyPlansRepository } from '../../persistence/repositories/weekly-plans.repository';
-import { WeeklyPlanInput } from '../../persistence/interfaces/weekly-plan.interface';
+import { WeeklyImportInput } from '../../persistence/interfaces/weekly-plan.interface';
 import { ImportPreviewDto } from '../../api/dtos/weekly-plan-response.dto';
 import { calendarDates, validatePlan } from './plan-validation';
 import { DEFAULT_WEEKLY_CAPACITY } from './planning-rules';
@@ -47,7 +47,7 @@ export class WeeklyPlansService {
     if (!plan) throw new NotFoundException();
     return plan;
   }
-  async confirm(input: WeeklyPlanInput, research: ResearchContext = missingResearchScope()) {
+  async confirm(input: WeeklyImportInput, research: ResearchContext = missingResearchScope()) {
     requireResearchScope(research);
 
     const plan = validatePlan(input);
@@ -108,7 +108,7 @@ export class WeeklyPlansService {
   }
 
   async preview(
-    input: WeeklyPlanInput,
+    input: WeeklyImportInput,
     research: ResearchContext = missingResearchScope(),
   ): Promise<ImportPreviewDto> {
     requireResearchScope(research);
@@ -121,7 +121,7 @@ export class WeeklyPlansService {
           research,
         )
       : undefined;
-    const total = (tasks: WeeklyPlanInput['tasks']) => ({
+    const total = (tasks: WeeklyImportInput['tasks']) => ({
       taskCount: tasks.length,
       estimatedMinutes: tasks.reduce((sum, task) => sum + task.estimatedMinutes, 0),
       potentialXp: tasks.reduce((sum, task) => sum + task.xpReward, 0),

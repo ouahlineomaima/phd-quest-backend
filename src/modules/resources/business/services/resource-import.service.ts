@@ -9,7 +9,7 @@ import { WorkspacePermission as Permission } from '../../../workspaces/business/
 import { legacyObjectiveId } from '../../../goals/business/services/goal-migration';
 import { planningDigest } from '../../../weekly-plans/business/services/planning-rules';
 import type {
-  WeeklyPlanInput,
+  WeeklyImportInput,
   WeeklyPlanRecord,
 } from '../../../weekly-plans/persistence/interfaces/weekly-plan.interface';
 import type { GoalProjection } from '../../../weekly-plans/business/services/planning-goals.service';
@@ -60,12 +60,13 @@ export class ResourceImportService {
     private readonly clock: ApplicationClock,
   ) {}
   async project(
-    input: WeeklyPlanInput,
+    input: WeeklyImportInput,
     plans: Map<string, WeeklyPlanRecord>,
     goals: GoalProjection['goals'],
     resolutions: ResourceImportResolutionsDto | undefined,
     session: ClientSession,
     context: ResearchContext,
+    goalReview?: GoalProjection['importReview'],
   ): Promise<ResourceImportProjection> {
     requireResearchPermissions(context, [Permission.RESOURCE_READ, Permission.RESOURCE_MANAGE]);
     const draft = input.resourceImport!;
@@ -373,12 +374,26 @@ export class ResourceImportService {
     }
     const importedPlan = plans.get(input.weekId);
     for (const link of draft.links?.goals ?? []) {
+      if (input.schemaVersion === 2) {
+        const resolution = goalReview?.goals.find((row) => row.sourceId === link.goalId);
+        if (resolution?.action === 'skip') continue;
+        if (!resolution?.goalId) {
+          issue(
+            'RESOURCE_TARGET_INVALID',
+            link.goalId,
+            'Select a declared file-local goal and resolve it before linking resources.',
+          );
+          continue;
+        }
+        attach({ targetType: 'goal', targetRef: resolution.goalId }, link.resourceIds);
+        continue;
+      }
       let identity = /^[a-f0-9]{24}$/.test(link.goalId) ? link.goalId : undefined;
       const index = /^objective:(0|[1-9]\d*)$/.test(link.goalId)
         ? Number(link.goalId.slice(10))
         : undefined;
       const objectiveId =
-        index !== undefined && input.objectives[index] !== undefined
+        index !== undefined && input.objectives?.[index] !== undefined
           ? legacyObjectiveId(input.weekId, index, input.objectives[index])
           : link.goalId;
       const mapped = importedPlan?.objectiveGoalMappings?.find(

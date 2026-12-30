@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 2,
+  "weekId": "2026-11-15",
+  "startDate": "2026-11-15",
+  "endDate": "2026-11-21",
+  "title": "Research Preparation — Week 1",
+  "tasks": [
+    {
+      "id": "setup-workspace",
+      "date": "2026-11-15",
+      "title": "Organize research workspace",
+      "description": "Prepare the initial research folders.",
+      "estimatedMinutes": 30,
+      "xpReward": 10,
+      "priority": "medium",
+      "isOptional": false,
+      "deliverable": "Research workspace structure",
+      "goalRefs": ["goal-1", "goal-2"]
+    },
+    {
+      "id": "setup-zotero",
+      "date": "2026-11-16",
+      "title": "Configure Zotero",
+      "estimatedMinutes": 45,
+      "xpReward": 15,
+      "priority": "high",
+      "isOptional": false,
+      "deliverable": "Working Zotero library",
+      "goalRefs": ["goal-1"]
+    }
+  ],
+  "notes": "Preparation week before Level 0.",
+  "goals": [
+    {
+      "id": "goal-1",
+      "title": "Organize the research workspace"
+    },
+    {
+      "id": "goal-2",
+      "title": "Configure reference management"
+    }
+  ]
+}
