@@ -209,6 +209,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         'retiredTaskIds',
         'goalMigrationVersion',
         'objectiveGoalMappings',
+        'importedGoalMappings',
       ],
       'weeklyPlans',
     );
@@ -303,6 +304,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       'retiredTaskIds',
       'goalMigrationVersion',
       'objectiveGoalMappings',
+      'importedGoalMappings',
     ])
       delete imported[field];
     // Objective arrays are checked above. Empty manual plans are valid backups;
@@ -813,6 +815,20 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       invalid('goals', 'Goal completion history is inconsistent.');
   }
   for (const plan of data.weeklyPlans) {
+    const importedMappings = list(
+      plan.importedGoalMappings ?? [],
+      'weeklyPlans.importedGoalMappings',
+      200,
+    );
+    unique(importedMappings, (mapping) => mapping.sourceId, 'weeklyPlans.importedGoalMappings');
+    for (const mapping of importedMappings) {
+      shape(mapping, ['sourceId', 'goalId'], [], 'importedGoalMappings');
+      if (
+        !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(mapping.sourceId) ||
+        !data.goals.some((goal) => goal.id === mapping.goalId)
+      )
+        invalid('importedGoalMappings', 'Imported goal identity must reference a preserved goal.');
+    }
     if (plan.goalMigrationVersion === undefined && plan.objectiveGoalMappings === undefined)
       continue;
     integer(plan.goalMigrationVersion, 'weeklyPlans.goalMigrationVersion', 1, 1);

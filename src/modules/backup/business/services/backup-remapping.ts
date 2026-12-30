@@ -35,6 +35,8 @@ export function remapBackup(input: LegacyBackupFile): LegacyBackupFile {
   for (const section of BACKUP_SECTIONS)
     for (const row of file.data[section] ?? []) row.id = root(section, row.id);
   for (const plan of file.data.weeklyPlans) {
+    for (const mapping of plan.importedGoalMappings ?? [])
+      if (mapping.goalId) mapping.goalId = root('goals', mapping.goalId);
     for (const objective of plan.objectiveDetails ?? [])
       if (objective.goalId) objective.goalId = root('goals', objective.goalId);
     for (const mapping of plan.objectiveGoalMappings ?? [])

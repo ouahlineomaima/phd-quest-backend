@@ -1,5 +1,6 @@
 import type {
   WeeklyPlanInput,
+  WeeklyImportInput,
   TaskInput,
 } from '../../persistence/interfaces/weekly-plan.interface';
 import type { TaskStatus } from '../../persistence/enums/task.enums';
@@ -55,7 +56,7 @@ export interface WorkloadDto {
 }
 export interface ImportPreviewDto {
   resourceImport?: ReturnType<ResourceImportService['response']> | null;
-  plan: WeeklyPlanInput;
+  plan: WeeklyImportInput;
   totals: WorkloadDto;
   days: (WorkloadDto & { date: string })[];
   canImport: boolean;

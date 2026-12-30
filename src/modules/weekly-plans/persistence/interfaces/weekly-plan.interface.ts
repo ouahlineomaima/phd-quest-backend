@@ -24,6 +24,16 @@ export interface WeeklyPlanInput {
   notes?: string;
   resourceImport?: ResourceImportDto;
 }
+/** File contracts are independent of the persisted weekly-plan schema. */
+export interface WeeklyImportInput extends Omit<
+  WeeklyPlanInput,
+  'schemaVersion' | 'objectives' | 'tasks'
+> {
+  schemaVersion: 1 | 2;
+  objectives?: string[];
+  goals?: { id: string; title: string }[];
+  tasks: (TaskInput & { goalRefs?: string[] })[];
+}
 export interface StoredTask extends TaskInput {
   objectiveId?: string | null;
   actualMinutes: number;
@@ -42,6 +52,7 @@ export interface WeeklyObjective {
   importKey?: string;
 }
 export interface WeeklyPlanRecord extends Omit<WeeklyPlanInput, 'tasks' | 'resourceImport'> {
+  importedGoalMappings?: { sourceId: string; goalId: string }[];
   // Projections may be unpersisted; the storage schema requires this immutable field.
   workspaceId?: Types.ObjectId;
 

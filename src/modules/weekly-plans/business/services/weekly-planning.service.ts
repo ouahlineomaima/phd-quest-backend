@@ -237,6 +237,7 @@ export class WeeklyPlanningService {
           preservedGoalLinks:
             'Changing an objective goal preserves its existing task-to-goal links. Remove those separately only when explicitly intended.',
           goals: projection.goalProjection?.goals ?? [],
+          goalImport: projection.goalProjection?.importReview ?? null,
           resourceImport: projection.resourceProjection
             ? this.resourceImport.response(projection.resourceProjection)
             : null,
@@ -268,6 +269,9 @@ export class WeeklyPlanningService {
       WorkspacePermission.PLAN_UPDATE,
       ...(actions[command.kind] ? [actions[command.kind]] : []),
       ...(command.importedPlan?.resourceImport ? [WorkspacePermission.RESOURCE_MANAGE] : []),
+      ...(command.importedPlan?.schemaVersion === 2
+        ? [WorkspacePermission.GOAL_CREATE, WorkspacePermission.GOAL_UPDATE]
+        : []),
     ];
   }
   async confirm(input: ConfirmPlanningDto, research: ResearchContext = missingResearchScope()) {
@@ -765,7 +769,8 @@ export class WeeklyPlanningService {
               firstCompletedAt: existing.firstCompletedAt,
               objectiveId: existing.objectiveId,
             };
-            Object.assign(existing, input, history);
+            const { goalRefs: _goalRefs, ...taskFields } = input;
+            Object.assign(existing, taskFields, history);
             result.changes.push(
               changedFields.length
                 ? 'Update task ' +
@@ -776,45 +781,51 @@ export class WeeklyPlanningService {
                 : 'Preserve unchanged task ' + input.id + '.',
             );
           }
-          const exactLegacyRepeat =
-            !!original &&
-            imported.objectives.length === original.objectives.length &&
-            imported.objectives.every((title, index) => title === original.objectives[index]);
-          imported.objectives.forEach((title, index) => {
-            const key = planningDigest([plan.weekId, index, title]);
-            if (plan.objectiveDetails!.some((item) => item.importKey === key) || exactLegacyRepeat)
-              return;
-            const id = 'objective:' + index,
-              resolution = command.resolutions?.find((entry) => entry.id === id);
-            if ((original?.objectives.length || existingWeeklyGoals.length) && !resolution) {
-              result.issues.push({
-                code: 'IDENTITY_CONFLICT',
-                id,
-                message:
-                  'Objective ' +
-                  (index + 1) +
-                  ' has no reliable source ID. Choose Add as new or Preserve existing; titles are never used for matching.',
+          if (imported.schemaVersion === 1) {
+            const objectives = imported.objectives!;
+            const exactLegacyRepeat =
+              !!original &&
+              objectives.length === original.objectives.length &&
+              objectives.every((title, index) => title === original.objectives[index]);
+            objectives.forEach((title, index) => {
+              const key = planningDigest([plan.weekId, index, title]);
+              if (
+                plan.objectiveDetails!.some((item) => item.importKey === key) ||
+                exactLegacyRepeat
+              )
+                return;
+              const id = 'objective:' + index,
+                resolution = command.resolutions?.find((entry) => entry.id === id);
+              if ((original?.objectives.length || existingWeeklyGoals.length) && !resolution) {
+                result.issues.push({
+                  code: 'IDENTITY_CONFLICT',
+                  id,
+                  message:
+                    'Objective ' +
+                    (index + 1) +
+                    ' has no reliable source ID. Choose Add as new or Preserve existing; titles are never used for matching.',
+                });
+                return;
+              }
+              if (resolution?.action === 'preserve') {
+                result.changes.push(
+                  'Keep existing objectives; skip incoming objective ' + (index + 1) + '.',
+                );
+                return;
+              }
+              plan.objectiveDetails!.push({
+                id: 'o-' + key.slice(0, 32),
+                title,
+                description: '',
+                deliverable: '',
+                goalId: null,
+                validatedAt: null,
+                firstValidatedAt: null,
+                importKey: key,
               });
-              return;
-            }
-            if (resolution?.action === 'preserve') {
-              result.changes.push(
-                'Keep existing objectives; skip incoming objective ' + (index + 1) + '.',
-              );
-              return;
-            }
-            plan.objectiveDetails!.push({
-              id: 'o-' + key.slice(0, 32),
-              title,
-              description: '',
-              deliverable: '',
-              goalId: null,
-              validatedAt: null,
-              firstValidatedAt: null,
-              importKey: key,
+              result.changes.push('Add explicitly identified imported objective: ' + title);
             });
-            result.changes.push('Add explicitly identified imported objective: ' + title);
-          });
+          }
         }
         result.selectedWeekId = plan.weekId;
         (command.plan?.objectives ?? []).forEach((input, index) => objective(plan, input, index));
@@ -929,6 +940,7 @@ export class WeeklyPlanningService {
         command.resourceResolutions,
         session,
         research,
+        result.goalProjection.importReview,
       );
       result.issues.push(...result.resourceProjection.issues);
     }

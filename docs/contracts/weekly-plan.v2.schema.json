@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://phd-quest.local/contracts/weekly-plan.v2.schema.json",
+  "title": "PhD Quest weekly plan v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "weekId", "startDate", "endDate", "title", "tasks"],
+  "properties": {
+    "schemaVersion": {
+      "const": 2
+    },
+    "weekId": {
+      "$ref": "#/$defs/calendarDate"
+    },
+    "startDate": {
+      "$ref": "#/$defs/calendarDate"
+    },
+    "endDate": {
+      "$ref": "#/$defs/calendarDate"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "tasks": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "$ref": "#/$defs/task"
+      }
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 5000
+    },
+    "resourceImport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resources"],
+      "properties": {
+        "resources": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "url", "category"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "maxLength": 240
+              },
+              "url": {
+                "type": "string",
+                "maxLength": 4096
+              },
+              "category": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "maxLength": 160
+              },
+              "provider": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "maxLength": 80
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 5000
+              }
+            }
+          }
+        },
+        "links": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["taskId", "resourceIds"],
+                "properties": {
+                  "taskId": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "resourceIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    }
+                  }
+                }
+              }
+            },
+            "goals": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["goalId", "resourceIds"],
+                "properties": {
+                  "goalId": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                    "description": "File-local ID declared in goals. Reuse is selected in the application preview."
+                  },
+                  "resourceIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "goals": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "calendarDate": {
+      "type": "string",
+      "pattern": "^(?:19|[2-9][0-9])[0-9]{2}-[0-9]{2}-[0-9]{2}$",
+      "format": "date"
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "date",
+        "title",
+        "estimatedMinutes",
+        "xpReward",
+        "priority",
+        "isOptional",
+        "deliverable"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "date": {
+          "$ref": "#/$defs/calendarDate"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440
+        },
+        "xpReward": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "priority": {
+          "enum": ["low", "medium", "high"]
+        },
+        "isOptional": {
+          "type": "boolean"
+        },
+        "deliverable": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "goalRefs": {
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          }
+        }
+      }
+    }
+  }
+}

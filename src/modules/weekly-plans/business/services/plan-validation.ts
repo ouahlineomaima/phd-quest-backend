@@ -1,5 +1,5 @@
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
-import type { WeeklyPlanInput } from '../../persistence/interfaces/weekly-plan.interface';
+import type { WeeklyImportInput } from '../../persistence/interfaces/weekly-plan.interface';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { ResourceImportDto } from '../../../resources/api/dtos/resource-import.dto';
@@ -8,7 +8,7 @@ export const MAX_IMPORT_BYTES = 500 * 1024;
 import { calendarOrdinal } from '../../../../common/calendar';
 export { calendarOrdinal, calendarDates } from '../../../../common/calendar';
 
-export function validatePlan(input: WeeklyPlanInput): WeeklyPlanInput {
+export function validatePlan(input: WeeklyImportInput): WeeklyImportInput {
   if (
     input.resourceImport !== undefined &&
     (input.resourceImport === null ||
@@ -43,6 +43,11 @@ export function validatePlan(input: WeeklyPlanInput): WeeklyPlanInput {
       message: 'endDate must be the Saturday six calendar days after startDate.',
     });
   const seen = new Map<string, number>();
+  if (
+    input.schemaVersion === 2 &&
+    new Set((input.goals ?? []).map((goal) => goal.id)).size !== (input.goals ?? []).length
+  )
+    errors.push({ field: 'goals', message: 'File-local goal IDs must be unique.' });
   input.tasks.forEach((task, index) => {
     const taskDate = date(task.date, `tasks.${index}.date`);
     if (taskDate !== null && start !== null && end !== null && (taskDate < start || taskDate > end))

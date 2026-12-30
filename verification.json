@@ -24,6 +24,7 @@
     "planning",
     "browser-planning",
     "unified-goals",
+    "import-v2",
     "browser-unified-goals",
     "realtime",
     "notifications"
@@ -58,6 +59,7 @@
         "test/focus/*.integration.cjs",
         "test/plans/planning.integration.cjs",
         "test/plans/unified-goals.integration.cjs",
+        "test/plans/import-v2.integration.cjs",
         "test/realtime/foundation.integration.cjs",
         "test/notifications/*.integration.cjs"
       ],
@@ -157,6 +159,9 @@
     },
     "unified-goals": {
       "tests": ["test/plans/unified-goals.test.cjs", "test/plans/unified-goals.integration.cjs"]
+    },
+    "import-v2": {
+      "tests": ["test/plans/import-v2.test.cjs", "test/plans/import-v2.integration.cjs"]
     },
     "browser-unified-goals": {
       "commands": [["test/plans/unified-goals.browser.cjs"]]

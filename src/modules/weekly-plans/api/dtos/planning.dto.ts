@@ -113,7 +113,18 @@ export class ImportResolutionDto {
   @IsString() @MaxLength(100) id!: string;
   @IsIn(['preserve', 'new']) action!: 'preserve' | 'new';
 }
+export class ImportGoalResolutionDto {
+  @Matches(localId) sourceId!: string;
+  @IsIn(['create', 'reuse', 'skip']) action!: 'create' | 'reuse' | 'skip';
+  @Optional() @Matches(/^[a-f0-9]{24}$/) goalId?: string;
+}
 export class PlanningCommandDto {
+  @Optional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => ImportGoalResolutionDto)
+  importGoalResolutions?: ImportGoalResolutionDto[];
   @Optional()
   @ValidateNested()
   @Type(() => ResourceImportResolutionsDto)

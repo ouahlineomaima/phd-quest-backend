@@ -86,7 +86,8 @@
     "test/auth/sync-hotfix-cost.cjs",
     "test/realtime/*.cjs",
     "test/notifications/*.cjs",
-    "test/auth/email-period.integration.cjs"
+    "test/auth/email-period.integration.cjs",
+    "test/plans/import-v2*.cjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",
@@ -131,6 +132,9 @@
     "docs/feature-6/NOTIFICATIONS-IMPLEMENTATION.md",
     "quality-scope.json",
     "verification.json",
-    "test/auth/email-period.integration.cjs"
+    "test/auth/email-period.integration.cjs",
+    "test/plans/import-v2*.cjs",
+    "docs/feature-8/*.md",
+    "docs/contracts/weekly-plan.v2*.json"
   ]
 }
