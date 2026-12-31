@@ -13,6 +13,8 @@ export interface Checkpoint {
   evidence: string;
 }
 export interface RoadmapLevel {
+  targetDate?: string | null;
+  targetDateChangedAt?: Date;
   id?: string;
   phase?: 'preparation' | 'research';
   yearId?: string | null;

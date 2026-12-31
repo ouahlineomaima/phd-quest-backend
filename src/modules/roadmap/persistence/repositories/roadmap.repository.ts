@@ -23,6 +23,7 @@ import {
 } from '../../business/services/flexible-roadmap';
 import { ROADMAP_MODEL } from '../models/roadmap.model';
 import { RoadmapLevel } from '../interfaces/roadmap.interface';
+import { defaultIslandStyle } from '../../business/services/island-style';
 import type { importedLevels } from '../../business/services/roadmap-import-validation';
 import type { RoadmapImportPlan } from '../../business/services/roadmap-import-v2';
 
@@ -99,6 +100,7 @@ export class RoadmapRepository {
         ? plan.years!.map((year, index) => ({
             id: randomUUID(),
             title: year.title,
+            islandStyle: year.islandStyle ?? defaultIslandStyle(year.id),
             order: index + 1,
           }))
         : legacyTopology(levels as RoadmapLevel[]).years;
@@ -118,6 +120,7 @@ export class RoadmapRepository {
       if (year) positions.set(year.id, order);
       return {
         ...level,
+        ...(level.targetDate ? { targetDateChangedAt: this.connection.base.now() } : {}),
         levelNumber: preparation ? 0 : alias++,
         phase: preparation ? ('preparation' as const) : ('research' as const),
         yearId: year?.id ?? null,
@@ -130,7 +133,25 @@ export class RoadmapRepository {
       replacements.map((row) => researchFields(research, row)),
       { session },
     );
-    await this.setState({ modelVersion: 2, years, nextLevelNumber: alias }, session, research);
+    await this.setState(
+      {
+        modelVersion: 2,
+        years,
+        nextLevelNumber: alias,
+        defenseTargetDate:
+          plan?.defenseTargetDate !== undefined
+            ? plan.defenseTargetDate
+            : (previous?.defenseTargetDate ?? null),
+        ...(plan?.defenseTargetDate !== undefined &&
+        plan.defenseTargetDate !== (previous?.defenseTargetDate ?? null)
+          ? { defenseTargetChangedAt: this.connection.base.now().toISOString() }
+          : previous?.defenseTargetChangedAt
+            ? { defenseTargetChangedAt: previous.defenseTargetChangedAt }
+            : {}),
+      },
+      session,
+      research,
+    );
   }
   async list(session?: ClientSession, research: ResearchContext = missingResearchScope()) {
     requireResearchScope(research);

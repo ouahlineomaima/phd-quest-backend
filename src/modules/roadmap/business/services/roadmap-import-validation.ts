@@ -80,6 +80,7 @@ export function importedLevels(roadmap: RoadmapImportPlan) {
     levelNumber: level.levelNumber,
     year: level.levelNumber === 0 ? null : Math.floor((level.levelNumber - 1) / 4) + 1,
     title: level.title,
+    ...(level.targetDate !== undefined ? { targetDate: level.targetDate } : {}),
     description: level.description,
     objectives: level.objectives,
     checkpoints: level.checkpoints.map((checkpoint) => ({

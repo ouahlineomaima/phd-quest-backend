@@ -60,6 +60,10 @@
         "test/plans/planning.integration.cjs",
         "test/plans/unified-goals.integration.cjs",
         "test/plans/import-v2.integration.cjs",
+        "test/research-isolation/roadmap-management.test.cjs",
+        "test/research-isolation/roadmap-corrections.test.cjs",
+        "test/research-isolation/roadmap-evidence.test.cjs",
+        "test/research-isolation/roadmap-deadlines.test.cjs",
         "test/realtime/foundation.integration.cjs",
         "test/notifications/*.integration.cjs"
       ],
@@ -176,7 +180,8 @@
         "test/notifications/delivery.integration.cjs",
         "test/notifications/reminder-settings.test.cjs",
         "test/notifications/reminder-settings.integration.cjs",
-        "test/notifications/manual-corrections.integration.cjs"
+        "test/notifications/manual-corrections.integration.cjs",
+        "test/notifications/map-appearance.integration.cjs"
       ]
     }
   },

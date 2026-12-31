@@ -24,6 +24,6 @@ import { RoadmapController } from './api/controllers/roadmap.controller';
   ],
   providers: [RoadmapManagementService, RoadmapRepository, RoadmapService, RoadmapImportService],
   controllers: [RoadmapManagementController, RoadmapImportController, RoadmapController],
-  exports: [RoadmapService],
+  exports: [RoadmapService, RoadmapRepository],
 })
 export class RoadmapModule {}

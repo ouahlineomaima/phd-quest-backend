@@ -9,6 +9,7 @@ import type {
 import type {
   NotificationPreferencesDto,
   PushSubscriptionDto,
+  MapAppearanceDto,
 } from '../../api/dtos/notification-preferences.dto';
 import {
   defaultPreferences,
@@ -31,6 +32,49 @@ export class NotificationPreferencesService {
     readonly repo: SocialRepository,
     private readonly settings: AuthSettings,
   ) {}
+  async readMapAppearance(identity: AuthenticatedIdentity) {
+    return this.repo.read(async (session) => {
+      const workspaceId = await this.repo.workspace(identity.userId, session);
+      const value = await this.repo.connection
+        .collection<NoticePreferences>('notification_preferences')
+        .findOne(
+          { _id: noticeKey(identity.userId, workspaceId) },
+          { session, projection: { mapAppearance: 1, mapAppearanceVersion: 1 } },
+        );
+      return {
+        appearance: value?.mapAppearance ?? 'fantasy-game',
+        version: value?.mapAppearanceVersion ?? 0,
+      };
+    });
+  }
+  async saveMapAppearance(identity: AuthenticatedIdentity, input: MapAppearanceDto) {
+    if (
+      !Number.isSafeInteger(input.version) ||
+      input.version < 0 ||
+      !['fantasy-game', 'anime-adventure', 'normal'].includes(input.appearance)
+    )
+      throw new BadRequestException('Invalid map appearance.');
+    return this.repo.write(identity, async (session) => {
+      const workspaceId = await this.repo.workspace(identity.userId, session);
+      const records = this.repo.connection.collection<NoticePreferences>(
+        'notification_preferences',
+      );
+      const _id = noticeKey(identity.userId, workspaceId);
+      const previous = await records.findOne({ _id }, { session });
+      if ((previous?.mapAppearanceVersion ?? 0) !== input.version)
+        throw new ConflictException('Map appearance changed. Reload before saving.');
+      await records.replaceOne(
+        { _id },
+        {
+          ...(previous ?? defaultPreferences(identity.userId, workspaceId)),
+          mapAppearance: input.appearance,
+          mapAppearanceVersion: input.version + 1,
+        },
+        { session, upsert: true },
+      );
+      return { appearance: input.appearance, version: input.version + 1 };
+    });
+  }
   async read(identity: AuthenticatedIdentity) {
     return this.repo.read(async (session) => {
       const workspaceId = await this.repo.workspace(identity.userId, session);
@@ -49,6 +93,10 @@ export class NotificationPreferencesService {
       const options = this.settings.value.notifications;
       return {
         ...preferences,
+        reminders: {
+          ...defaultPreferences(identity.userId, workspaceId).reminders,
+          ...value.reminders,
+        },
         celebrations: value.celebrations ?? defaultCelebrations(),
         reminderSound: value.reminderSound ?? defaultReminderSound(),
         desktopDetails: value.desktopDetails ?? false,
@@ -59,7 +107,7 @@ export class NotificationPreferencesService {
         },
         timezones: [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])],
         reminderSettings: reminderSettings(value, identity.user.timezone),
-        reminderCapabilities: { weeklyReviewCompletion: false, roadmapDeadlines: false },
+        reminderCapabilities: { weeklyReviewCompletion: false, roadmapDeadlines: true },
         timezone: identity.user.timezone,
         emailAvailable: options.emailEnabled,
         pushAvailable: options.pushEnabled,
@@ -94,6 +142,10 @@ export class NotificationPreferencesService {
       const next = {
         ...defaultPreferences(identity.userId, workspaceId),
         ...input,
+        reminders: {
+          ...defaultPreferences(identity.userId, workspaceId).reminders,
+          ...input.reminders,
+        },
         version: input.version + 1,
         reminderChangedAt: previous?.reminderChangedAt ?? {},
         celebrations: input.celebrations ?? previous?.celebrations ?? defaultCelebrations(),
@@ -105,11 +157,14 @@ export class NotificationPreferencesService {
             start: String(input.quietStart).padStart(2, '0') + ':00',
             end: String(input.quietEnd).padStart(2, '0') + ':00',
           },
+        mapAppearance: previous?.mapAppearance ?? 'fantasy-game',
+        mapAppearanceVersion: previous?.mapAppearanceVersion ?? 0,
       };
       next.reminderSettings =
         input.reminderSettings ??
         previous?.reminderSettings ??
         reminderSettings(next, identity.user.timezone);
+      next.reminderSettings = reminderSettings(next, identity.user.timezone);
       const old = previous ?? defaultPreferences(identity.userId, workspaceId);
       const changed = REMINDER_KINDS.filter(
         (kind) =>

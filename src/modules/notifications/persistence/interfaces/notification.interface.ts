@@ -8,6 +8,8 @@ export const REMINDER_KINDS = [
   'weekly',
   'meetings',
   'competitions',
+  'levels',
+  'defense',
 ] as const;
 export type NoticeCategory = (typeof NOTICE_CATEGORIES)[number];
 export type NoticeChannel = (typeof NOTICE_CHANNELS)[number];
@@ -39,6 +41,8 @@ export interface ReminderSource extends Record<string, unknown> {
   _id: Types.ObjectId | string;
 }
 export interface NoticePreferences {
+  mapAppearance?: 'fantasy-game' | 'anime-adventure' | 'normal';
+  mapAppearanceVersion?: number;
   reminderSound?: {
     enabled: boolean;
     style: 'soft-bell' | 'digital-pulse' | 'warm-chime' | 'attention';

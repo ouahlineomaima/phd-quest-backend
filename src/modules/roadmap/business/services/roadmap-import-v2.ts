@@ -1,13 +1,21 @@
 import { BadRequestException } from '@nestjs/common';
 import { ROADMAP_LIMITS } from './flexible-roadmap';
+import { defaultIslandStyle, ISLAND_STYLES } from './island-style';
+import { roadmapDate } from './roadmap-deadlines';
+import type { IslandStyle } from './island-style';
 import type { ImportedLevelDto } from '../../api/dtos/roadmap-import.dto';
 export interface RoadmapImportPlan {
   schemaVersion: 1 | 2;
   roadmapId: string;
   title: string;
+  defenseTargetDate?: string | null;
   durationYears: number;
-  years?: { id: string; title: string }[];
-  levels: (ImportedLevelDto & { phase?: 'preparation' | 'research'; yearId?: string | null })[];
+  years?: { id: string; title: string; islandStyle?: IslandStyle }[];
+  levels: (ImportedLevelDto & {
+    phase?: 'preparation' | 'research';
+    yearId?: string | null;
+    targetDate?: string | null;
+  })[];
 }
 export function validateRoadmapV2(input: unknown): RoadmapImportPlan {
   const fail = (message: string): never => {
@@ -47,12 +55,19 @@ export function validateRoadmapV2(input: unknown): RoadmapImportPlan {
   const file = object(
     input,
     ['schemaVersion', 'roadmapId', 'title', 'years', 'levels'],
-    ['durationYears'],
+    ['durationYears', 'defenseTargetDate'],
   );
   if (file.schemaVersion !== 2) fail('Expected roadmap schemaVersion 2.');
   const years = array(file.years, ROADMAP_LIMITS.years).map((value) => {
-    const year = object(value, ['id', 'title']);
-    return { id: slug(year.id), title: text(year.title, 160) };
+    const year = object(value, ['id', 'title'], ['islandStyle']);
+    if (year.islandStyle !== undefined && !ISLAND_STYLES.includes(year.islandStyle as IslandStyle))
+      fail('Unknown island style.');
+    const id = slug(year.id);
+    return {
+      id,
+      title: text(year.title, 160),
+      islandStyle: (year.islandStyle as IslandStyle | undefined) ?? defaultIslandStyle(id),
+    };
   });
   if (new Set(years.map((year) => year.id)).size !== years.length)
     fail('Duplicate file-local year IDs.');
@@ -62,8 +77,8 @@ export function validateRoadmapV2(input: unknown): RoadmapImportPlan {
   const levels = array(file.levels, ROADMAP_LIMITS.levels + 1).map((value, index) => {
     const row = object(
       value,
-      ['phase', 'yearId', 'title', 'description', 'objectives', 'checkpoints'],
-      ['levelNumber'],
+      ['phase', 'yearId', 'title', 'objectives', 'checkpoints'],
+      ['levelNumber', 'description', 'targetDate'],
     );
     if (row.levelNumber !== undefined && row.levelNumber !== index)
       fail('V2 file numbering must match its displayed order.');
@@ -96,7 +111,8 @@ export function validateRoadmapV2(input: unknown): RoadmapImportPlan {
       phase: preparation ? ('preparation' as const) : ('research' as const),
       yearId: preparation ? null : String(row.yearId),
       title: text(row.title, 160),
-      description: text(row.description, 3000, true),
+      ...(row.targetDate !== undefined ? { targetDate: roadmapDate(row.targetDate) } : {}),
+      description: row.description === undefined ? '' : text(row.description, 3000, true),
       objectives: array(row.objectives, 20).map((value) => text(value, 300)),
       checkpoints,
     };
@@ -109,6 +125,9 @@ export function validateRoadmapV2(input: unknown): RoadmapImportPlan {
     schemaVersion: 2,
     roadmapId: slug(file.roadmapId),
     title: text(file.title, 160),
+    ...(file.defenseTargetDate !== undefined
+      ? { defenseTargetDate: roadmapDate(file.defenseTargetDate) }
+      : {}),
     durationYears: years.length,
     years,
     levels,

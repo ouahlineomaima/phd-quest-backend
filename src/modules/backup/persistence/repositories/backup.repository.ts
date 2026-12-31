@@ -1,4 +1,6 @@
 import { ACTIVITY_COLLECTIONS } from '../../../../database/research-scope';
+import { defaultIslandStyle } from '../../../roadmap/business/services/island-style';
+import type { RoadmapYear } from '../../../roadmap/persistence/interfaces/roadmap-state.interface';
 import {
   missingResearchScope,
   requireResearchScope,
@@ -155,6 +157,11 @@ export class BackupRepository {
           userId: _userId,
           ...fields
         } = row;
+        if (section === 'roadmapState')
+          fields.years = (fields.years as RoadmapYear[]).map((year) => ({
+            ...year,
+            islandStyle: year.islandStyle ?? defaultIslandStyle(year.id),
+          }));
         if (section === 'focusSessions' && fields.state) {
           fields.ownerId = null;
           fields.ownerToken = null;
@@ -241,6 +248,10 @@ export class BackupRepository {
           if (fields.state || fields.effectiveSeconds !== undefined || fields.applicationMode)
             fields.editVersion = randomUUID();
         }
+        if (section === 'roadmapLevels' && fields.targetDate)
+          fields.targetDateChangedAt = this.connection.base.now();
+        if (section === 'roadmapState' && fields.defenseTargetDate)
+          fields.defenseTargetChangedAt = this.connection.base.now().toISOString();
         const record = new (this.model(section))({
           ...(ACTIVITY_COLLECTIONS.includes(
             this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],

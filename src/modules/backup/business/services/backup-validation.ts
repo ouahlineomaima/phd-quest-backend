@@ -175,9 +175,18 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     if (data.roadmapState?.length !== 1)
       invalid('roadmapState', 'Version 2 requires exactly one roadmap state.');
     const state = data.roadmapState[0];
-    shape(state, ['id', 'modelVersion', 'years', 'nextLevelNumber'], [], 'roadmapState');
+    shape(
+      state,
+      ['id', 'modelVersion', 'years', 'nextLevelNumber'],
+      ['defenseTargetDate', 'defenseTargetChangedAt'],
+      'roadmapState',
+    );
+    if (state.defenseTargetDate != null)
+      date(state.defenseTargetDate, 'roadmapState.defenseTargetDate');
+    if (state.defenseTargetChangedAt !== undefined)
+      timestamp(state.defenseTargetChangedAt, 'roadmapState.defenseTargetChangedAt', end);
     for (const year of list(state.years, 'roadmapState.years', 20))
-      shape(year, ['id', 'title', 'order'], [], 'roadmapState.years');
+      shape(year, ['id', 'title', 'order'], ['islandStyle'], 'roadmapState.years');
     validateTopology(data.roadmapLevels as unknown as RoadmapLevel[], state);
   } else if (data.roadmapState?.length)
     invalid('roadmapState', 'Roadmap state requires backup version 2.');
@@ -515,6 +524,8 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       flexible
         ? [
             'yearTitle',
+            'targetDate',
+            'targetDateChangedAt',
             'phase',
             'yearId',
             'order',
@@ -522,7 +533,14 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
             'validationUpdatedAt',
             'firstCheckpointValidatedAt',
           ]
-        : ['yearTitle', 'needsRevalidation', 'validationUpdatedAt', 'firstCheckpointValidatedAt'],
+        : [
+            'yearTitle',
+            'needsRevalidation',
+            'validationUpdatedAt',
+            'firstCheckpointValidatedAt',
+            'targetDate',
+            'targetDateChangedAt',
+          ],
       'roadmapLevels',
     );
     const number = index + (hasCamp ? 0 : 1);
@@ -541,6 +559,9 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       text(row.yearTitle, 'roadmapLevels.yearTitle', 160);
     }
     text(row.title, 'roadmapLevels.title', 160);
+    if (row.targetDate != null) date(row.targetDate, 'roadmapLevels.targetDate');
+    if (row.targetDateChangedAt !== undefined)
+      timestamp(row.targetDateChangedAt, 'roadmapLevels.targetDateChangedAt', end);
     text(row.description, 'roadmapLevels.description', 3000, flexible);
     history(row, 'roadmapLevels', end);
     list(row.objectives, 'roadmapLevels.objectives', 20).forEach((v) =>

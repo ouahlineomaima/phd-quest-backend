@@ -135,6 +135,7 @@
     "test/auth/email-period.integration.cjs",
     "test/plans/import-v2*.cjs",
     "docs/feature-8/*.md",
+    "docs/feature-9/*.md",
     "docs/contracts/weekly-plan.v2*.json"
   ]
 }

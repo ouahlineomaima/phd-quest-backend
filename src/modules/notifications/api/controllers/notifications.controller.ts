@@ -20,6 +20,7 @@ import {
   PushSubscriptionDto,
   PushRemovalDto,
   ResetNotificationsDto,
+  MapAppearanceDto,
 } from '../dtos/notification-preferences.dto';
 import {
   NotificationQuery,
@@ -37,6 +38,19 @@ export class NotificationsController {
     private readonly competitions: CompetitionsService,
     private readonly preferences: NotificationPreferencesService,
   ) {}
+  @Get('preferences/map-appearance')
+  @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
+  mapAppearanceRead(@CurrentIdentity() identity: AuthenticatedIdentity) {
+    return this.preferences.readMapAppearance(identity);
+  }
+  @Post('preferences/map-appearance')
+  @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })
+  mapAppearanceSave(
+    @Body() input: MapAppearanceDto,
+    @CurrentIdentity() identity: AuthenticatedIdentity,
+  ) {
+    return this.preferences.saveMapAppearance(identity, input);
+  }
   @Get('preferences')
   @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
   preferencesRead(@CurrentIdentity() identity: AuthenticatedIdentity) {
