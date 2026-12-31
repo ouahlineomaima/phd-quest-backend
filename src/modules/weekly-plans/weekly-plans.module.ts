@@ -1,4 +1,5 @@
 import { AchievementsModule } from '../achievements/achievements.module';
+import { RoadmapModule } from '../roadmap/roadmap.module';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { WEEKLY_PLAN_MODEL, weeklyPlanSchema } from './persistence/models/weekly-plan.model';
@@ -18,6 +19,7 @@ import { PlanningReferencesRepository } from './persistence/repositories/plannin
 
 @Module({
   imports: [
+    RoadmapModule,
     AchievementsModule,
     GoalsModule,
     TimeModule,

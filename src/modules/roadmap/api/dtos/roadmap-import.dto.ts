@@ -33,7 +33,7 @@ export class ImportedCheckpointDto {
 export class ImportedLevelDto {
   @IsInt() @Min(0) @Max(12) levelNumber!: number;
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(160) title!: string;
-  @Transform(trim) @IsString() @MinLength(1) @MaxLength(3000) description!: string;
+  @Transform(trim) @IsString() @MaxLength(3000) description = '';
   @Transform(({ value }: { value: unknown }) =>
     Array.isArray(value)
       ? (value as unknown[]).map((item) => (typeof item === 'string' ? item.trim() : item))

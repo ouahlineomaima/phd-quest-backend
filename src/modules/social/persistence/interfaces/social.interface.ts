@@ -74,7 +74,8 @@ export interface SocialNotification {
   expiresAt?: Date;
   presentedAt?: Date;
   obsoleteAt?: Date;
-  reminderKind?: 'tasks' | 'streak' | 'goals' | 'weekly' | 'meetings' | 'competitions';
+  reminderKind?:
+    'tasks' | 'streak' | 'goals' | 'weekly' | 'meetings' | 'competitions' | 'levels' | 'defense';
   inAppVisible?: boolean;
   _id: string;
   recipient: string;

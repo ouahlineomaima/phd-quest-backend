@@ -25,6 +25,11 @@ export class NotificationPreferencesDto {
   @IsInt() @Min(0) @Max(23) quietEnd!: number;
   @IsOptional() @IsObject() reminderSettings?: NoticePreferences['reminderSettings'];
 }
+export class MapAppearanceDto {
+  @IsInt() @Min(0) version!: number;
+  @IsIn(['fantasy-game', 'anime-adventure', 'normal']) appearance!:
+    'fantasy-game' | 'anime-adventure' | 'normal';
+}
 export class ResetNotificationsDto {
   @IsInt() @Min(0) version!: number;
   @IsIn(['notifications', 'reminders']) scope!: 'notifications' | 'reminders';

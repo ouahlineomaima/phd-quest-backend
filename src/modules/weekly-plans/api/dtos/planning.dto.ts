@@ -118,7 +118,17 @@ export class ImportGoalResolutionDto {
   @IsIn(['create', 'reuse', 'skip']) action!: 'create' | 'reuse' | 'skip';
   @Optional() @Matches(/^[a-f0-9]{24}$/) goalId?: string;
 }
+export class GoalCheckpointLinkDto {
+  @Matches(/^[a-f0-9]{24}$/) levelId!: string;
+  @IsUUID() checkpointIdentity!: string;
+}
 export class PlanningCommandDto {
+  @Optional()
+  @IsArray()
+  @ArrayMaxSize(20100)
+  @ValidateNested({ each: true })
+  @Type(() => GoalCheckpointLinkDto)
+  goalCheckpointLinks?: GoalCheckpointLinkDto[];
   @Optional()
   @IsArray()
   @ArrayMaxSize(20)

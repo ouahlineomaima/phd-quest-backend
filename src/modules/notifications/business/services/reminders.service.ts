@@ -52,7 +52,7 @@ export class RemindersService {
     return (
       kind !== 'weekly' &&
       reminderSettings(prefs, timezone).enabled &&
-      prefs.reminders[kind] &&
+      (prefs.reminders[kind] ?? true) &&
       Object.entries(reminderChannels(prefs, kind, timezone)).some(
         ([channel, enabled]) =>
           enabled &&
@@ -162,28 +162,48 @@ export class RemindersService {
             ),
           );
       }
-      for (const kind of ['goals', 'meetings', 'competitions'] as const) {
+      for (const kind of ['goals', 'meetings', 'competitions', 'levels', 'defense'] as const) {
         if (!this.enabled(prefs, kind, timezone)) continue;
         const maximum = Math.max(...settings.rules[kind].leadMinutes),
           horizon = new Date(now.getTime() + (maximum + 1440) * 60000),
           collection =
-            kind === 'goals'
-              ? 'goals'
-              : kind === 'meetings'
-                ? 'supervisor_meetings'
-                : 'competition_members';
+            kind === 'levels'
+              ? 'roadmap_levels'
+              : kind === 'defense'
+                ? 'roadmap_state'
+                : kind === 'goals'
+                  ? 'goals'
+                  : kind === 'meetings'
+                    ? 'supervisor_meetings'
+                    : 'competition_members';
         const cursorKey = 'scan:' + noticeKey(userId, workspaceId, kind),
           control = connection.collection<NotificationTransition>('notification_transitions'),
           cursor = await control.findOne({ _id: cursorKey });
         const eligible =
-          kind === 'goals'
+          kind === 'levels'
             ? {
-                status: 'active',
+                status: { $ne: 'completed' },
                 targetDate: { $gte: today, $lte: nextDate(currentDate(horizon, timezone)) },
               }
-            : kind === 'meetings'
-              ? { status: 'scheduled', archivedAt: null, scheduledAt: { $gt: now, $lte: horizon } }
-              : {};
+            : kind === 'defense'
+              ? {
+                  defenseTargetDate: {
+                    $gte: today,
+                    $lte: nextDate(currentDate(horizon, timezone)),
+                  },
+                }
+              : kind === 'goals'
+                ? {
+                    status: 'active',
+                    targetDate: { $gte: today, $lte: nextDate(currentDate(horizon, timezone)) },
+                  }
+                : kind === 'meetings'
+                  ? {
+                      status: 'scheduled',
+                      archivedAt: null,
+                      scheduledAt: { $gt: now, $lte: horizon },
+                    }
+                  : {};
         const rows = await connection
           .collection<ReminderSource>(collection)
           .find({
@@ -324,11 +344,21 @@ export class RemindersService {
     session?: ClientSession,
     resolvedCompetition?: Competition | null,
   ): Promise<ReminderJob[]> {
-    const sourceId = String(row._id),
+    const sourceId = kind === 'defense' ? workspaceId : String(row._id),
       now = this.repo.clock.now(),
       settings = reminderSettings(prefs, timezone);
     let at: Date, expires: Date, version: string, title: string, route: string;
-    if (kind === 'goals') {
+    if (kind === 'levels' || kind === 'defense') {
+      const date = kind === 'levels' ? row.targetDate : row.defenseTargetDate;
+      if (typeof date !== 'string' || (kind === 'levels' && row.status === 'completed')) return [];
+      [at, expires] = dayBoundaries([date], settings.timezone);
+      version = 'deadline:' + date;
+      title =
+        kind === 'levels'
+          ? 'Level deadline: ' + String(row.title).slice(0, 120)
+          : 'PhD Defense target approaching';
+      route = kind === 'levels' ? '/app/roadmap?level=' + sourceId : '/app/roadmap';
+    } else if (kind === 'goals') {
       if (row.status !== 'active' || typeof row.targetDate !== 'string') return [];
       [at, expires] = dayBoundaries([row.targetDate], timezone);
       version = 'deadline:' + row.targetDate;
@@ -362,22 +392,35 @@ export class RemindersService {
       title = 'Competition deadline approaching';
       route = '/app/competitions?competition=' + competition._id;
     } else return [];
-    return settings.rules[kind].leadMinutes.map((lead) =>
-      this.job(
-        userId,
-        workspaceId,
-        kind,
-        sourceId,
-        version,
-        title,
-        route,
-        new Date(at.getTime() - lead * 60000),
-        expires,
-        prefs,
-        timezone,
-        lead,
-      ),
-    );
+    return settings.rules[kind].leadMinutes
+      .map((lead) =>
+        this.job(
+          userId,
+          workspaceId,
+          kind,
+          sourceId,
+          version,
+          title,
+          route,
+          new Date(at.getTime() - lead * 60000),
+          expires,
+          prefs,
+          timezone,
+          lead,
+        ),
+      )
+      .filter(
+        (job) =>
+          !['levels', 'defense'].includes(kind) ||
+          job.dueAt >=
+            new Date(
+              ((kind === 'levels'
+                ? row.targetDateChangedAt
+                : row.defenseTargetChangedAt) as Date) ??
+                (row.createdAt as Date) ??
+                now,
+            ),
+      );
   }
   async current(
     job: ReminderJob,
@@ -421,14 +464,20 @@ export class RemindersService {
     }
     if (job.kind === 'weekly') return false;
     const collection =
-      job.kind === 'goals'
-        ? 'goals'
-        : job.kind === 'meetings'
-          ? 'supervisor_meetings'
-          : 'competition_members';
+      job.kind === 'levels'
+        ? 'roadmap_levels'
+        : job.kind === 'defense'
+          ? 'roadmap_state'
+          : job.kind === 'goals'
+            ? 'goals'
+            : job.kind === 'meetings'
+              ? 'supervisor_meetings'
+              : 'competition_members';
     const row = await this.repo.connection.collection<ReminderSource>(collection).findOne(
       {
-        _id: job.kind === 'competitions' ? job.sourceId : new Types.ObjectId(job.sourceId),
+        ...(job.kind === 'defense'
+          ? {}
+          : { _id: job.kind === 'competitions' ? job.sourceId : new Types.ObjectId(job.sourceId) }),
         ...(job.kind === 'competitions'
           ? { userId: job.userId, workspaceId: job.workspaceId }
           : { workspaceId: new Types.ObjectId(job.workspaceId) }),
@@ -451,6 +500,20 @@ export class RemindersService {
     return !!selected && !candidates.some((c) => c.dueAt <= now && c.dueAt > selected.dueAt);
   }
   private async content(job: ReminderJob, session: ClientSession) {
+    if (job.kind === 'levels' || job.kind === 'defense') {
+      const date = job.sourceVersion.slice('deadline:'.length);
+      return {
+        title: job.title,
+        description:
+          (job.kind === 'defense' ? 'Target date: ' : 'Due ') +
+          new Intl.DateTimeFormat('en-GB', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+            timeZone: 'UTC',
+          }).format(new Date(date + 'T12:00:00Z')),
+      };
+    }
     if (job.kind === 'tasks') {
       const count = await this.taskCount(job.workspaceId, job.sourceId, session);
       return {

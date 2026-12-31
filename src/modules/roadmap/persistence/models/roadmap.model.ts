@@ -32,6 +32,8 @@ export const roadmapSchema = new Schema<RoadmapLevel>(
     yearTitle: { type: String, trim: true, maxlength: 160, default: undefined },
     description: String,
     objectives: [String],
+    targetDate: { type: String, default: undefined },
+    targetDateChangedAt: { type: Date, default: undefined },
     checkpoints: [checkpoint],
     status: { type: String, enum: Object.values(RoadmapStatus) },
     completedAt: { type: Date, default: null },

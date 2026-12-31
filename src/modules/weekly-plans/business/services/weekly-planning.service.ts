@@ -1,4 +1,6 @@
 import { ResearchPreviewService } from '../../../../database/research-preview.service';
+import { RoadmapRepository } from '../../../roadmap/persistence/repositories/roadmap.repository';
+import { RoadmapService } from '../../../roadmap/business/services/roadmap.service';
 
 import { ResearchWriteService } from '../../../../database/research-write.service';
 import { WorkspacePermission } from '../../../workspaces/business/permissions';
@@ -72,6 +74,7 @@ interface TaskGoals {
   replace: boolean;
 }
 interface Projection {
+  checkpointLinks?: { levelNumber: number; checkpointId: string; goalIds: string[] }[];
   resourceProjection?: ResourceImportProjection;
   goalProjection?: GoalProjection;
   plans: Map<string, WeeklyPlanRecord>;
@@ -98,6 +101,8 @@ export class WeeklyPlanningService {
     private readonly writes: ResearchWriteService,
     private readonly previews: ResearchPreviewService,
     private readonly resourceImport: ResourceImportService,
+    private readonly roadmapRepository: RoadmapRepository,
+    private readonly roadmap: RoadmapService,
   ) {}
 
   async context(date: string, research: ResearchContext = missingResearchScope()) {
@@ -135,6 +140,8 @@ export class WeeklyPlanningService {
           message: 'Check this field and its nested values.',
         })),
       });
+    if (dto.goalCheckpointLinks !== undefined && !['create-goal', 'edit-goal'].includes(dto.kind))
+      throw new BadRequestException('Checkpoint selections require a goal editor.');
     if (
       ['upsert-objective', 'validate-objective', 'reopen-objective', 'delete-objective'].includes(
         dto.kind,
@@ -269,6 +276,7 @@ export class WeeklyPlanningService {
       WorkspacePermission.PLAN_UPDATE,
       ...(actions[command.kind] ? [actions[command.kind]] : []),
       ...(command.importedPlan?.resourceImport ? [WorkspacePermission.RESOURCE_MANAGE] : []),
+      ...(command.goalCheckpointLinks !== undefined ? [WorkspacePermission.ROADMAP_UPDATE] : []),
       ...(command.importedPlan?.schemaVersion === 2
         ? [WorkspacePermission.GOAL_CREATE, WorkspacePermission.GOAL_UPDATE]
         : []),
@@ -320,6 +328,14 @@ export class WeeklyPlanningService {
       for (const id of projection.deleted)
         await this.repository.removePlanning(id, session, research);
       await this.planningGoals.persist(projection.goalProjection!, command, session, research);
+      for (const update of projection.checkpointLinks ?? [])
+        await this.roadmap.linkGoalsInside(
+          update.levelNumber,
+          update.checkpointId,
+          update.goalIds,
+          session,
+          research,
+        );
       if (projection.resourceProjection)
         await this.resourceImport.persist(projection.resourceProjection, session, research);
       await this.achievements.evaluateCurrent(session, research);
@@ -932,6 +948,45 @@ export class WeeklyPlanningService {
       now,
       research,
     );
+    if (command.goalCheckpointLinks !== undefined) {
+      const subject = result.goalProjection.subjectGoalId;
+      if (!subject || !(await this.roadmapRepository.state(session, research)))
+        throw new ConflictException('Upgrade the roadmap before changing checkpoint links.');
+      const levels = await this.roadmapRepository.list(session, research);
+      const selected = new Set(
+        command.goalCheckpointLinks.map((link) => link.levelId + ':' + link.checkpointIdentity),
+      );
+      if (
+        selected.size !== command.goalCheckpointLinks.length ||
+        command.goalCheckpointLinks.some(
+          (link) =>
+            !levels.some(
+              (level) =>
+                level.id === link.levelId &&
+                level.checkpoints.some((cp) => cp.checkpointIdentity === link.checkpointIdentity),
+            ),
+        )
+      )
+        throw new BadRequestException('Select existing checkpoints in this workspace once.');
+      result.checkpointLinks = [];
+      for (const level of levels)
+        for (const cp of level.checkpoints) {
+          const had = cp.goalIds?.includes(subject) ?? false,
+            wants = selected.has(level.id + ':' + cp.checkpointIdentity);
+          if (had === wants) continue;
+          const goalIds = wants
+            ? [...(cp.goalIds ?? []), subject]
+            : (cp.goalIds ?? []).filter((id) => id !== subject);
+          if (goalIds.length > 100)
+            throw new BadRequestException('A checkpoint supports at most 100 goals.');
+          result.checkpointLinks.push({
+            levelNumber: level.levelNumber,
+            checkpointId: cp.id,
+            goalIds,
+          });
+        }
+      if (result.checkpointLinks.length) result.changes.push('Save checkpoint links.');
+    }
     if (command.importedPlan?.resourceImport) {
       result.resourceProjection = await this.resourceImport.project(
         command.importedPlan,

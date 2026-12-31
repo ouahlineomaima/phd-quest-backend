@@ -84,8 +84,12 @@ export function validatePreferences(value: NoticePreferences) {
   if (
     Object.keys(value.categories).length !== NOTICE_CATEGORIES.length ||
     !value.reminders ||
-    Object.keys(value.reminders).length !== REMINDER_KINDS.length ||
-    REMINDER_KINDS.some((k) => typeof value.reminders[k] !== 'boolean')
+    Object.keys(value.reminders).some((k) => !REMINDER_KINDS.includes(k as ReminderKind)) ||
+    REMINDER_KINDS.some(
+      (k) =>
+        typeof value.reminders[k] !== 'boolean' &&
+        !(['levels', 'defense'].includes(k) && value.reminders[k] === undefined),
+    )
   )
     fail();
   if (![15, 30, 60, 120, 1440].includes(value.leadMinutes)) fail();
@@ -154,11 +158,15 @@ export function defaultReminderSettings(timezone = 'UTC'): ReminderSettings {
         {
           time: kind === 'streak' ? '21:00' : '18:00',
           leadMinutes:
-            kind === 'meetings'
-              ? [1440, 60]
-              : ['goals', 'competitions'].includes(kind)
-                ? [1440]
-                : [],
+            kind === 'defense'
+              ? [43200, 10080]
+              : kind === 'levels'
+                ? [10080, 1440]
+                : kind === 'meetings'
+                  ? [1440, 60]
+                  : ['goals', 'competitions'].includes(kind)
+                    ? [1440]
+                    : [],
           channels: { inApp: true, desktop: false, email: false, push: false },
         },
       ]),
@@ -166,7 +174,11 @@ export function defaultReminderSettings(timezone = 'UTC'): ReminderSettings {
   };
 }
 export function reminderSettings(prefs: NoticePreferences, timezone = 'UTC'): ReminderSettings {
-  if (prefs.reminderSettings) return prefs.reminderSettings;
+  if (prefs.reminderSettings)
+    return {
+      ...prefs.reminderSettings,
+      rules: { ...defaultReminderSettings(timezone).rules, ...prefs.reminderSettings.rules },
+    };
   const settings = defaultReminderSettings(timezone);
   if (prefs.version > 0) {
     settings.quietStart = String(prefs.quietStart).padStart(2, '0') + ':00';
@@ -176,7 +188,8 @@ export function reminderSettings(prefs: NoticePreferences, timezone = 'UTC'): Re
         settings.rules[kind].time = String(prefs.dailyHour).padStart(2, '0') + ':00';
       if (['goals', 'meetings', 'competitions'].includes(kind))
         settings.rules[kind].leadMinutes = [prefs.leadMinutes];
-      settings.rules[kind].channels = { ...prefs.categories.reminders };
+      if (!['levels', 'defense'].includes(kind))
+        settings.rules[kind].channels = { ...prefs.categories.reminders };
     }
   }
   return settings;
@@ -184,7 +197,7 @@ export function reminderSettings(prefs: NoticePreferences, timezone = 'UTC'): Re
 export function validateReminderSettings(value: ReminderSettings) {
   const fail = () => {
     throw new BadRequestException(
-      'Invalid reminder settings. Use a valid timezone, HH:MM times and at most three distinct lead times (1–10080 minutes).',
+      'Invalid reminder settings. Use a valid timezone, HH:MM times and at most three distinct lead times (up to 30 days for roadmap reminders).',
     );
   };
   const keys = (v: unknown, expected: string[]) =>
@@ -210,10 +223,18 @@ export function validateReminderSettings(value: ReminderSettings) {
   } catch {
     fail();
   }
-  if (!keys(value.rules, [...REMINDER_KINDS])) fail();
+  if (
+    !value.rules ||
+    Object.keys(value.rules).some((k) => !REMINDER_KINDS.includes(k as ReminderKind)) ||
+    REMINDER_KINDS.some((k) => !['levels', 'defense'].includes(k) && !value.rules[k])
+  )
+    fail();
   for (const kind of REMINDER_KINDS) {
-    const rule = value.rules[kind],
-      event = ['goals', 'meetings', 'competitions'].includes(kind);
+    const rule =
+        value.rules[kind] === undefined
+          ? defaultReminderSettings(value.timezone).rules[kind]
+          : value.rules[kind],
+      event = ['goals', 'meetings', 'competitions', 'levels', 'defense'].includes(kind);
     if (
       !keys(rule, ['time', 'leadMinutes', 'channels']) ||
       !time(rule.time) ||
@@ -222,7 +243,12 @@ export function validateReminderSettings(value: ReminderSettings) {
       (event && !rule.leadMinutes.length) ||
       (!event && rule.leadMinutes.length) ||
       new Set(rule.leadMinutes).size !== rule.leadMinutes.length ||
-      rule.leadMinutes.some((v) => !Number.isInteger(v) || v < 1 || v > 10080) ||
+      rule.leadMinutes.some(
+        (v) =>
+          !Number.isInteger(v) ||
+          v < 1 ||
+          v > (['levels', 'defense'].includes(kind) ? 43200 : 10080),
+      ) ||
       !keys(rule.channels, [...NOTICE_CHANNELS]) ||
       NOTICE_CHANNELS.some((c) => typeof rule.channels[c] !== 'boolean')
     )
@@ -236,7 +262,7 @@ export function reminderChannels(prefs: NoticePreferences, kind: ReminderKind, t
     NOTICE_CHANNELS.map((channel) => [
       channel,
       settings.enabled &&
-        prefs.reminders[kind] &&
+        (prefs.reminders[kind] ?? true) &&
         prefs.categories.reminders[channel] &&
         settings.rules[kind].channels[channel],
     ]),
@@ -250,7 +276,7 @@ export function reminderPolicyVersion(
   const settings = reminderSettings(prefs, timezone);
   return noticeKey(
     String(settings.enabled),
-    String(prefs.reminders[kind]),
+    String(prefs.reminders[kind] ?? true),
     settings.timezone,
     String(settings.quietEnabled),
     settings.quietStart,

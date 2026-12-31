@@ -37,6 +37,7 @@ interface PlanningGoalsContext {
   }[];
 }
 export interface GoalProjection {
+  subjectGoalId?: string;
   importReview?: {
     savedTaskGoals: { taskId: string; goals: { id: string; title: string }[] }[];
     goals: {
@@ -334,15 +335,16 @@ export class PlanningGoalsService {
     } else if (command.importGoalResolutions?.length) {
       throw new BadRequestException('Goal import resolutions require a version-2 content import.');
     }
+    let subjectGoalId = command.goalId;
     if (command.kind === 'create-goal') {
       if (!command.goal) throw new BadRequestException('Goal fields are required.');
-      create(
+      subjectGoalId = create(
         command.goal,
         0,
         command.goal.scope === GoalType.Weekly && command.date
           ? weeklyPeriod(command.date).weekId
           : undefined,
-      );
+      ).id;
     }
     if (command.kind === 'edit-goal' || command.kind === 'goal-action') {
       const goal = goals.find((goal) => goal.id === command.goalId);
@@ -553,7 +555,7 @@ export class PlanningGoalsService {
         !migration.report.mappings.some((mapping) => mapping.goalId === goal.id)
       )
         goal.updatedAt = now.toISOString();
-    return { goals, changed, migration: migration.report, importReview };
+    return { goals, changed, migration: migration.report, importReview, subjectGoalId };
   }
   async persist(
     projection: GoalProjection,

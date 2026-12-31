@@ -1,4 +1,5 @@
 import { SkillSourceType } from '../../../research-skills/persistence/enums/skill.enums';
+import { defaultIslandStyle } from '../../../roadmap/business/services/island-style';
 import { randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
 import { BACKUP_SECTIONS } from '../../persistence/interfaces/backup.interface';
@@ -24,6 +25,7 @@ export function remapBackup(input: LegacyBackupFile): LegacyBackupFile {
   for (const state of file.data.roadmapState ?? [])
     for (const year of state.years) {
       const previous = year.id;
+      year.islandStyle ??= defaultIslandStyle(previous);
       year.id = randomUUID();
       years.set(previous, year.id);
     }

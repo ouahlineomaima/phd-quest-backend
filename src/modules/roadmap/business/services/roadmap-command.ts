@@ -1,8 +1,15 @@
 import { BadRequestException } from '@nestjs/common';
 import { OBJECT_ID, UUID } from './flexible-roadmap';
+import { ISLAND_STYLES } from './island-style';
+import { roadmapDate } from './roadmap-deadlines';
+import type { IslandStyle } from './island-style';
 export interface RoadmapCommand {
   type:
     | 'setup'
+    | 'set-defense-target'
+    | 'reorder-years'
+    | 'reorder-levels'
+    | 'move-level'
     | 'add-year'
     | 'rename-year'
     | 'delete-year'
@@ -16,8 +23,13 @@ export interface RoadmapCommand {
     | 'delete-checkpoint'
     | 'link-goals'
     | 'validate-checkpoint'
+    | 'save-evidence'
     | 'complete-level';
   yearId?: string;
+  targetDate?: string | null;
+  islandStyle?: IslandStyle;
+  yearIds?: string[];
+  levelIds?: string[];
   levelId?: string;
   checkpointIdentity?: string;
   title?: string;
@@ -46,11 +58,15 @@ export function parseRoadmapCommand(input: unknown): RoadmapCommand {
   const row = input as Record<string, unknown>;
   const fields: Record<string, string[]> = {
     setup: [],
-    'add-year': ['title'],
-    'rename-year': ['yearId', 'title'],
+    'set-defense-target': ['targetDate'],
+    'add-year': ['title', 'islandStyle'],
+    'rename-year': ['yearId', 'title', 'islandStyle'],
+    'reorder-years': ['yearIds'],
+    'reorder-levels': ['yearId', 'levelIds'],
+    'move-level': ['levelId', 'yearId'],
     'delete-year': ['yearId'],
-    'add-level': ['yearId', 'title', 'description', 'activate'],
-    'edit-level': ['levelId', 'title', 'description', 'objectives'],
+    'add-level': ['yearId', 'title', 'description', 'activate', 'targetDate'],
+    'edit-level': ['levelId', 'title', 'description', 'objectives', 'targetDate'],
     'edit-checkpoints': ['levelId', 'checkpoints', 'deleteCheckpointIds'],
     'revalidate-level': ['levelId', 'confirm'],
     'delete-level': ['levelId'],
@@ -59,6 +75,7 @@ export function parseRoadmapCommand(input: unknown): RoadmapCommand {
     'delete-checkpoint': ['levelId', 'checkpointIdentity'],
     'link-goals': ['levelId', 'checkpointIdentity', 'goalIds'],
     'validate-checkpoint': ['levelId', 'checkpointIdentity', 'completed', 'evidence'],
+    'save-evidence': ['levelId', 'checkpointIdentity', 'evidence'],
     'complete-level': ['levelId', 'confirm'],
   };
   if (
@@ -70,11 +87,15 @@ export function parseRoadmapCommand(input: unknown): RoadmapCommand {
   const command = { ...row } as unknown as RoadmapCommand;
   const required: Record<string, string[]> = {
     setup: [],
+    'set-defense-target': ['targetDate'],
     'add-year': ['title'],
     'rename-year': ['yearId', 'title'],
+    'reorder-years': ['yearIds'],
+    'reorder-levels': ['yearId', 'levelIds'],
+    'move-level': ['levelId', 'yearId'],
     'delete-year': ['yearId'],
     'add-level': ['yearId', 'title'],
-    'edit-level': ['levelId', 'title', 'description'],
+    'edit-level': ['levelId', 'title'],
     'edit-checkpoints': ['levelId', 'checkpoints', 'deleteCheckpointIds'],
     'revalidate-level': ['levelId', 'confirm'],
     'delete-level': ['levelId'],
@@ -83,10 +104,26 @@ export function parseRoadmapCommand(input: unknown): RoadmapCommand {
     'delete-checkpoint': ['levelId', 'checkpointIdentity'],
     'link-goals': ['levelId', 'checkpointIdentity', 'goalIds'],
     'validate-checkpoint': ['levelId', 'checkpointIdentity', 'completed'],
+    'save-evidence': ['levelId', 'checkpointIdentity', 'evidence'],
     'complete-level': ['levelId', 'confirm'],
   };
   for (const field of required[command.type])
     if (row[field] === undefined) invalid('Missing ' + field + '.');
+  if (row.targetDate !== undefined) command.targetDate = roadmapDate(row.targetDate);
+  if (row.islandStyle !== undefined && !ISLAND_STYLES.includes(row.islandStyle as IslandStyle))
+    invalid('Choose an available island style.');
+  for (const field of ['yearIds', 'levelIds'] as const)
+    if (row[field] !== undefined) {
+      const values = row[field];
+      const pattern = field === 'yearIds' ? UUID : OBJECT_ID;
+      if (
+        !Array.isArray(values) ||
+        values.length > (field === 'yearIds' ? 20 : 200) ||
+        new Set(values).size !== values.length ||
+        values.some((value) => typeof value !== 'string' || !pattern.test(value))
+      )
+        invalid('Use unique stable ordering identities.');
+    }
   for (const field of ['yearId', 'checkpointIdentity'] as const)
     if (row[field] !== undefined && (typeof row[field] !== 'string' || !UUID.test(row[field])))
       invalid('Use a stable ' + field + '.');

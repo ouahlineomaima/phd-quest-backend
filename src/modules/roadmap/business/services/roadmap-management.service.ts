@@ -25,6 +25,8 @@ import {
 import { parseRoadmapCommand, destructiveRoadmapCommand } from './roadmap-command';
 import type { RoadmapCommand } from './roadmap-command';
 import { preparationCamp } from './preparation-camp';
+import { defaultIslandStyle } from './island-style';
+import { orderRoadmap } from './roadmap-ordering';
 import type {
   ConfirmRoadmapCommandDto,
   RoadmapCommandDto,
@@ -61,7 +63,10 @@ export class RoadmapManagementService {
       modelVersion: state ? 2 : 1,
       revision: await this.repository.revision(session, research),
       years:
-        state?.years ??
+        state?.years.map((year) => ({
+          ...year,
+          islandStyle: year.islandStyle ?? defaultIslandStyle(year.id),
+        })) ??
         [1, 2, 3]
           .filter((year) => levels.some((level) => level.year === year))
           .map((year) => ({
@@ -75,6 +80,7 @@ export class RoadmapManagementService {
       limits: ROADMAP_LIMITS,
       migrationRequired: !state,
       canManage: !!state,
+      defenseTargetDate: state?.defenseTargetDate ?? null,
     };
   }
   private async snapshot(session: ClientSession, research: ResearchContext) {
@@ -91,6 +97,20 @@ export class RoadmapManagementService {
       skills: await rows('research_skills'),
       meetings: await rows('supervisor_meetings'),
     };
+  }
+  private async obsoleteDeadline(
+    kind: 'levels' | 'defense',
+    sourceId: string,
+    session: ClientSession,
+    research: ResearchContext,
+  ) {
+    const jobs = this.connection.collection('notification_reminders');
+    const filter = { workspaceId: research.workspaceId, kind, sourceId };
+    await jobs.updateMany(
+      { ...filter, state: { $in: ['pending', 'processing'] } },
+      { $set: { state: 'obsolete', leaseUntil: null, leaseToken: null } },
+      { session },
+    );
   }
   migrationPreview(research: ResearchContext) {
     return this.connection.transaction(
@@ -445,6 +465,33 @@ export class RoadmapManagementService {
     research: ResearchContext,
   ) {
     const type = command.type;
+    if (type === 'set-defense-target') {
+      if ((state.defenseTargetDate ?? null) !== command.targetDate) {
+        state.defenseTargetDate = command.targetDate!;
+        state.defenseTargetChangedAt = this.connection.base.now().toISOString();
+        await this.obsoleteDeadline('defense', research.workspaceId, session, research);
+      }
+      return;
+    }
+    if (['reorder-years', 'reorder-levels', 'move-level'].includes(type)) {
+      const next = orderRoadmap(levels, state, command);
+      state.years = next.state.years;
+      for (const level of next.levels) {
+        const prior = levels.find((row) => row.id === level.id)!;
+        if (
+          level.order !== prior.order ||
+          level.yearId !== prior.yearId ||
+          level.year !== prior.year
+        )
+          await this.repository.update(
+            level.levelNumber,
+            { yearId: level.yearId, order: level.order, year: level.year },
+            session,
+            research,
+          );
+      }
+      return;
+    }
     if (type === 'setup') {
       if (levels.length || state.years.length) roadmapConflict('The roadmap is already set up.');
       await this.repository.insert(
@@ -470,6 +517,7 @@ export class RoadmapManagementService {
         id: randomUUID(),
         title: command.title!,
         order: Math.max(0, ...state.years.map((year) => year.order)) + 1,
+        ...(command.islandStyle ? { islandStyle: command.islandStyle } : {}),
       });
       return;
     }
@@ -478,6 +526,7 @@ export class RoadmapManagementService {
       throw new NotFoundException('Year not found.');
     if (type === 'rename-year') {
       year!.title = command.title!;
+      if (command.islandStyle) year!.islandStyle = command.islandStyle;
       return;
     }
     if (type === 'delete-year') {
@@ -516,6 +565,9 @@ export class RoadmapManagementService {
             ) + 1,
           title: command.title!,
           description: command.description ?? '',
+          ...(command.targetDate !== undefined
+            ? { targetDate: command.targetDate, targetDateChangedAt: this.connection.base.now() }
+            : {}),
           objectives: [],
           checkpoints: [],
           status: activate ? RoadmapStatus.Current : RoadmapStatus.Locked,
@@ -530,26 +582,34 @@ export class RoadmapManagementService {
     if (!level) throw new NotFoundException('Level not found in this workspace.');
     const priorCheckpoints = [...level.checkpoints];
     if (type === 'delete-level') {
+      await this.obsoleteDeadline('levels', level.id!, session, research);
       await this.repository.delete(level.id!, session, research);
       return;
     }
     if (type === 'edit-level') {
+      const dateChanged =
+        command.targetDate !== undefined && (level.targetDate ?? null) !== command.targetDate;
       await this.repository.update(
         level.levelNumber,
         {
           title: command.title!,
-          description: command.description!,
+          description: command.description ?? level.description,
           ...(command.objectives !== undefined ? { objectives: command.objectives } : {}),
+          ...(dateChanged
+            ? { targetDate: command.targetDate, targetDateChangedAt: this.connection.base.now() }
+            : {}),
         },
         session,
         research,
       );
+      if (dateChanged) await this.obsoleteDeadline('levels', level.id!, session, research);
       return;
     }
     if (type === 'complete-level') {
       if (!command.confirm)
         throw new BadRequestException('Explicit completion confirmation is required.');
       await this.roadmap.completeInside(level.levelNumber, session, research);
+      await this.obsoleteDeadline('levels', level.id!, session, research);
       return;
     }
     if (type === 'revalidate-level') {
@@ -624,6 +684,16 @@ export class RoadmapManagementService {
         (value) => value.checkpointIdentity === command.checkpointIdentity,
       );
       if (!checkpoint) throw new NotFoundException('Checkpoint not found.');
+      if (type === 'save-evidence') {
+        const index = level.checkpoints.indexOf(checkpoint);
+        await this.repository.update(
+          level.levelNumber,
+          { ['checkpoints.' + index + '.evidence']: command.evidence! },
+          session,
+          research,
+        );
+        return;
+      }
       if (type === 'link-goals') {
         await this.roadmap.linkGoalsInside(
           level.levelNumber,

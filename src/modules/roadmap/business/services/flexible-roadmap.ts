@@ -1,4 +1,5 @@
 import { RoadmapStatus } from '../../persistence/enums/roadmap.enums';
+import { ISLAND_STYLES } from './island-style';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { randomUUID, createHash } from 'node:crypto';
 import type { RoadmapLevel } from '../../persistence/interfaces/roadmap.interface';
@@ -110,7 +111,8 @@ export function validateTopology(levels: RoadmapLevel[], state: RoadmapState): v
       (index > 0 && state.years[index - 1].order >= year.order) ||
       typeof year.title !== 'string' ||
       !year.title.trim() ||
-      year.title.length > 160
+      year.title.length > 160 ||
+      (year.islandStyle !== undefined && !ISLAND_STYLES.includes(year.islandStyle))
     )
       invalid('Year IDs, order and titles must be valid and unique.');
     years.add(year.id);
