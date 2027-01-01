@@ -24,6 +24,29 @@ export interface Friendship {
   acceptedAt: Date | null;
 }
 export interface Competition {
+  mode?: 'classic' | 'high-stakes';
+  rewardPolicy?: {
+    version: 'competition-rewards-v1' | 'competition-rewards-v2';
+    allocations: number[];
+    minimum: number;
+    lastPlacePenalty: boolean;
+  };
+  rewardSettlement?: {
+    phase: 'scores' | 'payouts' | 'complete';
+    cursor: string;
+    cutoff: Date;
+    inclusive: boolean;
+    valid?: boolean;
+    registered?: number;
+    qualified?: number;
+    min?: number;
+    max?: number;
+    lastCount?: number;
+    voidReason?: string;
+  };
+  startedCursor?: string;
+  startedNotificationsDone?: boolean;
+  winnerCount?: number;
   _id: string;
   creator: string;
   title: string;
@@ -48,6 +71,18 @@ export interface Competition {
   reconcileAfter?: Date;
 }
 export interface CompetitionMember {
+  highStakesConsentAt?: Date;
+  stakesRetained?: boolean;
+  rewardRegistered?: boolean;
+  rewardQualified?: boolean;
+  rewardResult?: {
+    freezesEarned: number;
+    freezesForfeited: number;
+    xpDeducted: number;
+    pendingXp: number;
+    policyVersion: string;
+    at: Date;
+  };
   _id: string;
   competitionId: string;
   userId: string;
@@ -88,6 +123,9 @@ export interface SocialNotification {
   readAt: Date | null;
   description?: string;
   victory?: {
+    freezesEarned?: number;
+    rank?: number;
+    winner?: boolean;
     competitionName: string;
     metric: SocialMetric;
     target: number;

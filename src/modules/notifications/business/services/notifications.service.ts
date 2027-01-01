@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { RewardAccount } from '../../../challenges/business/services/reward-accounting';
 import { AuthSettings } from '../../../../auth/auth-settings';
 import { randomUUID } from 'node:crypto';
 import type { ClientSession, mongo } from 'mongoose';
@@ -72,6 +73,12 @@ export class NotificationsService {
         .collection('competitions')
         .findOne({ _id: reference }, { session });
       if (competition) {
+        const member = competition.rewardPolicy
+          ? await this.repo
+              .collection('competition_members')
+              .findOne({ competitionId: reference, userId: recipient }, { session })
+          : null;
+        const isWinner = member?.final?.winner ?? competition.winners.includes(recipient);
         description = socialObjective(competition);
         title =
           type === 'competition-invitation'
@@ -80,7 +87,7 @@ export class NotificationsService {
               ? competition.title + ' has started.'
               : competition.state === 'cancelled'
                 ? competition.title + ' was cancelled.'
-                : competition.winners.includes(recipient)
+                : isWinner
                   ? 'You ' +
                     (competition.winners.length > 1 ? 'shared victory in ' : 'won ') +
                     competition.title +
@@ -90,7 +97,7 @@ export class NotificationsService {
           type === 'competition-completed' &&
           competition.state === 'completed' &&
           competition.type === 'race' &&
-          competition.winners.includes(recipient) &&
+          isWinner &&
           competition.target !== null
         )
           victory = {
@@ -99,6 +106,22 @@ export class NotificationsService {
             target: competition.target,
             shared: competition.winners.length > 1,
             achievedAt: competition.completedAt!,
+          };
+        if (
+          type === 'competition-completed' &&
+          competition.state === 'completed' &&
+          member?.rewardResult &&
+          (member.rewardResult.freezesEarned > 0 || (competition.type === 'race' && isWinner))
+        )
+          victory = {
+            competitionName: competition.title,
+            metric: competition.metric,
+            target: competition.target ?? member.final?.score ?? 0,
+            shared: (competition.winnerCount ?? competition.winners.length) > 1,
+            achievedAt: competition.completedAt!,
+            freezesEarned: member.rewardResult.freezesEarned,
+            rank: member.final?.rank ?? undefined,
+            winner: isWinner,
           };
       }
     }
@@ -272,6 +295,20 @@ export class NotificationsService {
         : [];
       return {
         ...rows,
+        accountingVersion:
+          (
+            await this.repo.connection
+              .collection<RewardAccount>('personal_challenge_credits')
+              .findOne(
+                {
+                  workspaceId,
+                  userId: identity.userId,
+                  challengeId: 'inventory',
+                  sourceId: 'streak_freeze',
+                },
+                { session, projection: { version: 1 } },
+              )
+          )?.version ?? 0,
         presentationIds: presentationIds.filter((n) => !n.own).map((n) => n.id),
         ownPresentationIds: presentationIds.filter((n) => n.own).map((n) => n.id),
         experience: {
@@ -436,6 +473,14 @@ export class NotificationsService {
   }
   async context(identity: AuthenticatedIdentity, id: string) {
     const row = await this.owned(identity, id);
+    if (['streak-protected', 'competition-penalty'].includes(row.type))
+      return {
+        id,
+        version: row.version,
+        actions: [],
+        route: row.route ?? '/app/challenges?tab=rewards',
+        obsolete: false,
+      };
     if (row.type.startsWith('research-')) {
       const available = await this.researchCurrent(identity, row);
       return {
@@ -473,6 +518,14 @@ export class NotificationsService {
       }))
     )
       actions = ['accept', 'decline'];
+    if (
+      actions.includes('accept') &&
+      row.type === 'competition-invitation' &&
+      (await this.repo
+        .collection('competitions')
+        .findOne({ _id: row.reference, mode: 'high-stakes' }, { projection: { _id: 1 } }))
+    )
+      actions = [];
     return {
       id,
       version: row.version,
@@ -601,43 +654,51 @@ export class NotificationsService {
             id: row._id,
             title: row.title,
             description: row.description ?? '',
-            milestone: row.category === 'milestones',
+            milestone:
+              row.category === 'milestones' &&
+              !['streak-protected', 'competition-penalty'].includes(row.type),
             reminderKind: row.reminderKind,
             reminderSoundAllowed: row.type === 'research-reminder' && !isQuiet,
             positive: !!row.positive,
             desktopDetails: prefs.desktopDetails ?? false,
             desktopTitle:
-              row.reminderKind === 'tasks'
-                ? row.title
-                : row.reminderKind === 'streak'
-                  ? 'Streak at risk'
-                  : row.reminderKind === 'meetings'
-                    ? 'Upcoming supervisor meeting'
-                    : row.type === 'friend-request'
-                      ? 'New friend request'
-                      : row.sourceKey?.startsWith('checkpoint-validated:')
-                        ? row.positive
-                          ? 'Checkpoint revalidated'
-                          : 'Checkpoint validated'
-                        : row.sourceKey?.startsWith('level-completed:')
-                          ? row.positive
-                            ? 'Level revalidated'
-                            : 'Level completed'
-                          : row.sourceKey?.startsWith('checkpoint:')
-                            ? 'Checkpoint ready for validation'
-                            : row.sourceKey?.startsWith('level:')
-                              ? row.title.startsWith('Ready for revalidation')
-                                ? 'Level ready for revalidation'
-                                : 'Level ready for validation'
-                              : row.sourceKey?.startsWith('goal:')
-                                ? 'Goal ready for validation'
-                                : row.reminderKind === 'goals'
-                                  ? 'Goal deadline approaching'
-                                  : row.reminderKind === 'competitions'
-                                    ? 'Competition deadline approaching'
-                                    : row.category === 'milestones'
-                                      ? 'Research milestone'
-                                      : 'PhD Quest update',
+              row.type === 'competition-penalty'
+                ? 'High Stakes result'
+                : row.type === 'streak-protected'
+                  ? 'Streak protected'
+                  : row.sourceKey?.startsWith('challenge-completed:')
+                    ? 'Challenge completed'
+                    : row.reminderKind === 'tasks'
+                      ? row.title
+                      : row.reminderKind === 'streak'
+                        ? 'Streak at risk'
+                        : row.reminderKind === 'meetings'
+                          ? 'Upcoming supervisor meeting'
+                          : row.type === 'friend-request'
+                            ? 'New friend request'
+                            : row.sourceKey?.startsWith('checkpoint-validated:')
+                              ? row.positive
+                                ? 'Checkpoint revalidated'
+                                : 'Checkpoint validated'
+                              : row.sourceKey?.startsWith('level-completed:')
+                                ? row.positive
+                                  ? 'Level revalidated'
+                                  : 'Level completed'
+                                : row.sourceKey?.startsWith('checkpoint:')
+                                  ? 'Checkpoint ready for validation'
+                                  : row.sourceKey?.startsWith('level:')
+                                    ? row.title.startsWith('Ready for revalidation')
+                                      ? 'Level ready for revalidation'
+                                      : 'Level ready for validation'
+                                    : row.sourceKey?.startsWith('goal:')
+                                      ? 'Goal ready for validation'
+                                      : row.reminderKind === 'goals'
+                                        ? 'Goal deadline approaching'
+                                        : row.reminderKind === 'competitions'
+                                          ? 'Competition deadline approaching'
+                                          : row.category === 'milestones'
+                                            ? 'Research milestone'
+                                            : 'PhD Quest update',
             route:
               row.route ?? (row.type.startsWith('friend-') ? '/app/friends' : '/app/competitions'),
             toast: channels.inApp,

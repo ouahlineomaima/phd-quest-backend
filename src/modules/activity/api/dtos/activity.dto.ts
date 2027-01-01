@@ -47,6 +47,7 @@ export interface ActivityDay {
   period: 'elapsed' | 'future' | 'before-history' | 'no-history';
   eligibleForConsistency: boolean;
   streakEligible: boolean | null;
+  streakProtected?: boolean;
   metrics: ActivityMetrics | null;
 }
 export interface ActivityEventDto {

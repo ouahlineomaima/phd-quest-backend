@@ -1,4 +1,7 @@
 export interface ActivitySummaryDto {
+  freezeBalance?: number;
+  longestActiveStreak?: number;
+  freezeReconciliationPending?: boolean;
   currentStreak: number;
   longestStreak: number;
   todayActivity: {

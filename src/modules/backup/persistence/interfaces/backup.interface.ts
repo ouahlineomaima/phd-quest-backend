@@ -26,6 +26,7 @@ import type {
   SkillRecord,
   StateRecord,
 } from '../../../research-skills/persistence/interfaces/skill.interface';
+import type { PersonalChallenge } from '../../../challenges/persistence/interfaces/challenge.interface';
 export type Serialized<T> = T extends Date
   ? string
   : T extends readonly (infer Item)[]
@@ -37,6 +38,7 @@ export type BackupRecord<T> = Serialized<
   Omit<T, '_id' | 'editVersion' | 'userId' | 'workspaceId'>
 > & { id: string };
 export interface BackupRecords {
+  challenges: BackupRecord<PersonalChallenge>;
   resourceCategories: BackupRecord<ResourceCategory>;
   resources: BackupRecord<ResourceRecord>;
   resourceLinks: BackupRecord<ResourceLink>;
@@ -58,6 +60,7 @@ export type BackupData = { [K in keyof BackupRecords]: BackupRecords[K][] };
 export type BackupTask = Serialized<StoredTask>;
 export type BackupEvent = Serialized<ActivityEvent>;
 export const BACKUP_SECTIONS = [
+  'challenges',
   'resourceCategories',
   'resources',
   'resourceLinks',
@@ -77,6 +80,7 @@ export const BACKUP_SECTIONS = [
 ] as const;
 export type BackupSection = (typeof BACKUP_SECTIONS)[number];
 export const OPTIONAL_BACKUP_SECTIONS = [
+  'challenges',
   'resourceCategories',
   'resources',
   'resourceLinks',

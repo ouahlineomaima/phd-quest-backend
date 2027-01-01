@@ -1,5 +1,6 @@
 import { RoadmapManagementController } from '../modules/roadmap/api/controllers/roadmap-management.controller';
 import { ActivityModule } from '../modules/activity/activity.module';
+import { ChallengesModule } from '../modules/challenges/challenges.module';
 import { ResourcesModule } from '../modules/resources/resources.module';
 import { SocialModule } from '../modules/social/social.module';
 import { RealtimeModule } from '../modules/realtime/realtime.module';
@@ -49,6 +50,7 @@ export const RESEARCH_CONTROLLERS = [
     ResearchPersistenceModule,
     WorkspacesModule,
     ActivityModule,
+    ChallengesModule,
     ResourcesModule,
     SocialModule,
     RealtimeModule,

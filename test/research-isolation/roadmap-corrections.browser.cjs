@@ -97,11 +97,19 @@ async function main() {
       process.argv.includes('--adventure') ||
       process.argv.includes('--adventure-visual') ||
       process.argv.includes('--deadlines');
-    const suite = process.argv.includes('--deadlines')
-      ? 'roadmap-deadlines.browser.cjs'
-      : adventure
-        ? 'roadmap-adventure.browser.cjs'
-        : 'roadmap-corrections.browser.cjs';
+    const suite = process.argv.includes('--competition-rewards')
+      ? 'competition-rewards.browser.cjs'
+      : process.argv.includes('--challenge-rewards')
+        ? 'challenge-rewards.browser.cjs'
+        : process.argv.includes('--challenge-corrections')
+          ? 'challenge-corrections.browser.cjs'
+          : process.argv.includes('--challenges')
+            ? 'challenges.browser.cjs'
+            : process.argv.includes('--deadlines')
+              ? 'roadmap-deadlines.browser.cjs'
+              : adventure
+                ? 'roadmap-adventure.browser.cjs'
+                : 'roadmap-corrections.browser.cjs';
     const browserSuite = require('../../../phd-quest-frontend/test/design-system/' + suite);
     if (adventure) {
       const importer = h.get(
@@ -129,6 +137,7 @@ async function main() {
       await command({ type: 'complete-level', levelId: camp.id, confirm: true });
     }
     await browserSuite({
+      prepare: async (work) => work({ h, actor, command }),
       origin,
       email,
       env: h.env,

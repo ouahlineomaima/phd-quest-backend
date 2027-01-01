@@ -9,6 +9,17 @@ import type { WorkspacePermission } from '../modules/workspaces/business/permiss
 import type { ResearchContext } from './research-scope';
 import { requireResearchScope, requireResearchPermissions } from './research-scope';
 import { applicationWrite } from './application-write';
+import { trackChallenges } from '../modules/challenges/business/services/challenge-tracking';
+import { reconcileRewards } from '../modules/challenges/business/services/challenge-rewards';
+import {
+  settlePenaltyDebts,
+  accountingSummary,
+  grossEarnedXp,
+  rewardAccountKey,
+} from '../modules/challenges/business/services/reward-accounting';
+import { playerProgress } from '../modules/gamification/business/services/player-level';
+import type { RewardAccount } from '../modules/challenges/business/services/reward-accounting';
+import { ApplicationClock } from '../common/application-clock';
 import { fenceCompetitions } from '../modules/social/business/services/social-evidence';
 import { AuthClock, AuthSettings } from '../auth/auth-settings';
 import {
@@ -27,18 +38,27 @@ export class ResearchWriteService {
     private readonly memberships: WorkspacesRepository,
     private readonly clock: AuthClock,
     private readonly settings: AuthSettings,
+    private readonly calendar: ApplicationClock,
   ) {}
   run<T>(
     context: ResearchContext,
     permissions: readonly WorkspacePermission[],
     work: (session: ClientSession) => Promise<T>,
-    options: mongo.TransactionOptions = {},
+    options: mongo.TransactionOptions & { challengePresentation?: boolean } = {},
   ) {
     requireResearchPermissions(context, permissions);
+    const { challengePresentation = true, ...transactionOptions } = options;
     return applicationWrite(
       this.connection,
       async (session) => {
         await fenceCompetitions(this.connection, context, session);
+        await reconcileRewards(
+          this.connection,
+          session,
+          context,
+          this.clock.now(),
+          this.calendar.timezone,
+        );
         const observe = noticeObservedWrite(permissions),
           now = this.clock.now();
         const before = observe
@@ -84,9 +104,42 @@ export class ResearchWriteService {
             this.settings.value.notifications.pushEnabled,
             this.settings.value.notifications.emailEnabled,
           );
+        await trackChallenges(
+          this.connection,
+          session,
+          context,
+          finishedAt,
+          permissions.includes('FOCUS_MANAGE' as WorkspacePermission)
+            ? ['focus']
+            : permissions.includes('FOCUS_APPLY' as WorkspacePermission)
+              ? []
+              : undefined,
+          challengePresentation,
+        );
+        await settlePenaltyDebts(this.connection, session, context, finishedAt);
+        if (
+          result &&
+          typeof result === 'object' &&
+          'gamification' in result &&
+          result.gamification &&
+          typeof result.gamification === 'object'
+        ) {
+          const accounting = await accountingSummary(
+            this.connection,
+            session,
+            context,
+            await grossEarnedXp(this.connection, session, context),
+          );
+          const account = await this.connection
+            .collection<RewardAccount>('personal_challenge_credits')
+            .findOne(rewardAccountKey(context), { session });
+          Object.assign(result.gamification, playerProgress(accounting.progressionXp), accounting, {
+            freezeBalance: account?.balance ?? 0,
+          });
+        }
         return result;
       },
-      options,
+      transactionOptions,
       context,
       async (session) => {
         requireResearchScope(context);

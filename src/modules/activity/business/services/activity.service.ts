@@ -60,7 +60,15 @@ export class ActivityService {
           metrics.get(dates[index])![keys[type]] = bucket.value;
       }
     }
-    const streak = await this.repository.streaks(from, to, today, research);
+    const streak = await this.repository.streaks(
+      from,
+      to,
+      today,
+      research,
+      at,
+      this.clock.timezone,
+    );
+    const protectedDays = new Set(await this.repository.protected(from, to, research));
     firstDates.streak = streak.firstDate;
     const earliest =
       Object.values(firstDates)
@@ -78,6 +86,7 @@ export class ActivityService {
               : 'elapsed';
       return {
         date,
+        streakProtected: date < today && protectedDays.has(date) && !active.has(date),
         period,
         eligibleForConsistency: period === 'elapsed',
         streakEligible:

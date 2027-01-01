@@ -23,7 +23,7 @@ export async function fenceCompetitions(
       {
         userId: owner.userId,
         workspaceId: owner.workspaceId,
-        status: 'accepted',
+        $or: [{ status: 'accepted' }, { status: 'withdrawn', stakesRetained: true }],
         final: { $exists: false },
       },
       { session, projection: { competitionId: 1 } },
@@ -72,7 +72,7 @@ export async function socialEvidence(
       {
         userId: owner.userId,
         workspaceId: owner.workspaceId,
-        status: 'accepted',
+        $or: [{ status: 'accepted' }, { status: 'withdrawn', stakesRetained: true }],
         final: { $exists: false },
       },
       { session },
@@ -93,6 +93,13 @@ export async function socialEvidence(
       { session },
     );
     if (!competition || member.version !== competition.version) continue;
+    if (
+      member.status === 'withdrawn' &&
+      (competition.mode !== 'high-stakes' ||
+        !member.withdrawnAt ||
+        member.withdrawnAt < competition.startsAt)
+    )
+      continue;
     const evidence = connection.collection<SocialEvidence>('social_activity_evidence');
     const id = key(competition._id, owner.userId, metric, source);
     const inserted = await evidence.updateOne(
@@ -125,7 +132,7 @@ export async function socialEvidence(
       score = longestRun(days.map((d) => d.date));
     }
     await connection.collection<CompetitionMember>('competition_members').updateOne(
-      { _id: member._id, status: 'accepted', version: competition.version },
+      { _id: member._id, version: competition.version },
       {
         $set: {
           score,
@@ -232,7 +239,7 @@ export async function socialFocusChange(
       {
         userId: owner.userId,
         workspaceId: owner.workspaceId,
-        status: 'accepted',
+        $or: [{ status: 'accepted' }, { stakesRetained: true }],
         final: { $exists: false },
       },
       { session },

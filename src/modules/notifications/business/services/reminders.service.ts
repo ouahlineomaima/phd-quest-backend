@@ -142,9 +142,15 @@ export class RemindersService {
           !(await connection
             .collection('daily_activity')
             .findOne({ ...filter, date: today }, { projection: { _id: 1 } })) &&
-          (await connection
+          ((await connection
             .collection('daily_activity')
-            .findOne({ ...filter, date: yesterday }, { projection: { _id: 1 } }))
+            .findOne({ ...filter, date: yesterday }, { projection: { _id: 1 } })) ||
+            (await connection
+              .collection('personal_challenge_credits')
+              .findOne(
+                { workspaceId, userId, kind: 'freeze-consumption', date: yesterday },
+                { projection: { _id: 1 } },
+              )))
         )
           planned.push(
             this.job(
@@ -457,9 +463,20 @@ export class RemindersService {
         !(await this.repo.connection
           .collection('daily_activity')
           .findOne({ ...filter, date }, { session })) &&
-        !!(await this.repo.connection
-          .collection('daily_activity')
-          .findOne({ ...filter, date: yesterday }, { session }))
+        !!(
+          (await this.repo.connection
+            .collection('daily_activity')
+            .findOne({ ...filter, date: yesterday }, { session })) ||
+          (await this.repo.connection.collection('personal_challenge_credits').findOne(
+            {
+              workspaceId: job.workspaceId,
+              userId: job.userId,
+              kind: 'freeze-consumption',
+              date: yesterday,
+            },
+            { session, projection: { _id: 1 } },
+          ))
+        )
       );
     }
     if (job.kind === 'weekly') return false;

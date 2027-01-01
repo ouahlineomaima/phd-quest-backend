@@ -1,5 +1,7 @@
 import { ACTIVITY_COLLECTIONS } from '../../../../database/research-scope';
 import { defaultIslandStyle } from '../../../roadmap/business/services/island-style';
+import { CHALLENGE_MODEL } from '../../../challenges/persistence/models/challenge.model';
+import { challengeOwner } from '../../../challenges/business/services/challenge-tracking';
 import type { RoadmapYear } from '../../../roadmap/persistence/interfaces/roadmap-state.interface';
 import {
   missingResearchScope,
@@ -55,6 +57,7 @@ import { ROADMAP_STATE_MODEL } from '../../../roadmap/persistence/models/roadmap
 import { GOAL_MODEL } from '../../../goals/persistence/models/goal.model';
 import { ACHIEVEMENT_MODEL } from '../../../achievements/persistence/models/achievement.model';
 const MODELS: Record<BackupSection, string> = {
+  challenges: CHALLENGE_MODEL,
   resourceCategories: RESOURCE_CATEGORY_MODEL,
   resources: RESOURCE_MODEL,
   resourceLinks: RESOURCE_LINK_MODEL,
@@ -139,11 +142,13 @@ export class BackupRepository {
     for (const section of BACKUP_SECTIONS) {
       const rows = await this.model(section)
         .collection.find(
-          ACTIVITY_COLLECTIONS.includes(
-            this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],
-          )
-            ? researchActivityFilter(research)
-            : researchFilter(research),
+          section === 'challenges'
+            ? challengeOwner(research)
+            : ACTIVITY_COLLECTIONS.includes(
+                  this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],
+                )
+              ? researchActivityFilter(research)
+              : researchFilter(research),
           { session },
         )
         .sort({ _id: 1 })
@@ -188,6 +193,19 @@ export class BackupRepository {
       prepared[section] = (backup.data[section] ?? []).map((row) => {
         const { id, ...originalFields } = row;
         const fields: Record<string, unknown> = { ...originalFields };
+        if (section === 'challenges') {
+          fields.restored = true;
+          fields.prospectiveFreezes = 0;
+          fields.tier = 'personal';
+          fields.editVersion = randomUUID();
+          fields.requestId = randomUUID();
+          if (!['completed', 'cancelled', 'expired'].includes(String(fields.status))) {
+            fields.status = 'cancelled';
+            fields.cancelledAt = this.connection.base.now();
+          }
+          if (fields.completionEvidence && typeof fields.completionEvidence === 'object')
+            fields.completionEvidence = { ...fields.completionEvidence, prospectiveFreezes: 0 };
+        }
         if (section === 'weeklyPlans') fields.editVersion = randomUUID();
         if (section === 'focusSessions') {
           if (fields.break) {
@@ -253,12 +271,14 @@ export class BackupRepository {
         if (section === 'roadmapState' && fields.defenseTargetDate)
           fields.defenseTargetChangedAt = this.connection.base.now().toISOString();
         const record = new (this.model(section))({
-          ...(ACTIVITY_COLLECTIONS.includes(
-            this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],
-          )
-            ? researchActivityFields(research, dates(fields) as object)
-            : researchFields(research, dates(fields) as object)),
-          _id: new Types.ObjectId(id),
+          ...(section === 'challenges'
+            ? { ...(dates(fields) as object), ...challengeOwner(research) }
+            : ACTIVITY_COLLECTIONS.includes(
+                  this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],
+                )
+              ? researchActivityFields(research, dates(fields) as object)
+              : researchFields(research, dates(fields) as object)),
+          _id: section === 'challenges' ? id : new Types.ObjectId(id),
         });
         if (record.validateSync())
           throw new BadRequestException({
@@ -317,22 +337,26 @@ export class BackupRepository {
       throw new ConflictException('An active timer slot is unavailable for this restore.');
     for (const section of BACKUP_SECTIONS) {
       await this.model(section).deleteMany(
-        ACTIVITY_COLLECTIONS.includes(
-          this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],
-        )
-          ? researchActivityFilter(research)
-          : researchFilter(research),
+        section === 'challenges'
+          ? challengeOwner(research)
+          : ACTIVITY_COLLECTIONS.includes(
+                this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],
+              )
+            ? researchActivityFilter(research)
+            : researchFilter(research),
         { session },
       );
       // Canonical documents already passed the trusted Mongoose schemas. Native insertion preserves every historical timestamp.
       if (prepared[section].length)
         await this.model(section).collection.insertMany(
           prepared[section].map((record) =>
-            ACTIVITY_COLLECTIONS.includes(
-              this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],
-            )
-              ? researchActivityFields(research, record.toObject({ versionKey: false }))
-              : researchFields(research, record.toObject({ versionKey: false })),
+            section === 'challenges'
+              ? { ...record.toObject({ versionKey: false }), ...challengeOwner(research) }
+              : ACTIVITY_COLLECTIONS.includes(
+                    this.model(section).collection.name as (typeof ACTIVITY_COLLECTIONS)[number],
+                  )
+                ? researchActivityFields(research, record.toObject({ versionKey: false }))
+                : researchFields(research, record.toObject({ versionKey: false })),
           ),
           { session, ordered: true },
         );

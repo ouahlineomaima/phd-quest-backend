@@ -1,5 +1,8 @@
 {
   "typescript": [
+    "src/modules/daily-activity/**/*.ts",
+    "src/modules/achievements/business/services/achievement-progress.ts",
+    "src/modules/challenges/**/*.ts",
     "src/modules/{social,friends,competitions,notifications}/**/*.ts",
     "src/modules/resources/**/*.ts",
     "src/modules/weekly-plans/api/dtos/import-plan.dto.ts",
@@ -41,6 +44,10 @@
   ],
   "templates": [],
   "javascript": [
+    "test/unit/reward-streaks.test.cjs",
+    "test/unit/challenge-corrections.test.cjs",
+    "test/research-isolation/challenges.test.cjs",
+    "test/unit/challenges.test.cjs",
     "scripts/social-acceptance/*.cjs",
     "test/social/*.cjs",
     "test/resources/*.cjs",

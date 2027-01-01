@@ -64,8 +64,14 @@
         "test/research-isolation/roadmap-corrections.test.cjs",
         "test/research-isolation/roadmap-evidence.test.cjs",
         "test/research-isolation/roadmap-deadlines.test.cjs",
+        "test/research-isolation/challenges.test.cjs",
+        "test/research-isolation/challenge-corrections.test.cjs",
+        "test/research-isolation/challenge-rewards.test.cjs",
         "test/realtime/foundation.integration.cjs",
-        "test/notifications/*.integration.cjs"
+        "test/notifications/*.integration.cjs",
+        "test/research-isolation/competition-rewards.test.cjs",
+        "test/research-isolation/competition-lists.test.cjs",
+        "test/research-isolation/competition-final.test.cjs"
       ],
       "commands": [
         ["test/focus/focus.check.cjs"],

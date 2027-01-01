@@ -9,6 +9,7 @@ import { GamificationRepository } from '../../persistence/repositories/gamificat
 import { XpSource } from '../../persistence/enums/xp-source.enum';
 import { GamificationSummaryDto } from '../../api/dtos/gamification-summary.dto';
 import { playerProgress } from './player-level';
+import { accountingSummary } from '../../../challenges/business/services/reward-accounting';
 @Injectable()
 export class GamificationService {
   constructor(
@@ -72,8 +73,10 @@ export class GamificationService {
     const totalXp = await this.repository.total(session, undefined, research);
     const activity = await this.activity.summary(at, session, research);
     const totalCompletedTasks = await this.repository.completedCount(session, research);
+    const accounting = await accountingSummary(this.connection, session, research, totalXp);
     return {
-      ...playerProgress(totalXp),
+      ...playerProgress(accounting.progressionXp),
+      ...accounting,
       ...activity,
       totalCompletedTasks,
       timezone: this.clock.timezone,

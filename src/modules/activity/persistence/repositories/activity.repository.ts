@@ -3,6 +3,11 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { Connection, mongo } from 'mongoose';
 import { researchActivityFilter, researchFilter } from '../../../../database/research-scope';
 import type { ResearchContext } from '../../../../database/research-scope';
+import {
+  reconcileRewards,
+  protectedDates,
+} from '../../../challenges/business/services/challenge-rewards';
+import { streaks as calculateStreaks } from '../../../daily-activity/business/services/streaks';
 import type { ActivityEventType, RecordedEventType } from '../../api/dtos/activity.dto';
 import type {
   ActivityBuckets,
@@ -193,7 +198,13 @@ export class ActivityRepository {
     to: string,
     today: string,
     research: ResearchContext,
+    at = new Date(),
+    timezone = 'Africa/Casablanca',
   ): Promise<ActivityStreakRecord> {
+    await this.connection.transaction((session) =>
+      reconcileRewards(this.connection, session, research, at, timezone),
+    );
+    const protections = await protectedDates(this.connection, undefined, research);
     const [result] = await this.aggregate<{
       runs: { first: string; longest: number; current: number }[];
       dates: { date: string }[];
@@ -295,12 +306,34 @@ export class ActivityRepository {
       },
     ]);
     const run = result?.runs[0];
+    const actual = protections.length
+      ? await this.connection
+          .collection('daily_activity')
+          .find(
+            researchActivityFilter(research, {
+              date: { $lte: today },
+              taskCompletionCount: { $gt: 0 },
+            }),
+            { projection: { date: 1 } },
+          )
+          .toArray()
+      : [];
+    const adjusted = protections.length
+      ? calculateStreaks(
+          actual.map((r) => r.date as string),
+          today,
+          protections,
+        )
+      : null;
     return {
       firstDate: run?.first ?? null,
-      currentStreak: run?.current ?? 0,
-      longestStreak: run?.longest ?? 0,
+      currentStreak: adjusted?.currentStreak ?? run?.current ?? 0,
+      longestStreak: adjusted?.longestStreak ?? run?.longest ?? 0,
       dates: result?.dates.map((d) => d.date) ?? [],
     };
+  }
+  protected(from: string, to: string, research: ResearchContext) {
+    return protectedDates(this.connection, undefined, research, from, to);
   }
   async events(
     type: ActivityEventType,
