@@ -1,5 +1,6 @@
 {
   "typescript": [
+    "src/modules/weekly-plans/{api/{controllers/workload.controller,dtos/workload.dto},business/services/workload*,persistence/repositories/workload.repository}.ts",
     "src/modules/daily-activity/**/*.ts",
     "src/modules/achievements/business/services/achievement-progress.ts",
     "src/modules/challenges/**/*.ts",
@@ -45,6 +46,7 @@
   ],
   "templates": [],
   "javascript": [
+    "test/plans/workload.test.cjs",
     "test/unit/reward-streaks.test.cjs",
     "test/unit/challenge-corrections.test.cjs",
     "test/research-isolation/challenges.test.cjs",

@@ -16,6 +16,9 @@ import { WeeklyPlanningController } from './api/controllers/weekly-planning.cont
 import { WeeklyPlanningService } from './business/services/weekly-planning.service';
 import { PlanningGoalsService } from './business/services/planning-goals.service';
 import { PlanningReferencesRepository } from './persistence/repositories/planning-references.repository';
+import { WorkloadRepository } from './persistence/repositories/workload.repository';
+import { WorkloadService } from './business/services/workload.service';
+import { WorkloadController } from './api/controllers/workload.controller';
 
 @Module({
   imports: [
@@ -27,8 +30,15 @@ import { PlanningReferencesRepository } from './persistence/repositories/plannin
     DailyActivityModule,
     MongooseModule.forFeature([{ name: WEEKLY_PLAN_MODEL, schema: weeklyPlanSchema }]),
   ],
-  controllers: [WeeklyPlanningController, WeeklyPlansController, TaskProgressController],
+  controllers: [
+    WorkloadController,
+    WeeklyPlanningController,
+    WeeklyPlansController,
+    TaskProgressController,
+  ],
   providers: [
+    WorkloadRepository,
+    WorkloadService,
     WeeklyPlansRepository,
     WeeklyPlansService,
     TaskProgressService,

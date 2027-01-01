@@ -1,4 +1,5 @@
 import { weeklyCapacity } from '../../../daily-activity/business/services/personal-streak';
+import { WorkloadService } from './workload.service';
 import { ResearchPreviewService } from '../../../../database/research-preview.service';
 import { RoadmapRepository } from '../../../roadmap/persistence/repositories/roadmap.repository';
 import { RoadmapService } from '../../../roadmap/business/services/roadmap.service';
@@ -103,6 +104,7 @@ export class WeeklyPlanningService {
     private readonly resourceImport: ResourceImportService,
     private readonly roadmapRepository: RoadmapRepository,
     private readonly roadmap: RoadmapService,
+    private readonly workloadAnalytics: WorkloadService,
   ) {}
 
   async context(date: string, research: ResearchContext = missingResearchScope()) {
@@ -227,7 +229,11 @@ export class WeeklyPlanningService {
       async (session) => {
         const revision = await applicationRevision(this.connection, session, research);
         const projection = await this.project(command, session, research);
+        const workloadAnalytics = projection.plans.size
+          ? await this.workloadAnalytics.projected(projection.plans.values(), research, session)
+          : null;
         return {
+          workloadAnalytics,
           command,
           revision,
           digest: this.previews.proof('planning', research, command, revision),
