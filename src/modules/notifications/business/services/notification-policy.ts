@@ -16,6 +16,7 @@ import { localDateAt } from '../../../../common/application-clock';
 
 export const noticeKey = (...parts: string[]) =>
   createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+export const WEEKLY_STREAK_MILESTONES = [2, 4, 8, 12, 26, 52] as const;
 export const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100, 365] as const;
 export const defaultReminderSound = () => ({
   enabled: true,

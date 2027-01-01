@@ -12,12 +12,23 @@ import {
   ActivityService,
   ACTIVITY_READ_PERMISSIONS,
 } from '../../business/services/activity.service';
-import { ActivityEventsQuery, ActivityRangeQuery, ActivityYearQuery } from '../dtos/activity.dto';
+import {
+  ActivityEventsQuery,
+  ActivityRangeQuery,
+  ActivityYearQuery,
+  StreakHistoryQuery,
+} from '../dtos/activity.dto';
 
 @UseGuards(AuthGuard, WorkspaceGuard, WorkspacePermissionsGuard)
 @Controller('activity')
 export class ActivityController {
   constructor(private readonly activity: ActivityService) {}
+  @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
+  @RequirePermissions(...ACTIVITY_READ_PERMISSIONS)
+  @Get('streak-history')
+  history(@Query() query: StreakHistoryQuery, @CurrentWorkspace() research: ResearchContext) {
+    return this.activity.history(query.page, query.pageSize, research, query.mode);
+  }
   @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' })
   @RequirePermissions(...ACTIVITY_READ_PERMISSIONS)
   @Get('summary')

@@ -271,7 +271,10 @@ test('Phase 10.2 durable rewards and automatic streak protection', async (t) => 
   await t.test(
     'timezone midnight and strict availability boundaries; rollback keeps inventory intact',
     async () => {
+      const simulated = h.clock.instant;
+      h.clock.instant = Date.now();
       const c = await h.actor('rewards-c@example.test');
+      h.clock.instant = simulated;
       await init.chooseEmpty(c.context);
       const row = await receipt(c, 'xp', 200, 'Boundary bronze');
       const issueAt = new Date('2026-12-16T05:00:00Z');

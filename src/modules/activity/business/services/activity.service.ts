@@ -69,6 +69,8 @@ export class ActivityService {
       this.clock.timezone,
     );
     const protectedDays = new Set(await this.repository.protected(from, to, research));
+    const restDays = new Set(await this.repository.restDays(from, to, research)),
+      weeklyPeriods = await this.repository.weeklyPeriods(from, to, today, research);
     firstDates.streak = streak.firstDate;
     const earliest =
       Object.values(firstDates)
@@ -84,9 +86,14 @@ export class ActivityService {
             : date < earliest
               ? 'before-history'
               : 'elapsed';
+      const weeklyStreak = weeklyPeriods.find((w) => w.from <= date && w.to >= date);
       return {
         date,
-        streakProtected: date < today && protectedDays.has(date) && !active.has(date),
+        ...(weeklyStreak ? { weeklyStreak } : {}),
+        streakRestDay: date < today && restDays.has(date) && !active.has(date),
+        streakProtectedWeek: weeklyStreak?.status === 'protected',
+        streakProtected:
+          !weeklyStreak && date < today && protectedDays.has(date) && !active.has(date),
         period,
         eligibleForConsistency: period === 'elapsed',
         streakEligible:
@@ -124,7 +131,12 @@ export class ActivityService {
           focusDuration: 'measured-seconds-at-session-end',
         },
       },
-      streak: { currentStreak: streak.currentStreak, longestStreak: streak.longestStreak },
+      streak: {
+        currentStreak: streak.currentStreak,
+        longestStreak: streak.longestStreak,
+        mode: streak.mode,
+        unit: streak.unit,
+      },
       consistency: {
         activeDays,
         eligibleDays,
@@ -133,6 +145,27 @@ export class ActivityService {
       totals,
       days,
     };
+  }
+  history(page: number, pageSize: number, research: ResearchContext, mode?: 'daily' | 'weekly') {
+    requireResearchPermissions(research, ACTIVITY_READ_PERMISSIONS);
+    if (
+      (mode !== undefined && !['daily', 'weekly'].includes(mode)) ||
+      !Number.isInteger(page) ||
+      page < 1 ||
+      page > 100000 ||
+      !Number.isInteger(pageSize) ||
+      pageSize < 1 ||
+      pageSize > 20
+    )
+      throw new BadRequestException('Invalid streak history pagination.');
+    return this.repository.streakHistory(
+      page,
+      pageSize,
+      research,
+      this.clock.now(),
+      this.clock.timezone,
+      mode,
+    );
   }
   async summary(year: string, research: ResearchContext) {
     if (!/^\d{4}$/.test(year) || Number(year) < 1900 || Number(year) > 9998)

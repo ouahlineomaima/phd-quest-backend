@@ -1,3 +1,4 @@
+import { AuthSettings } from '../../../../auth/auth-settings';
 import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection, mongo } from 'mongoose';
@@ -7,8 +8,17 @@ import {
   reconcileRewards,
   protectedDates,
 } from '../../../challenges/business/services/challenge-rewards';
-import { streaks as calculateStreaks } from '../../../daily-activity/business/services/streaks';
-import type { ActivityEventType, RecordedEventType } from '../../api/dtos/activity.dto';
+import {
+  personalStreakView,
+  weekStart,
+  plusDays,
+  localDay,
+} from '../../../daily-activity/business/services/personal-streak';
+import type {
+  ActivityEventType,
+  RecordedEventType,
+  WeeklyStreakPeriod,
+} from '../../api/dtos/activity.dto';
 import type {
   ActivityBuckets,
   ActivityEventRecord,
@@ -16,6 +26,17 @@ import type {
 } from '../interfaces/activity-record.interface';
 
 type Stage = mongo.Document;
+type StreakControlRecord = {
+  sourceId: string;
+  policy: { mode: 'daily' | 'weekly'; restDays: number };
+  periodStart: string;
+  periodEnd: string;
+  outcome: string;
+  actualDays: number;
+  current: number;
+  longest: number;
+  endedAt: string;
+};
 const TYPES: RecordedEventType[] = ['xp', 'task', 'focus', 'goal', 'checkpoint'];
 const dated = (field: string, at: Date) => ({ [field]: { $type: 'date', $lte: at } });
 // Explicit public projection: no owner fields, credentials, timer leases or raw records.
@@ -42,7 +63,10 @@ function event(
 }
 @Injectable()
 export class ActivityRepository {
-  constructor(@InjectConnection() private readonly connection: Connection) {}
+  constructor(
+    @InjectConnection() private readonly connection: Connection,
+    private readonly settings: AuthSettings,
+  ) {}
 
   private source(
     type: RecordedEventType,
@@ -202,9 +226,15 @@ export class ActivityRepository {
     timezone = 'Africa/Casablanca',
   ): Promise<ActivityStreakRecord> {
     await this.connection.transaction((session) =>
-      reconcileRewards(this.connection, session, research, at, timezone),
+      reconcileRewards(
+        this.connection,
+        session,
+        research,
+        at,
+        timezone,
+        this.settings.value.notifications,
+      ),
     );
-    const protections = await protectedDates(this.connection, undefined, research);
     const [result] = await this.aggregate<{
       runs: { first: string; longest: number; current: number }[];
       dates: { date: string }[];
@@ -306,34 +336,142 @@ export class ActivityRepository {
       },
     ]);
     const run = result?.runs[0];
-    const actual = protections.length
-      ? await this.connection
-          .collection('daily_activity')
-          .find(
-            researchActivityFilter(research, {
-              date: { $lte: today },
-              taskCompletionCount: { $gt: 0 },
-            }),
-            { projection: { date: 1 } },
-          )
-          .toArray()
-      : [];
-    const adjusted = protections.length
-      ? calculateStreaks(
-          actual.map((r) => r.date as string),
-          today,
-          protections,
-        )
-      : null;
+    const personal = await personalStreakView(this.connection, research, at, timezone);
     return {
       firstDate: run?.first ?? null,
-      currentStreak: adjusted?.currentStreak ?? run?.current ?? 0,
-      longestStreak: adjusted?.longestStreak ?? run?.longest ?? 0,
+      currentStreak: personal.currentStreak,
+      longestStreak: personal.longestStreak,
+      mode: personal.mode,
+      unit: personal.unit,
       dates: result?.dates.map((d) => d.date) ?? [],
     };
   }
   protected(from: string, to: string, research: ResearchContext) {
     return protectedDates(this.connection, undefined, research, from, to);
+  }
+  async restDays(from: string, to: string, research: ResearchContext) {
+    const rows = await this.connection
+      .collection<{ date: string }>('personal_challenge_credits')
+      .find(
+        {
+          workspaceId: research.workspaceId,
+          userId: research.userId,
+          kind: 'rest-consumption',
+          date: { $gte: from, $lte: to },
+        },
+        { projection: { date: 1 } },
+      )
+      .limit(366)
+      .toArray();
+    return rows.map((r) => r.date);
+  }
+  async weeklyPeriods(from: string, to: string, today: string, research: ResearchContext) {
+    const owner = { workspaceId: research.workspaceId, userId: research.userId },
+      controls = this.connection.collection<StreakControlRecord>('personal_challenge_credits');
+    const rows = await controls
+      .find(
+        {
+          ...owner,
+          kind: 'streak-period',
+          challengeId: 'streak:period:weekly',
+          date: { $gte: weekStart(from), $lte: plusDays(weekStart(to), 6) },
+        },
+        { projection: { periodStart: 1, periodEnd: 1, outcome: 1, actualDays: 1, policy: 1 } },
+      )
+      .limit(54)
+      .toArray();
+    const periods: WeeklyStreakPeriod[] = rows.map((r) => ({
+      from: r.periodStart,
+      to: r.periodEnd,
+      status:
+        r.outcome === 'active'
+          ? 'qualified'
+          : r.outcome === 'freeze'
+            ? 'protected'
+            : 'unsuccessful',
+      activeDays: Number(r.actualDays),
+      requiredDays: 7 - Number(r.policy.restDays),
+    }));
+    const state = await controls.findOne(
+      { ...owner, kind: 'streak-state', challengeId: 'streak', sourceId: 'state' },
+      { projection: { policy: 1 } },
+    );
+    if (
+      state?.policy.mode === 'weekly' &&
+      weekStart(today) <= to &&
+      plusDays(weekStart(today), 6) >= from
+    ) {
+      const activeDays = await this.connection.collection('daily_activity').countDocuments({
+        workspaceId: new mongo.ObjectId(research.workspaceId),
+        userId: new mongo.ObjectId(research.userId),
+        taskCompletionCount: { $gt: 0 },
+        date: { $gte: weekStart(today), $lte: today },
+      });
+      periods.push({
+        from: weekStart(today),
+        to: plusDays(weekStart(today), 6),
+        status: 'ongoing',
+        activeDays,
+        requiredDays: 7 - Number(state.policy.restDays),
+      });
+    }
+    return periods;
+  }
+  async streakHistory(
+    page: number,
+    pageSize: number,
+    research: ResearchContext,
+    at: Date,
+    timezone: string,
+    mode?: 'daily' | 'weekly',
+  ) {
+    const owner = { workspaceId: research.workspaceId, userId: research.userId },
+      controls = this.connection.collection<StreakControlRecord>('personal_challenge_credits');
+    const filter = { ...owner, kind: 'streak-segment', ...(mode ? { 'policy.mode': mode } : {}) };
+    const total = await controls.countDocuments(filter);
+    const rows = await controls
+      .find(filter, { projection: { sourceId: 1, policy: 1, current: 1, longest: 1, endedAt: 1 } })
+      .sort({ endedAt: -1, _id: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .toArray();
+    const first = await this.connection.collection('daily_activity').findOne(
+      {
+        workspaceId: new mongo.ObjectId(research.workspaceId),
+        userId: new mongo.ObjectId(research.userId),
+        taskCompletionCount: { $gt: 0 },
+      },
+      { sort: { date: 1 }, projection: { date: 1 } },
+    );
+    const view = await personalStreakView(this.connection, research, at, timezone);
+    const from = (id: string, end: string) => {
+      const date = id === 'legacy' ? (first?.date as string | undefined) : id.slice(-10);
+      return date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= end ? date : null;
+    };
+    return {
+      reconciliationPending: view.reconciliationPending,
+      current: {
+        id: view.segmentId,
+        mode: view.mode,
+        unit: view.unit,
+        from: from(view.segmentId, localDay(at, timezone)),
+        to: localDay(at, timezone),
+        current: true,
+        finalCount: view.currentStreak,
+        longestCount: view.longestStreak,
+      },
+      items: rows.map((r) => ({
+        id: r.sourceId,
+        mode: r.policy.mode,
+        unit: r.policy.mode === 'weekly' ? 'weeks' : 'days',
+        from: from(r.sourceId, r.endedAt),
+        to: r.endedAt,
+        current: false,
+        finalCount: Number(r.current),
+        longestCount: Number(r.longest),
+      })),
+      pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+    };
   }
   async events(
     type: ActivityEventType,

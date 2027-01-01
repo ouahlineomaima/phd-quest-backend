@@ -52,12 +52,13 @@ export class ResearchWriteService {
       this.connection,
       async (session) => {
         await fenceCompetitions(this.connection, context, session);
-        await reconcileRewards(
+        const protection = await reconcileRewards(
           this.connection,
           session,
           context,
           this.clock.now(),
           this.calendar.timezone,
+          this.settings.value.notifications,
         );
         const observe = noticeObservedWrite(permissions),
           now = this.clock.now();
@@ -70,7 +71,7 @@ export class ResearchWriteService {
               session,
               context,
               now,
-              context.identity.user.timezone,
+              this.calendar.timezone,
             )
           : null;
         const result = await work(session);
@@ -98,7 +99,7 @@ export class ResearchWriteService {
               session,
               context,
               finishedAt,
-              context.identity.user.timezone,
+              this.calendar.timezone,
             ),
             finishedAt,
             this.settings.value.notifications.pushEnabled,
@@ -116,7 +117,8 @@ export class ResearchWriteService {
               : undefined,
           challengePresentation,
         );
-        await settlePenaltyDebts(this.connection, session, context, finishedAt);
+        if (!protection.pending)
+          await settlePenaltyDebts(this.connection, session, context, finishedAt);
         if (
           result &&
           typeof result === 'object' &&

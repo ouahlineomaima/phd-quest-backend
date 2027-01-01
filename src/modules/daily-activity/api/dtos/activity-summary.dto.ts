@@ -1,4 +1,8 @@
 export interface ActivitySummaryDto {
+  streakMode?: 'daily' | 'weekly';
+  streakUnit?: 'days' | 'weeks';
+  remainingRestDays?: number | null;
+  currentWeek?: { from: string; to: string; activeDays: number; requiredDays: number };
   freezeBalance?: number;
   longestActiveStreak?: number;
   freezeReconciliationPending?: boolean;

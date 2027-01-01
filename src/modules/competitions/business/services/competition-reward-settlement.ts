@@ -275,7 +275,15 @@ export async function settleRewardCompetition(
       const workspaceId = await repo.workspace(m.userId, session);
       if (workspaceId !== m.workspaceId) throw Error('Settlement workspace changed');
       const owner = { workspaceId, userId: m.userId };
-      await reconcileRewardOwner(repo.connection, session, owner, now, timezone);
+      const protection = await reconcileRewardOwner(
+        repo.connection,
+        session,
+        owner,
+        now,
+        timezone,
+        repo.notificationDelivery,
+      );
+      if (protection.pending) return save();
       if (penalty)
         paid = await createCompetitionPenalty(repo.connection, session, owner, c._id, c.title, now);
       else {

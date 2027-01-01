@@ -1,4 +1,3 @@
-import { Types } from 'mongoose';
 import type { ClientSession, Connection } from 'mongoose';
 import { grantFreezes, settlePenaltyDebts, assertRewardOwner } from './reward-accounting';
 import type { RewardOwner } from './reward-accounting';
@@ -9,7 +8,7 @@ import {
 import type { ResearchContext } from '../../../../database/research-scope';
 import type { PersonalChallenge } from '../../persistence/interfaces/challenge.interface';
 import { challengeEligibility } from './challenge-policy';
-import { dayBoundaries, nextDate } from '../../../activity/business/services/activity-calendar';
+import { reconcilePersonalStreak } from '../../../daily-activity/business/services/personal-streak';
 import { insertResearchNotice } from '../../../notifications/business/services/research-notifications';
 
 const owner = (c: RewardOwner) => ({ workspaceId: c.workspaceId, userId: c.userId });
@@ -18,15 +17,6 @@ const accountKey = (c: RewardOwner) => ({
   challengeId: 'inventory',
   sourceId: 'streak_freeze',
 });
-const priorDate = (date: string) =>
-  new Date(Date.parse(date + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
-const dateAt = (at: Date, timezone: string) =>
-  new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(at);
 interface Account {
   workspaceId: string;
   userId: string;
@@ -38,19 +28,6 @@ interface Account {
   firstGrantAt: Date;
   cursor?: string;
 }
-interface Grant {
-  workspaceId: string;
-  userId: string;
-  challengeId: string;
-  sourceId: string;
-  kind: 'reward-grant';
-  rewardType: 'streak_freeze';
-  amount: number;
-  remaining: number;
-  at: Date;
-  title: string;
-}
-
 /** Grant availability is issuance time, including deferred receipts: never backdate inventory. */
 async function issueChallengeRewardOwner(
   connection: Connection,
@@ -132,9 +109,8 @@ async function reconcileProtection(
   context: RewardOwner,
   at: Date,
   timezone: string,
+  delivery = { pushEnabled: false, emailEnabled: false },
 ) {
-  assertRewardOwner(context, session);
-  requireResearchTransaction(session);
   const deferred = await connection
     .collection<PersonalChallenge>('personal_challenges')
     .find(
@@ -152,106 +128,25 @@ async function reconcileProtection(
     .toArray();
   for (const row of deferred)
     await issueChallengeRewardOwner(connection, session, context, row, at);
-  const controls = connection.collection('personal_challenge_credits'),
-    accounts = connection.collection<Account>('personal_challenge_credits');
-  const account = await accounts.findOne(accountKey(context), { session });
-  if (!account) return { balance: 0, pending: false };
-  const today = dateAt(at, timezone),
-    yesterday = priorDate(today);
-  let cursor = account.cursor ?? priorDate(dateAt(account.firstGrantAt, timezone));
-  if (cursor >= yesterday) return { balance: account.balance, pending: false };
-  if (account.balance === 0) {
-    await accounts.updateOne(
-      accountKey(context),
-      { $set: { cursor: yesterday }, $inc: { version: 1 } },
-      { session },
-    );
-    return { balance: 0, pending: false };
-  }
-  // Shared account fence serializes grants and consumption across requests/tabs/restarts.
-  await accounts.updateOne(accountKey(context), { $inc: { version: 1 } }, { session });
-  const prior = await connection
-    .collection<{ date: string }>('daily_activity')
-    .findOne(rewardActivity(context, { date: { $lte: cursor }, taskCompletionCount: { $gt: 0 } }), {
+  const state = await reconcilePersonalStreak(connection, session, context, at, timezone);
+  for (const weeks of state.weeklyMilestones)
+    await insertResearchNotice(
+      connection,
       session,
-      sort: { date: -1 },
-      projection: { date: 1 },
-    });
-  const gap = prior ? Math.round((Date.parse(cursor) - Date.parse(prior.date)) / 86400000) : 0;
-  let alive =
-    !!prior &&
-    (gap === 0 ||
-      (await controls.countDocuments(
-        { ...owner(context), kind: 'freeze-consumption', date: { $gt: prior.date, $lte: cursor } },
-        { session },
-      )) === gap);
-  const first = nextDate(cursor),
-    last = new Date(Math.min(Date.parse(yesterday), Date.parse(first) + 365 * 86400000))
-      .toISOString()
-      .slice(0, 10);
-  const dates: string[] = [];
-  for (let date = first; date <= last; date = nextDate(date)) dates.push(date);
-  const activeRows = await connection
-    .collection('daily_activity')
-    .find(
-      rewardActivity(context, {
-        date: { $gte: first, $lte: last },
-        taskCompletionCount: { $gt: 0 },
-      }),
-      { session, projection: { date: 1 } },
-    )
-    .limit(366)
-    .toArray();
-  const active = new Set(activeRows.map((r) => r.date as string));
-  const grants = await connection
-    .collection<Grant>('personal_challenge_credits')
-    .find({ ...owner(context), kind: 'reward-grant', remaining: { $gt: 0 } }, { session })
-    .sort({ at: 1, _id: 1 })
-    .limit(366)
-    .toArray();
-  const boundaries = dayBoundaries(dates, timezone),
-    spent = new Map<string, number>(),
-    consumed: { date: string; grant: Grant }[] = [];
-  for (let i = 0; i < dates.length; i++) {
-    const date = dates[i];
-    if (active.has(date)) alive = true;
-    else if (alive) {
-      const grant = grants.find((g) => g.remaining > 0 && g.at < boundaries[i + 1]);
-      if (grant) {
-        grant.remaining--;
-        account.balance--;
-        spent.set(grant.challengeId, (spent.get(grant.challengeId) ?? 0) + 1);
-        consumed.push({ date, grant });
-      } else alive = false;
-    }
-    cursor = date;
-  }
-  if (consumed.length) {
-    await controls.insertMany(
-      consumed.map(({ date, grant }) => ({
-        ...owner(context),
-        kind: 'freeze-consumption',
-        rewardType: 'streak_freeze',
-        challengeId: 'streak:daily',
-        sourceId: date,
-        date,
-        amount: -1,
-        at,
-        sourceGrant: grant.challengeId,
-        timezone,
-      })),
-      { session },
+      context,
+      {
+        key: 'streak:weekly:' + weeks,
+        category: 'milestones',
+        title: weeks + '-week research streak',
+        description: 'Your consistent research activity is worth celebrating.',
+        route: '/app/activity',
+      },
+      at,
+      delivery.pushEnabled,
+      delivery.emailEnabled,
     );
-    await controls.bulkWrite(
-      [...spent].map(([id, amount]) => ({
-        updateOne: {
-          filter: { ...owner(context), challengeId: id, sourceId: 'grant:streak_freeze' },
-          update: { $inc: { remaining: -amount } },
-        },
-      })),
-      { session },
-    );
-    const key = 'freeze-consumed:' + consumed.at(-1)!.date;
+  if (state.usedFreezes.length) {
+    const key = 'freeze-consumed:' + state.unit + ':' + state.usedFreezes.at(-1);
     await insertResearchNotice(
       connection,
       session,
@@ -260,7 +155,11 @@ async function reconcileProtection(
         key,
         category: 'milestones',
         title: 'Streak protected',
-        description: `${consumed.length} Streak ${consumed.length === 1 ? 'Freeze was' : 'Freezes were'} used to protect your streak.`,
+        description:
+          state.usedFreezes.length +
+          ' Streak ' +
+          (state.usedFreezes.length === 1 ? 'Freeze was' : 'Freezes were') +
+          ' used to protect your streak.',
         route: '/app/challenges?tab=rewards',
       },
       at,
@@ -273,15 +172,12 @@ async function reconcileProtection(
         { session },
       );
   }
-  // Once inventory is empty, no unprocessed past day can become protectable later.
-  if (account.balance === 0) cursor = yesterday;
-  await accounts.updateOne(
-    accountKey(context),
-    { $set: { balance: account.balance, cursor } },
-    { session },
-  );
-  return { balance: account.balance, pending: cursor < yesterday };
+  const account = await connection
+    .collection<Account>('personal_challenge_credits')
+    .findOne(accountKey(context), { session });
+  return { balance: account?.balance ?? 0, pending: state.reconciliationPending, streak: state };
 }
+
 export async function protectedDates(
   connection: Connection,
   session: ClientSession | undefined,
@@ -305,17 +201,6 @@ export async function protectedDates(
   return rows.map((r) => r.date as string);
 }
 
-function rewardActivity(context: RewardOwner, query: Record<string, unknown>) {
-  return {
-    $and: [
-      {
-        workspaceId: new Types.ObjectId(context.workspaceId),
-        userId: new Types.ObjectId(context.userId),
-      },
-      query,
-    ],
-  };
-}
 export async function issueChallengeReward(
   connection: Connection,
   session: ClientSession,
@@ -332,10 +217,11 @@ export async function reconcileRewardOwner(
   context: RewardOwner,
   at: Date,
   timezone: string,
+  delivery = { pushEnabled: false, emailEnabled: false },
 ) {
   assertRewardOwner(context, session);
-  const result = await reconcileProtection(connection, session, context, at, timezone);
-  await settlePenaltyDebts(connection, session, context, at);
+  const result = await reconcileProtection(connection, session, context, at, timezone, delivery);
+  if (!result.pending) await settlePenaltyDebts(connection, session, context, at);
   const account = await connection
     .collection<Account>('personal_challenge_credits')
     .findOne(accountKey(context), { session });
@@ -347,7 +233,8 @@ export async function reconcileRewards(
   context: ResearchContext,
   at: Date,
   timezone: string,
+  delivery = { pushEnabled: false, emailEnabled: false },
 ) {
   requireResearchScope(context);
-  return reconcileRewardOwner(connection, session, context, at, timezone);
+  return reconcileRewardOwner(connection, session, context, at, timezone, delivery);
 }

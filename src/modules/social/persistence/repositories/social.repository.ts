@@ -52,6 +52,9 @@ export class SocialRepository {
     private readonly settings: AuthSettings,
     private readonly memberships: WorkspacesRepository,
   ) {}
+  get notificationDelivery() {
+    return this.settings.value.notifications;
+  }
   collection<K extends keyof Collections>(name: K) {
     return this.connection.collection<Collections[K]>(name);
   }

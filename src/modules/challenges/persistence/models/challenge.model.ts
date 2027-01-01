@@ -108,6 +108,11 @@ export const CHALLENGE_INDEXES = [
   },
   {
     collection: 'personal_challenge_credits',
+    key: { workspaceId: 1, userId: 1, kind: 1, endedAt: -1, _id: -1 },
+    options: { name: 'streak_segment_history' },
+  },
+  {
+    collection: 'personal_challenge_credits',
     key: { workspaceId: 1, userId: 1, challengeId: 1, sourceId: 1 },
     options: { unique: true, name: 'challenge_credit_unique' },
   },

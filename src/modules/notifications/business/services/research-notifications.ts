@@ -1,3 +1,4 @@
+import { personalStreakView } from '../../../daily-activity/business/services/personal-streak';
 import type { ClientSession, Connection } from 'mongoose';
 import { Types } from 'mongoose';
 import type { ResearchContext } from '../../../../database/research-scope';
@@ -19,8 +20,6 @@ import {
   STREAK_MILESTONES,
   reminderChannels,
 } from './notification-policy';
-import { streaks } from '../../../daily-activity/business/services/streaks';
-import { localDateAt } from '../../../../common/application-clock';
 import type { SkillRecord } from '../../../research-skills/persistence/interfaces/skill.interface';
 import { sourceKey } from '../../../research-skills/business/services/skill-rules';
 import {
@@ -413,41 +412,8 @@ export async function streakMilestoneState(
   now: Date,
   timezone: string,
 ) {
-  const today = localDateAt(now, timezone);
-  const dates = await connection
-    .collection('daily_activity')
-    .find(
-      {
-        workspaceId: new Types.ObjectId(context.workspaceId),
-        userId: new Types.ObjectId(context.userId),
-        taskCompletionCount: { $gt: 0 },
-        date: { $lte: today },
-      },
-      { session, projection: { date: 1 } },
-    )
-    .sort({ date: -1 })
-    .limit(366)
-    .toArray();
-  return streaks(
-    dates.map((d) => String(d.date)),
-    today,
-    (
-      await connection
-        .collection('personal_challenge_credits')
-        .find(
-          {
-            workspaceId: context.workspaceId,
-            userId: context.userId,
-            kind: 'freeze-consumption',
-            date: { $lte: today },
-          },
-          { session, projection: { date: 1 } },
-        )
-        .sort({ date: -1 })
-        .limit(366)
-        .toArray()
-    ).map((d) => String(d.date)),
-  ).currentStreak;
+  const personal = await personalStreakView(connection, context, now, timezone, session);
+  return personal.mode === 'daily' ? personal.currentStreak : 0;
 }
 export async function publishStreakMilestones(
   connection: Connection,

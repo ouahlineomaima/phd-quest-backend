@@ -34,11 +34,9 @@ export class DailyActivityService {
     const today = history.find((item) => item.date === date);
     const rewards = await this.repository.rewards(session, research, at, this.clock.timezone);
     return {
-      ...streaks(
-        history.map((item) => item.date),
-        date,
-        rewards.dates,
-      ),
+      ...rewards.streak,
+      streakMode: rewards.streak.mode,
+      streakUnit: rewards.streak.unit,
       freezeBalance: rewards.balance,
       longestActiveStreak: streaks(
         history.map((item) => item.date),

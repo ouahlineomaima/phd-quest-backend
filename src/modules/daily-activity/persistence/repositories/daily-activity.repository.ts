@@ -1,3 +1,4 @@
+import { AuthSettings } from '../../../../auth/auth-settings';
 import {
   missingResearchScope,
   requireResearchScope,
@@ -20,6 +21,7 @@ import {
 export class DailyActivityRepository {
   constructor(
     @InjectModel(DAILY_ACTIVITY_MODEL) private readonly model: Model<DailyActivityRecord>,
+    private readonly settings: AuthSettings,
   ) {}
 
   async record(
@@ -66,7 +68,14 @@ export class DailyActivityRepository {
       .exec();
   }
   async rewards(session: ClientSession, research: ResearchContext, at: Date, timezone: string) {
-    const state = await reconcileRewards(this.model.db, session, research, at, timezone);
+    const state = await reconcileRewards(
+      this.model.db,
+      session,
+      research,
+      at,
+      timezone,
+      this.settings.value.notifications,
+    );
     return { ...state, dates: await protectedDates(this.model.db, session, research) };
   }
 }

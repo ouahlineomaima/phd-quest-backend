@@ -1,3 +1,4 @@
+import { weeklyCapacity } from '../../../daily-activity/business/services/personal-streak';
 import { ResearchPreviewService } from '../../../../database/research-preview.service';
 import { RoadmapRepository } from '../../../roadmap/persistence/repositories/roadmap.repository';
 import { RoadmapService } from '../../../roadmap/business/services/roadmap.service';
@@ -46,7 +47,6 @@ import type { GoalPromotion } from '../../../goals/business/services/goal-period
 import { validatePlan, calendarOrdinal } from './plan-validation';
 import {
   assertPlanVersion,
-  DEFAULT_WEEKLY_CAPACITY,
   objectiveDetails,
   planVersion,
   planningDigest,
@@ -114,7 +114,7 @@ export class WeeklyPlanningService {
         const plan = await this.repository.recordByWeek(period.weekId, session, research);
         return {
           ...period,
-          defaultCapacityMinutes: DEFAULT_WEEKLY_CAPACITY,
+          defaultCapacityMinutes: await weeklyCapacity(this.connection, research, session),
           plan: plan ? this.repository.toResponse(plan) : null,
           goals: await this.goals.list(
             { scope: GoalType.Weekly, weekId: period.weekId },
@@ -403,7 +403,8 @@ export class WeeklyPlanningService {
         phase: fields.phase ?? '',
         theme: fields.theme ?? '',
         notes: fields.notes ?? '',
-        capacityMinutes: fields.capacityMinutes ?? DEFAULT_WEEKLY_CAPACITY,
+        capacityMinutes:
+          fields.capacityMinutes ?? (await weeklyCapacity(this.connection, research, session)),
         objectives: [],
         objectiveDetails: [],
         tasks: [],
