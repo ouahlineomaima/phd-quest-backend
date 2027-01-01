@@ -17,6 +17,19 @@ const context = {
   workspaceId: new Types.ObjectId().toString(),
   identity: { userId, sessionId: new Types.ObjectId().toString() },
 };
+// Existing import tests use an owned, read-only preferences boundary, not a database.
+const preferencesConnection = {
+  collection(name) {
+    assert.equal(name, 'personal_challenge_credits');
+    return {
+      findOne: async (query) => {
+        assert.equal(query.workspaceId, context.workspaceId);
+        assert.equal(query.userId, context.userId);
+        return null;
+      },
+    };
+  },
+};
 const example = require('../../docs/contracts/weekly-plan.v1.example.json');
 const copy = () => structuredClone(example);
 const decode = (value) =>
@@ -26,10 +39,13 @@ test('canonical example normalizes and previews without any write', async () => 
   const value = copy();
   value.title = `  ${value.title}  `;
   const dto = await decode(value);
-  const preview = await new WeeklyPlansService({
-    exists: async () => false,
-    insert: () => assert.fail('Preview wrote data'),
-  }).preview(dto, context);
+  const preview = await new WeeklyPlansService(
+    {
+      exists: async () => false,
+      insert: () => assert.fail('Preview wrote data'),
+    },
+    preferencesConnection,
+  ).preview(dto, context);
   assert.equal(preview.plan.title, example.title);
   assert.equal(preview.totals.estimatedMinutes, 75);
   assert.equal(preview.totals.potentialXp, 25);
@@ -107,19 +123,15 @@ test('calendar arithmetic handles leap years, DST-adjacent weeks and year rollov
 test('confirmation revalidates without trusting preview and preserves existing weeks', async () => {
   let writes = 0;
   const { ConflictException } = require('@nestjs/common');
-  const service = new WeeklyPlansService(
-    {},
-    {},
-    {
-      preview: async (command) => {
-        assert.equal(command.requireNewWeek, true);
-        throw new ConflictException({ code: 'WEEK_EXISTS' });
-      },
-      confirm: async () => {
-        writes++;
-      },
+  const service = new WeeklyPlansService({}, preferencesConnection, {
+    preview: async (command) => {
+      assert.equal(command.requireNewWeek, true);
+      throw new ConflictException({ code: 'WEEK_EXISTS' });
     },
-  );
+    confirm: async () => {
+      writes++;
+    },
+  });
   const invalid = copy();
   invalid.tasks[1].id = invalid.tasks[0].id;
   await assert.rejects(service.confirm(invalid, context), (error) => error.getStatus() === 400);
@@ -131,19 +143,15 @@ test('confirmation revalidates without trusting preview and preserves existing w
 });
 test('legacy confirmation retains planner concurrency proof and propagates safe conflicts', async () => {
   const { ConflictException } = require('@nestjs/common');
-  const service = new WeeklyPlansService(
-    {},
-    {},
-    {
-      preview: async (command) => ({ command, revision: 17, digest: 'reviewed-import' }),
-      confirm: async (proof) => {
-        assert.equal(proof.revision, 17);
-        assert.equal(proof.digest, 'reviewed-import');
-        assert.equal(proof.command.requireNewWeek, true);
-        throw new ConflictException({ code: 'WEEK_EXISTS' });
-      },
+  const service = new WeeklyPlansService({}, preferencesConnection, {
+    preview: async (command) => ({ command, revision: 17, digest: 'reviewed-import' }),
+    confirm: async (proof) => {
+      assert.equal(proof.revision, 17);
+      assert.equal(proof.digest, 'reviewed-import');
+      assert.equal(proof.command.requireNewWeek, true);
+      throw new ConflictException({ code: 'WEEK_EXISTS' });
     },
-  );
+  });
   await assert.rejects(service.confirm(copy(), context), (error) => {
     assert.equal(error.getStatus(), 409);
     assert.equal(error.getResponse().code, 'WEEK_EXISTS');

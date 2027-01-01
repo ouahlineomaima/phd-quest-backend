@@ -1,3 +1,4 @@
+import { ResearchPreferencesController } from '../modules/research-preferences/api/controllers/research-preferences.controller';
 import { RoadmapManagementController } from '../modules/roadmap/api/controllers/roadmap-management.controller';
 import { ActivityModule } from '../modules/activity/activity.module';
 import { ChallengesModule } from '../modules/challenges/challenges.module';
@@ -28,6 +29,7 @@ import { ResearchInitializationController } from '../modules/research-initializa
 // Explicit product surface. Legacy AppModule and internal objective/ownership
 // migration controllers are deliberately absent; migration services remain reusable.
 export const RESEARCH_CONTROLLERS = [
+  ResearchPreferencesController,
   WeeklyPlansController,
   WeeklyPlanningController,
   TaskProgressController,

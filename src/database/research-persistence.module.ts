@@ -1,3 +1,4 @@
+import { ResearchPreferencesService } from '../modules/research-preferences/business/services/research-preferences.service';
 import {
   ROADMAP_STATE_MODEL,
   roadmapStateSchema,
@@ -365,6 +366,7 @@ const repositories = [
   MeetingsRepository,
 ];
 const services = [
+  ResearchPreferencesService,
   ResourceImportService,
   ResourcesService,
   RoadmapManagementService,

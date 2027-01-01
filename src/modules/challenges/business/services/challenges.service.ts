@@ -1,3 +1,4 @@
+import { AuthSettings } from '../../../../auth/auth-settings';
 import {
   BadRequestException,
   ConflictException,
@@ -50,6 +51,7 @@ export class ChallengesService {
     private readonly repository: ChallengesRepository,
     private readonly writes: ResearchWriteService,
     private readonly clock: ApplicationClock,
+    private readonly settings: AuthSettings,
   ) {}
   policy() {
     return {
@@ -395,6 +397,7 @@ export class ChallengesService {
           context,
           this.clock.now(),
           this.clock.timezone,
+          this.settings.value.notifications,
         );
         return { synchronized: true };
       },
@@ -462,6 +465,7 @@ export class ChallengesService {
           context,
           this.clock.now(),
           this.clock.timezone,
+          this.settings.value.notifications,
         );
         const records = this.repository.connection.collection<RewardLedgerRecord>(
             'personal_challenge_credits',

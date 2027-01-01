@@ -21,6 +21,8 @@ Every feature, bug fix and UX change requires a Help & Guide impact assessment a
 
 ## Current release policy
 
+Feature 11, Phases 11.1-11.3 and F11-D1-D4/D6: owner acceptance is complete (16/17 final manual checks; historical counts, units and dates rely on automated/browser evidence). Reviewed Feature 11 source, tests and documentation may be committed/pushed to main and proposed through main-to-production PRs. No merges, deployment, production access, configuration changes or real emails. Fresh full operational backup, matching startup/index tooling and backend-first deployment are owner prerequisites. F11-D5, D29-D32, achievements redesign and global competitions remain deferred. See docs/feature-11/RELEASE.md. This authorization does not extend to Feature 12.
+
 Feature 10, Phases 10.1–10.4: owner acceptance is complete. Reviewed Feature 10 changes,
 tests, documentation and these guidelines may be committed/pushed to main and proposed
 through main-to-production PRs. Do not merge, deploy, modify production data/configuration

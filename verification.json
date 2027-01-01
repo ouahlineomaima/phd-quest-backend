@@ -43,7 +43,9 @@
         "test/stage4/*.test.cjs",
         "test/focus/*.test.cjs",
         "test/realtime/unit.test.cjs",
-        "test/notifications/*.test.cjs"
+        "test/notifications/*.test.cjs",
+        "test/unit/streak-rest-view.test.cjs",
+        "test/unit/streak-reminders.test.cjs"
       ]
     },
     "integration": {
@@ -71,7 +73,9 @@
         "test/notifications/*.integration.cjs",
         "test/research-isolation/competition-rewards.test.cjs",
         "test/research-isolation/competition-lists.test.cjs",
-        "test/research-isolation/competition-final.test.cjs"
+        "test/research-isolation/competition-final.test.cjs",
+        "test/research-isolation/research-preferences.test.cjs",
+        "test/research-isolation/streak-integration.test.cjs"
       ],
       "commands": [
         ["test/focus/focus.check.cjs"],

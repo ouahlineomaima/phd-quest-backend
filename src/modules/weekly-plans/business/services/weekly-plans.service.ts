@@ -1,3 +1,4 @@
+import { weeklyCapacity } from '../../../daily-activity/business/services/personal-streak';
 import { ResearchWriteService } from '../../../../database/research-write.service';
 import { WorkspacePermission } from '../../../workspaces/business/permissions';
 import { missingResearchScope, requireResearchScope } from '../../../../database/research-scope';
@@ -18,7 +19,6 @@ import { WeeklyPlansRepository } from '../../persistence/repositories/weekly-pla
 import { WeeklyImportInput } from '../../persistence/interfaces/weekly-plan.interface';
 import { ImportPreviewDto } from '../../api/dtos/weekly-plan-response.dto';
 import { calendarDates, validatePlan } from './plan-validation';
-import { DEFAULT_WEEKLY_CAPACITY } from './planning-rules';
 
 @Injectable()
 export class WeeklyPlansService {
@@ -51,11 +51,14 @@ export class WeeklyPlansService {
     requireResearchScope(research);
 
     const plan = validatePlan(input);
-    if (plan.tasks.reduce((sum, task) => sum + task.estimatedMinutes, 0) > DEFAULT_WEEKLY_CAPACITY)
+    if (
+      plan.tasks.reduce((sum, task) => sum + task.estimatedMinutes, 0) >
+      (await weeklyCapacity(this.connection, research))
+    )
       throw new ConflictException({
         code: 'WORKLOAD_EXCEEDED',
         message:
-          'This import exceeds the default 360-minute capacity. Use the import merge preview to explicitly adjust capacity or pending estimates.',
+          'This import exceeds your weekly research capacity. Use the import merge preview to explicitly adjust capacity or pending estimates.',
       });
     const preview = await this.planner.preview(
       {
@@ -136,7 +139,7 @@ export class WeeklyPlansService {
       })),
       canImport:
         !exists &&
-        total(plan.tasks).estimatedMinutes <= DEFAULT_WEEKLY_CAPACITY &&
+        total(plan.tasks).estimatedMinutes <= (await weeklyCapacity(this.connection, research)) &&
         (!connected || connected.canConfirm),
       conflicts: exists
         ? [
@@ -147,7 +150,7 @@ export class WeeklyPlansService {
                 'This week is already saved. Importing it again cannot replace or reset its progress.',
             },
           ]
-        : total(plan.tasks).estimatedMinutes > DEFAULT_WEEKLY_CAPACITY
+        : total(plan.tasks).estimatedMinutes > (await weeklyCapacity(this.connection, research))
           ? [
               {
                 code: 'WORKLOAD_EXCEEDED',

@@ -8,6 +8,8 @@ export interface ActivityBuckets {
   days: { _id: Date; value: number }[];
 }
 export interface ActivityStreakRecord {
+  mode?: 'daily' | 'weekly';
+  unit?: 'days' | 'weeks';
   firstDate: string | null;
   currentStreak: number;
   longestStreak: number;

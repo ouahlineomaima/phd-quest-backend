@@ -1,3 +1,9 @@
+import { ApplicationClock } from '../../../../common/application-clock';
+import {
+  personalStreakView,
+  streakReminder,
+} from '../../../daily-activity/business/services/personal-streak';
+import { reconcileRewardOwner } from '../../../challenges/business/services/challenge-rewards';
 import { Injectable } from '@nestjs/common';
 import { AuthSettings } from '../../../../auth/auth-settings';
 import { Types } from 'mongoose';
@@ -35,9 +41,32 @@ export class RemindersService {
     private readonly repo: SocialRepository,
     private readonly memberships: WorkspacesRepository,
     private readonly settings: AuthSettings,
+    private readonly calendar: ApplicationClock,
   ) {}
   private get jobs() {
     return this.repo.connection.collection<ReminderJob>('notification_reminders');
+  }
+  private async streakRisk(
+    userId: string,
+    workspaceId: string,
+    now: Date,
+    session?: ClientSession,
+  ) {
+    const owner = { userId, workspaceId },
+      personal = await personalStreakView(
+        this.repo.connection,
+        owner,
+        now,
+        this.calendar.timezone,
+        session,
+      );
+    const account = await this.repo.connection
+      .collection('personal_challenge_credits')
+      .findOne(
+        { ...owner, challengeId: 'inventory', sourceId: 'streak_freeze' },
+        { session, projection: { balance: 1 } },
+      );
+    return streakReminder(personal, Number(account?.balance ?? 0), this.calendar.dateAt(now));
   }
   private async preferences(userId: string, workspaceId: string, session?: ClientSession) {
     return (
@@ -114,7 +143,7 @@ export class RemindersService {
         today = currentDate(now, timezone),
         planned: ReminderJob[] = [];
       if (!settings.enabled) continue;
-      const [start, end] = dayBoundaries([today], timezone);
+      const [, end] = dayBoundaries([today], timezone);
       if (this.enabled(prefs, 'tasks', timezone) && (await this.taskCount(workspaceId, today)) > 0)
         planned.push(
           this.job(
@@ -132,26 +161,19 @@ export class RemindersService {
           ),
         );
       if (this.enabled(prefs, 'streak', timezone)) {
-        const filter = {
-            workspaceId: workspace._id,
-            userId: workspace.createdBy,
-            taskCompletionCount: { $gt: 0 },
-          },
-          yesterday = currentDate(new Date(start.getTime() - 1), timezone);
-        if (
-          !(await connection
-            .collection('daily_activity')
-            .findOne({ ...filter, date: today }, { projection: { _id: 1 } })) &&
-          ((await connection
-            .collection('daily_activity')
-            .findOne({ ...filter, date: yesterday }, { projection: { _id: 1 } })) ||
-            (await connection
-              .collection('personal_challenge_credits')
-              .findOne(
-                { workspaceId, userId, kind: 'freeze-consumption', date: yesterday },
-                { projection: { _id: 1 } },
-              )))
-        )
+        const owner = { workspaceId, userId };
+        await connection.transaction((s) =>
+          reconcileRewardOwner(
+            connection,
+            s,
+            owner,
+            now,
+            this.calendar.timezone,
+            this.settings.value.notifications,
+          ),
+        );
+        const risk = await this.streakRisk(userId, workspaceId, now);
+        if (risk.eligible)
           planned.push(
             this.job(
               userId,
@@ -159,7 +181,7 @@ export class RemindersService {
               'streak',
               today,
               'streak:' + today,
-              'Your research streak is at risk',
+              risk.title,
               '/app/activity',
               scheduledTime(today, settings.rules.streak.time, settings.timezone),
               end,
@@ -448,36 +470,16 @@ export class RemindersService {
         (await this.taskCount(job.workspaceId, job.sourceId, session)) > 0
       );
     if (job.kind === 'streak') {
-      const date = job.sourceId,
-        yesterday = currentDate(
-          new Date(dayBoundaries([date], timezone)[0].getTime() - 1),
-          timezone,
-        ),
-        filter = {
-          workspaceId: new Types.ObjectId(job.workspaceId),
-          userId: new Types.ObjectId(job.userId),
-          taskCompletionCount: { $gt: 0 },
-        };
-      return (
-        currentDate(now, timezone) === date &&
-        !(await this.repo.connection
-          .collection('daily_activity')
-          .findOne({ ...filter, date }, { session })) &&
-        !!(
-          (await this.repo.connection
-            .collection('daily_activity')
-            .findOne({ ...filter, date: yesterday }, { session })) ||
-          (await this.repo.connection.collection('personal_challenge_credits').findOne(
-            {
-              workspaceId: job.workspaceId,
-              userId: job.userId,
-              kind: 'freeze-consumption',
-              date: yesterday,
-            },
-            { session, projection: { _id: 1 } },
-          ))
-        )
+      if (currentDate(now, timezone) !== job.sourceId) return false;
+      await reconcileRewardOwner(
+        this.repo.connection,
+        session,
+        { workspaceId: job.workspaceId, userId: job.userId },
+        now,
+        this.calendar.timezone,
+        this.settings.value.notifications,
       );
+      return (await this.streakRisk(job.userId, job.workspaceId, now, session)).eligible;
     }
     if (job.kind === 'weekly') return false;
     const collection =
@@ -530,6 +532,15 @@ export class RemindersService {
             timeZone: 'UTC',
           }).format(new Date(date + 'T12:00:00Z')),
       };
+    }
+    if (job.kind === 'streak') {
+      const risk = await this.streakRisk(
+        job.userId,
+        job.workspaceId,
+        this.repo.clock.now(),
+        session,
+      );
+      return { title: risk.title, description: risk.description };
     }
     if (job.kind === 'tasks') {
       const count = await this.taskCount(job.workspaceId, job.sourceId, session);
@@ -629,10 +640,7 @@ export class RemindersService {
     }
     return {
       title: job.title,
-      description:
-        job.kind === 'streak'
-          ? 'Complete an eligible task today to preserve your existing streak.'
-          : (job.leadMinutes ?? 0) + ' minutes before the scheduled event.',
+      description: (job.leadMinutes ?? 0) + ' minutes before the scheduled event.',
     };
   }
   async drain() {

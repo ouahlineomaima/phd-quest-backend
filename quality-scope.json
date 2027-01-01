@@ -40,7 +40,8 @@
     "src/modules/research-skills/business/services/skills-backup-validation.ts",
     "src/modules/roadmap/**/*.ts",
     "src/modules/realtime/**/*.ts",
-    "src/database/transaction-commit.ts"
+    "src/database/transaction-commit.ts",
+    "src/modules/research-preferences/**/*.ts"
   ],
   "templates": [],
   "javascript": [
@@ -94,7 +95,11 @@
     "test/realtime/*.cjs",
     "test/notifications/*.cjs",
     "test/auth/email-period.integration.cjs",
-    "test/plans/import-v2*.cjs"
+    "test/plans/import-v2*.cjs",
+    "test/research-isolation/research-preferences.test.cjs",
+    "test/unit/streak-rest-view.test.cjs",
+    "test/unit/streak-reminders.test.cjs",
+    "test/research-isolation/streak-integration.test.cjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",
@@ -143,6 +148,14 @@
     "test/plans/import-v2*.cjs",
     "docs/feature-8/*.md",
     "docs/feature-9/*.md",
-    "docs/contracts/weekly-plan.v2*.json"
+    "docs/contracts/weekly-plan.v2*.json",
+    "src/modules/research-preferences/**/*.ts",
+    "src/modules/daily-activity/business/services/personal-streak.ts",
+    "src/modules/daily-activity/persistence/interfaces/streak-policy.interface.ts",
+    "test/research-isolation/research-preferences.test.cjs",
+    "docs/feature-11/*.md",
+    "test/unit/streak-rest-view.test.cjs",
+    "test/unit/streak-reminders.test.cjs",
+    "test/research-isolation/streak-integration.test.cjs"
   ]
 }
