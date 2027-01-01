@@ -1,4 +1,6 @@
 import { ResearchPreferencesService } from '../modules/research-preferences/business/services/research-preferences.service';
+import { WorkloadRepository } from '../modules/weekly-plans/persistence/repositories/workload.repository';
+import { WorkloadService } from '../modules/weekly-plans/business/services/workload.service';
 import {
   ROADMAP_STATE_MODEL,
   roadmapStateSchema,
@@ -357,6 +359,7 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
   }
 }
 const repositories = [
+  WorkloadRepository,
   ResourcesRepository,
   WeeklyPlansRepository,
   PlanningReferencesRepository,
@@ -366,6 +369,7 @@ const repositories = [
   MeetingsRepository,
 ];
 const services = [
+  WorkloadService,
   ResearchPreferencesService,
   ResourceImportService,
   ResourcesService,

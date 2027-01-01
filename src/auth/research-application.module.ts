@@ -9,6 +9,7 @@ import { Module } from '@nestjs/common';
 import { ResearchPersistenceModule } from '../database/research-persistence.module';
 import { WorkspacesModule } from '../modules/workspaces/workspaces.module';
 import { WeeklyPlansController } from '../modules/weekly-plans/api/controllers/weekly-plans.controller';
+import { WorkloadController } from '../modules/weekly-plans/api/controllers/workload.controller';
 import { WeeklyPlanningController } from '../modules/weekly-plans/api/controllers/weekly-planning.controller';
 import { TaskProgressController } from '../modules/weekly-plans/api/controllers/task-progress.controller';
 import { GoalsController } from '../modules/goals/api/controllers/goals.controller';
@@ -29,6 +30,7 @@ import { ResearchInitializationController } from '../modules/research-initializa
 // Explicit product surface. Legacy AppModule and internal objective/ownership
 // migration controllers are deliberately absent; migration services remain reusable.
 export const RESEARCH_CONTROLLERS = [
+  WorkloadController,
   ResearchPreferencesController,
   WeeklyPlansController,
   WeeklyPlanningController,
