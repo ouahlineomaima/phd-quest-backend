@@ -2,7 +2,7 @@
   assert = require('node:assert/strict');
 const {
   streakReminder,
-} = require('../../dist-auth/modules/daily-activity/business/services/personal-streak');
+} = require('../../dist/modules/daily-activity/business/services/personal-streak');
 const base = {
   mode: 'daily',
   currentStreak: 3,

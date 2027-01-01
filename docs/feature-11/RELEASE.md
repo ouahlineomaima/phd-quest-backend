@@ -42,3 +42,7 @@ Pre11 backends do not understand weekly protection semantics. Once new operation
 Deferred: F11-D5 light-theme brightness; D29-D32; achievements redesign; global competitions; Features12/13; SSE and Web Push activation. No unresolved functional release blocker was identified in accepted evidence. Fresh backup and deployment authorization remain owner prerequisites.
 
 Help & Guide impact: updated in-app settings/streak/history/reminder instructions and Design System. Private guides, evidence, screenshots, synthetic acceptance data, secrets and Feature6 experiments are excluded from publication. No production access, real email, PR merge or deployment is part of this publication task.
+
+## Publication CI correction
+
+Backend CI exposed test-only setup assumptions: the new unit cases imported dist-auth although the CI unit stage compiles dist, and three legacy plan-import cases lacked the now-required read-only preferences connection mock. Imports and scoped mocks were corrected; production code, preview/confirm proofs and security checks were unchanged. Only the affected cases and scoped test quality checks were rerun locally.

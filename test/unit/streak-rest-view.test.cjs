@@ -2,7 +2,7 @@
   assert = require('node:assert/strict');
 const {
   personalStreakView,
-} = require('../../dist-auth/modules/daily-activity/business/services/personal-streak');
+} = require('../../dist/modules/daily-activity/business/services/personal-streak');
 async function view(today, days, restDays, mode = 'weekly', restUsed = 0) {
   let reads = 0;
   const c = {
