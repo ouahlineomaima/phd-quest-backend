@@ -8,12 +8,21 @@ export function achievementProgress(
     checkpoint: boolean;
     level: boolean;
   },
-  summary: { totalXp: number; longestStreak: number },
+  summary: {
+    totalXp: number;
+    earnedXp?: number;
+    longestStreak: number;
+    longestActiveStreak?: number;
+  },
 ) {
   const values: Record<string, [number, number, string]> = {
     first_task: [facts.distinctTasks, 1, 'distinct tasks'],
-    hundred_xp: [summary.totalXp, 100, 'XP'],
-    seven_day_streak: [summary.longestStreak, 7, 'consecutive days (best)'],
+    hundred_xp: [summary.earnedXp ?? summary.totalXp, 100, 'XP earned'],
+    seven_day_streak: [
+      summary.longestActiveStreak ?? summary.longestStreak,
+      7,
+      'consecutive days (best)',
+    ],
     first_plan: [Number(facts.plan), 1, 'saved plans'],
     ten_tasks: [facts.distinctTasks, 10, 'distinct tasks'],
     first_checkpoint: [Number(facts.checkpoint), 1, 'validated research checkpoints'],

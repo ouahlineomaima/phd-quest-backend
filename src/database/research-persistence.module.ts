@@ -3,6 +3,12 @@ import {
   roadmapStateSchema,
 } from '../modules/roadmap/persistence/models/roadmap-state.model';
 import { RoadmapManagementService } from '../modules/roadmap/business/services/roadmap-management.service';
+import {
+  CHALLENGE_MODEL,
+  CHALLENGE_COLLECTIONS,
+  CHALLENGE_INDEXES,
+  challengeSchema,
+} from '../modules/challenges/persistence/models/challenge.model';
 import { ensureProductionBoundary, PRODUCTION_MARKER } from '../auth/production-boundary';
 import { SECURITY_COLLECTION } from '../modules/auth/persistence/models/security-control';
 import {
@@ -301,6 +307,7 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
       SECURITY_COLLECTION,
       ...SOCIAL_COLLECTIONS,
       ...CORE_COLLECTIONS,
+      ...CHALLENGE_COLLECTIONS,
       ...ACTIVITY_COLLECTIONS,
       'auth_users',
       'auth_identities',
@@ -319,6 +326,7 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
       throw new Error('Research initialization refused unrelated collections.');
     for (const name of [
       ...CORE_COLLECTIONS,
+      ...CHALLENGE_COLLECTIONS,
       ...ACTIVITY_COLLECTIONS,
       ...SOCIAL_COLLECTIONS,
       ...NOTICE_COLLECTIONS,
@@ -343,7 +351,7 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
     }
     for (const index of [...CORE_INDEXES, ...ACTIVITY_INDEXES])
       await this.connection.collection(index.collection).createIndex(index.key, index.options);
-    for (const index of [...SOCIAL_INDEXES, ...NOTICE_INDEXES])
+    for (const index of [...SOCIAL_INDEXES, ...NOTICE_INDEXES, ...CHALLENGE_INDEXES])
       await this.connection.collection(index.collection).createIndex(index.key, index.options);
   }
 }
@@ -394,6 +402,7 @@ const services = [
     WorkspacesModule,
     MongooseModule.forFeature([
       ...RESEARCH_MODELS,
+      { name: CHALLENGE_MODEL, schema: challengeSchema },
       ...ACTIVITY_MODELS,
       { name: 'WorkspaceApplicationControl', schema: controlSchema },
     ]),

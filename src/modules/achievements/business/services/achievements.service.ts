@@ -30,8 +30,8 @@ export class AchievementsService {
     const facts = await this.repository.evidence(session, research);
     const conditions: Record<string, boolean> = {
       first_task: facts.distinctTasks >= 1,
-      hundred_xp: summary.totalXp >= 100,
-      seven_day_streak: summary.longestStreak >= 7,
+      hundred_xp: (summary.earnedXp ?? summary.totalXp) >= 100,
+      seven_day_streak: (summary.longestActiveStreak ?? summary.longestStreak) >= 7,
       first_plan: facts.plan,
       ten_tasks: facts.distinctTasks >= 10,
       first_checkpoint: facts.checkpoint,

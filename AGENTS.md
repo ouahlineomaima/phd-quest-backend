@@ -8,7 +8,25 @@ Canonical shared development configuration is in infra/. Preserve the existing e
 
 Every feature, bug fix and UX change requires a Help & Guide impact assessment against the actual application, including API contracts and backup compatibility. Update affected in-app instructions, workflows, examples and AI agent prompts in the same implementation cycle. Every implementation report must state **Help & Guide impact** and list documentation updated, or justify why no update is necessary. Do not document unsupported/deferred functionality as available.
 
+## User-facing copy and UX principles
+
+- Design interfaces for end users, not developers.
+- Do not expose internal business logic, accounting mechanics, implementation constraints or technical safeguards as routine explanatory text.
+- Prefer concise, natural and action-oriented wording.
+- Place detailed eligibility rules, accounting semantics and technical explanations in Help & Guide or contextual help.
+- Keep essential validation messages, meaningful consequences, participation requirements and informed consent visible where decisions are made.
+- Avoid redundant confirmations, notifications, labels and explanations.
+- Review all newly introduced user-facing copy against these principles before completing any implementation.
+- Apply these rules to all future features and modifications, not only the current task.
+
 ## Current release policy
+
+Feature 10, Phases 10.1–10.4: owner acceptance is complete. Reviewed Feature 10 changes,
+tests, documentation and these guidelines may be committed/pushed to main and proposed
+through main-to-production PRs. Do not merge, deploy, modify production data/configuration
+or send real emails. A full operational backup and backend-first deployment are required
+before an owner-approved release. D29–D32 remain deferred; see docs/feature-10/RELEASE.md.
+This authorization does not apply to future implementation work.
 
 Feature 4.2 Phase D: Phase C and owner manual acceptance are approved. Review/sanitize, preserve production ancestry, commit on main, push main and create PRs targeting production; confirm mergeability and actual CI. Reuse accepted verification; only a specific CI failure permits necessary corrections/affected checks. No PR merge, deployment, production settings/database access or real-data cleanup. Automatic deletion stays disabled; activation requires appropriate recovery coverage and separate approval. Preserve all environments/data/recovery artifacts. See docs/feature-4.2/RELEASE.md. This publication authorization applies only to approved Feature 4.2 changes, not future work.
 

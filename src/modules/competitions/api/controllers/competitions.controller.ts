@@ -9,6 +9,7 @@ import {
   CompetitionQuery,
   VersionDto,
   InviteDto,
+  SocialPage,
 } from '../../../social/api/dtos/social.dto';
 @Controller('competitions')
 @UseGuards(AuthGuard)
@@ -34,8 +35,9 @@ export class CompetitionsController {
   @Get(':id') @AuthPolicy({ session: 'required', csrf: 'none', action: 'session' }) detail(
     @Param('id') id: string,
     @CurrentIdentity() identity: AuthenticatedIdentity,
+    @Query() query: SocialPage,
   ) {
-    return this.competitions.detail(identity, id);
+    return this.competitions.detail(identity, id, query.page, query.pageSize);
   }
   @Patch(':id') @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' }) edit(
     @Param('id') id: string,
@@ -60,7 +62,7 @@ export class CompetitionsController {
     @Body() input: VersionDto,
     @CurrentIdentity() identity: AuthenticatedIdentity,
   ) {
-    return this.competitions.respond(identity, id, 'accept', input.version);
+    return this.competitions.respond(identity, id, 'accept', input.version, input.acceptHighStakes);
   }
   @Post(':id/decline')
   @AuthPolicy({ session: 'required', csrf: 'session', action: 'session' })

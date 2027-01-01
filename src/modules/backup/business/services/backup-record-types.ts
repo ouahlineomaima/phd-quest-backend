@@ -1,4 +1,5 @@
 ﻿import { BadRequestException } from '@nestjs/common';
+import { challengeSchema } from '../../../challenges/persistence/models/challenge.model';
 import type { Schema, SchemaType } from 'mongoose';
 import type {
   LegacyBackupData,
@@ -28,6 +29,7 @@ import {
   skillTreeStateSchema,
 } from '../../../research-skills/persistence/models/research-skill.model';
 const schemas: Record<BackupSection, Schema> = {
+  challenges: challengeSchema,
   resourceCategories: resourceCategorySchema,
   resources: resourceSchema,
   resourceLinks: resourceLinkSchema,

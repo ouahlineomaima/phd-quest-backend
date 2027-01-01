@@ -32,11 +32,19 @@ export class DailyActivityService {
     const history = await this.repository.history(session, research),
       date = this.clock.dateAt(at);
     const today = history.find((item) => item.date === date);
+    const rewards = await this.repository.rewards(session, research, at, this.clock.timezone);
     return {
       ...streaks(
         history.map((item) => item.date),
         date,
+        rewards.dates,
       ),
+      freezeBalance: rewards.balance,
+      longestActiveStreak: streaks(
+        history.map((item) => item.date),
+        date,
+      ).longestStreak,
+      freezeReconciliationPending: rewards.pending,
       todayActivity: {
         date,
         taskCompletionCount: today?.taskCompletionCount ?? 0,

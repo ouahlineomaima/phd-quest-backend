@@ -10,6 +10,7 @@ import { CORE_COLLECTIONS, ACTIVITY_COLLECTIONS } from '../../../../database/res
 import { SOCIAL_COLLECTIONS } from '../../../social/persistence/models/social.model';
 import { NOTICE_COLLECTIONS } from '../../../notifications/persistence/models/notification.model';
 import { REALTIME_COLLECTIONS } from '../../../realtime/persistence/models/realtime.model';
+import { CHALLENGE_COLLECTIONS } from '../../../challenges/persistence/models/challenge.model';
 import { SECURITY_COLLECTION } from '../models/security-control';
 import { IDENTITY_MODEL, SESSION_MODEL, TOKEN_MODEL, RATE_MODEL } from '../models/auth.model';
 import { IdentityProvider, TokenPurpose } from '../enums/auth.enums';
@@ -59,6 +60,7 @@ export class AuthRepository implements OnModuleInit {
               ...SOCIAL_COLLECTIONS,
               ...NOTICE_COLLECTIONS,
               ...REALTIME_COLLECTIONS,
+              ...CHALLENGE_COLLECTIONS,
               '_auth_development',
               '_test_owner',
               ...(cfg.mode === 'auth-production' ? [PRODUCTION_MARKER] : []),

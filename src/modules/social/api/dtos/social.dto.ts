@@ -11,6 +11,9 @@ import {
   IsISO8601,
   IsArray,
   ArrayMaxSize,
+  IsOptional,
+  IsBoolean,
+  ArrayMinSize,
 } from 'class-validator';
 import { METRICS } from '../../persistence/enums/social.enums';
 import type { SocialMetric } from '../../persistence/enums/social.enums';
@@ -29,9 +32,21 @@ export class DiscoveryDto {
 }
 export class FriendRequestDto extends DiscoveryDto {}
 export class VersionDto {
+  @IsOptional() @IsBoolean() acceptHighStakes?: boolean;
   @IsInt() @Min(1) version!: number;
 }
 export class CompetitionDto {
+  @IsOptional() @IsIn(['classic', 'high-stakes']) mode?: 'classic' | 'high-stakes';
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(3)
+  @ArrayMaxSize(3)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(6, { each: true })
+  rewards?: number[];
+  @IsOptional() @IsBoolean() lastPlacePenalty?: boolean;
+  @IsOptional() @IsBoolean() acceptHighStakes?: boolean;
   @IsString() @MaxLength(160) @Matches(/\S/) title!: string;
   @ValidateIf((_o, v) => v !== undefined) @IsString() @MaxLength(2000) description = '';
   @IsIn(['race', 'challenge']) type!: 'race' | 'challenge';

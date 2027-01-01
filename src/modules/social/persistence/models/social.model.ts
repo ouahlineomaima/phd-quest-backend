@@ -14,6 +14,21 @@ export const SOCIAL_INDEXES: {
   options: mongo.CreateIndexesOptions;
 }[] = [
   {
+    collection: 'competition_members',
+    key: { competitionId: 1, _id: 1 },
+    options: { name: 'competition_member_batches' },
+  },
+  {
+    collection: 'competition_members',
+    key: { competitionId: 1, 'final.eligible': 1, 'final.score': -1 },
+    options: { name: 'competition_final_ranks' },
+  },
+  {
+    collection: 'competitions',
+    key: { 'rewardSettlement.phase': 1, reconcileAfter: 1, startsAt: 1 },
+    options: { name: 'competition_financial_due' },
+  },
+  {
     collection: 'social_profiles',
     key: { friendCode: 1 },
     options: { unique: true, name: 'social_code_unique' },

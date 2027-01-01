@@ -36,7 +36,14 @@ export class SocialWorker implements OnApplicationBootstrap, OnModuleDestroy {
       const due = await this.repo
         .collection('competitions')
         .find({
-          state: { $in: ['scheduled', 'active'] },
+          $and: [
+            {
+              $or: [
+                { state: { $in: ['scheduled', 'active'] } },
+                { 'rewardSettlement.phase': { $in: ['scores', 'payouts'] } },
+              ],
+            },
+          ],
           startsAt: { $lte: now },
           $or: [{ reconcileAfter: { $lte: now } }, { reconcileAfter: { $exists: false } }],
         })
@@ -51,10 +58,7 @@ export class SocialWorker implements OnApplicationBootstrap, OnModuleDestroy {
         }
         await this.repo
           .collection('competitions')
-          .updateOne(
-            { _id: c._id, state: { $in: ['scheduled', 'active'] } },
-            { $set: { reconcileAfter: new Date(now.getTime() + 30000) } },
-          );
+          .updateOne({ _id: c._id }, { $set: { reconcileAfter: new Date(now.getTime() + 30000) } });
       }
       try {
         await this.reminders.discover();

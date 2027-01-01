@@ -4,6 +4,8 @@ export type FriendshipStatus = 'pending' | 'accepted' | 'declined' | 'cancelled'
 export type CompetitionState = 'scheduled' | 'active' | 'completed' | 'cancelled';
 export type MemberStatus = 'invited' | 'accepted' | 'declined' | 'withdrawn';
 export type NotificationType =
+  | 'competition-penalty'
+  | 'streak-protected'
   | 'research-ready'
   | 'research-milestone'
   | 'research-reminder'

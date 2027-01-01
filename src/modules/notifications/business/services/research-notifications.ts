@@ -431,6 +431,22 @@ export async function streakMilestoneState(
   return streaks(
     dates.map((d) => String(d.date)),
     today,
+    (
+      await connection
+        .collection('personal_challenge_credits')
+        .find(
+          {
+            workspaceId: context.workspaceId,
+            userId: context.userId,
+            kind: 'freeze-consumption',
+            date: { $lte: today },
+          },
+          { session, projection: { date: 1 } },
+        )
+        .sort({ date: -1 })
+        .limit(366)
+        .toArray()
+    ).map((d) => String(d.date)),
   ).currentStreak;
 }
 export async function publishStreakMilestones(

@@ -8,7 +8,10 @@ import {
   pageInfo,
 } from '../../../social/persistence/repositories/social.repository';
 import { NotificationsService } from '../../../notifications/business/services/notifications.service';
-import type { Competition } from '../../../social/persistence/interfaces/social.interface';
+import type {
+  Competition,
+  CompetitionMember,
+} from '../../../social/persistence/interfaces/social.interface';
 import type {
   CompetitionDto,
   EditCompetitionDto,
@@ -17,11 +20,16 @@ import type {
 import type { AuthenticatedIdentity } from '../../../auth/api/contracts/auth-context';
 import { longestRun } from '../../../social/business/services/social-evidence';
 import { competitionRules, ranked } from './competition-rules';
+import { competitionRewardRules } from './competition-reward-policy';
+import { settleRewardCompetition, registeredMember } from './competition-reward-settlement';
+import type { Penalty } from '../../../challenges/business/services/reward-accounting';
+import { ApplicationClock } from '../../../../common/application-clock';
 @Injectable()
 export class CompetitionsService {
   constructor(
     private readonly repo: SocialRepository,
     private readonly notifications: NotificationsService,
+    private readonly calendar: ApplicationClock,
   ) {}
   private async record(id: string, session: ClientSession) {
     const row = await this.repo.collection('competitions').findOne({ _id: id }, { session });
@@ -61,7 +69,10 @@ export class CompetitionsService {
         (await this.repo.collection('competition_members').countDocuments(
           {
             userId: identity.userId,
-            status: { $in: ['invited', 'accepted'] },
+            $or: [
+              { status: { $in: ['invited', 'accepted'] } },
+              { status: 'withdrawn', stakesRetained: true },
+            ],
             final: { $exists: false },
           },
           { session },
@@ -77,6 +88,7 @@ export class CompetitionsService {
         _id: id,
         creator: identity.userId,
         ...competitionRules(input, identity.user.timezone, now),
+        ...competitionRewardRules(input),
         state: 'scheduled',
         version: 1,
         fence: 0,
@@ -100,6 +112,7 @@ export class CompetitionsService {
           withdrawnAt: null,
           score: 0,
           targetAchievedAt: null,
+          ...(competition.mode === 'high-stakes' ? { highStakesConsentAt: now } : {}),
         },
         { session },
       );
@@ -114,6 +127,20 @@ export class CompetitionsService {
       this.prestart(c);
       this.checkVersion(c, input.version);
       const fields = competitionRules(input, c.timezone, this.repo.clock.now());
+      if (c.rewardPolicy) {
+        const financial = competitionRewardRules(
+          { ...input, acceptHighStakes: true },
+          c.rewardPolicy,
+        );
+        if (
+          ['type', 'metric', 'target', 'startDate', 'endDate'].some(
+            (key) => fields[key as keyof typeof fields] !== c[key as keyof Competition],
+          ) ||
+          financial.mode !== c.mode ||
+          JSON.stringify(financial.rewardPolicy) !== JSON.stringify(c.rewardPolicy)
+        )
+          throw new ConflictException('Rewards and scoring are locked after participation begins.');
+      }
       const rulesChanged = ['type', 'metric', 'target', 'startDate', 'endDate'].some(
         (key) => fields[key as keyof typeof fields] !== c[key as keyof Competition],
       );
@@ -172,18 +199,17 @@ export class CompetitionsService {
       this.checkVersion(c, version);
       await this.repo.requireFriend(identity.userId, userId, session);
       if (
-        (await this.repo
-          .collection('competition_members')
-          .countDocuments({ competitionId: id }, { session })) >= 20
-      )
-        throw new ConflictException('At most twenty participants or invitations are supported.');
-      if (
-        (await this.repo
-          .collection('competition_members')
-          .countDocuments(
-            { userId, status: { $in: ['invited', 'accepted'] }, final: { $exists: false } },
-            { session },
-          )) >= 100
+        (await this.repo.collection('competition_members').countDocuments(
+          {
+            userId,
+            $or: [
+              { status: { $in: ['invited', 'accepted'] } },
+              { status: 'withdrawn', stakesRetained: true },
+            ],
+            final: { $exists: false },
+          },
+          { session },
+        )) >= 100
       )
         throw new ConflictException(
           'This recipient cannot receive another competition invitation.',
@@ -232,6 +258,7 @@ export class CompetitionsService {
     id: string,
     action: 'accept' | 'decline',
     version: number,
+    acceptHighStakes = false,
   ) {
     return this.repo.write(identity, async (session) => {
       await this.repo.fenceParticipants(id, session);
@@ -239,6 +266,8 @@ export class CompetitionsService {
       this.prestart(c);
       this.checkVersion(c, version);
       const m = await this.member(id, identity.userId, session);
+      if (action === 'accept' && c.mode === 'high-stakes' && acceptHighStakes !== true)
+        throw new ConflictException('Read and explicitly accept the High Stakes consequences.');
       if (m.status !== 'invited' || m.version !== version)
         throw new ConflictException('This invitation is no longer current.');
       const workspaceId = await this.repo.workspace(identity.userId, session);
@@ -249,6 +278,9 @@ export class CompetitionsService {
             status: action === 'accept' ? 'accepted' : 'declined',
             workspaceId,
             acceptedAt: action === 'accept' ? this.repo.clock.now() : null,
+            ...(action === 'accept' && c.mode === 'high-stakes'
+              ? { highStakesConsentAt: this.repo.clock.now() }
+              : {}),
           },
         },
         { session },
@@ -277,6 +309,9 @@ export class CompetitionsService {
             status: 'withdrawn',
             withdrawnAt: this.repo.clock.now(),
             reason: 'participant-withdrawal',
+            ...(c.mode === 'high-stakes' && this.repo.clock.now() >= c.startsAt
+              ? { stakesRetained: true }
+              : {}),
           },
         },
         { session },
@@ -285,7 +320,10 @@ export class CompetitionsService {
         await this.finish(c, session, 'cancelled', 'creator-withdrew', this.repo.clock.now());
       else if (
         c.state === 'active' &&
-        (await this.members(id, session)).filter((row) => row.status === 'accepted').length < 2
+        c.mode !== 'high-stakes' &&
+        (await this.repo
+          .collection('competition_members')
+          .countDocuments({ competitionId: id, status: 'accepted' }, { session })) < 2
       )
         await this.finish(
           c,
@@ -346,32 +384,149 @@ export class CompetitionsService {
       reason: fields.reason,
       winners: fields.winners,
       creatorId: creator,
+      winnerCount: c.winnerCount ?? c.winners.length,
+      mode: c.mode ?? 'classic',
+      rewardPolicy: c.rewardPolicy ?? null,
+      rulesLocked: !!c.rewardPolicy,
+      rewardSettlement: c.rewardSettlement
+        ? {
+            phase: c.rewardSettlement.phase,
+            valid: c.rewardSettlement.valid,
+            voidReason: c.rewardSettlement.voidReason,
+          }
+        : null,
     };
   }
-  async detail(identity: AuthenticatedIdentity, id: string) {
+  async detail(identity: AuthenticatedIdentity, id: string, page = 1, pageSize = 20) {
     return this.repo.read(async (session) => {
       const c = await this.record(id, session),
         mine = await this.member(id, identity.userId, session),
         now = this.repo.clock.now();
-      const rows = await this.members(id, session),
+      const penalty = c.rewardPolicy
+        ? await this.repo.connection.collection<Penalty>('personal_challenge_credits').findOne(
+            {
+              workspaceId: mine.workspaceId,
+              userId: identity.userId,
+              kind: 'penalty',
+              challengeId: 'competition:' + c._id,
+            },
+            { session },
+          )
+        : null;
+      const ownReward = mine.rewardResult
+        ? {
+            ...mine.rewardResult,
+            ...(penalty
+              ? {
+                  freezesForfeited: penalty.paidFreeze,
+                  xpDeducted: penalty.paidXp,
+                  pendingXp: penalty.remainingXp,
+                }
+              : {}),
+          }
+        : undefined;
+      const total = await this.repo
+        .collection('competition_members')
+        .countDocuments({ competitionId: id }, { session });
+      const acceptedCount = await this.repo
+        .collection('competition_members')
+        .countDocuments({ competitionId: id, status: 'accepted' }, { session });
+      const rows = c.rewardPolicy
+          ? await this.repo
+              .collection('competition_members')
+              .aggregate<
+                CompetitionMember & {
+                  displayRank: number;
+                }
+              >(
+                [
+                  { $match: { competitionId: id } },
+                  {
+                    $set: {
+                      displayScore: { $ifNull: ['$final.score', '$score'] },
+                      displayEligible: {
+                        $or: [
+                          { $eq: ['$status', 'accepted'] },
+                          {
+                            $and: [
+                              { $eq: [c.mode, 'high-stakes'] },
+                              { $eq: ['$status', 'withdrawn'] },
+                              { $gte: ['$withdrawnAt', c.startsAt] },
+                            ],
+                          },
+                        ],
+                      },
+                    },
+                  },
+                  { $set: { rankingScore: { $cond: ['$displayEligible', '$displayScore', -1] } } },
+                  {
+                    $setWindowFields: {
+                      sortBy: { rankingScore: -1 },
+                      output: { displayRank: { $rank: {} } },
+                    },
+                  },
+                  { $sort: { rankingScore: -1, _id: 1 } },
+                  { $skip: (page - 1) * pageSize },
+                  { $limit: pageSize },
+                  { $unset: ['rankingScore', 'displayScore', 'displayEligible'] },
+                ],
+                { session },
+              )
+              .toArray()
+          : await this.members(id, session),
         visible = mine.acceptedAt !== null || c.creator === identity.userId;
-      const targetAt = rows
-        .filter((m) => m.status === 'accepted' && m.targetAchievedAt)
-        .map((m) => m.targetAchievedAt!)
-        .sort((a, b) => a.getTime() - b.getTime())[0];
+      const [global] = await this.repo
+        .collection('competition_members')
+        .aggregate<{ count: number; top: number }>(
+          [
+            {
+              $match: {
+                competitionId: id,
+                $or: [
+                  { status: 'accepted' },
+                  ...(c.mode === 'high-stakes' ? [{ stakesRetained: true }] : []),
+                ],
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: { $sum: 1 },
+                top: { $max: { $ifNull: ['$final.score', '$score'] } },
+              },
+            },
+          ],
+          { session },
+        )
+        .toArray();
+      const firstTarget =
+        c.type === 'race'
+          ? await this.repo.collection('competition_members').findOne(
+              {
+                competitionId: id,
+                targetAchievedAt: { $type: 'date' },
+                $or: [
+                  { status: 'accepted' },
+                  ...(c.mode === 'high-stakes' ? [{ stakesRetained: true }] : []),
+                ],
+              },
+              { session, sort: { targetAchievedAt: 1, _id: 1 } },
+            )
+          : null;
+      const targetAt = firstTarget?.targetAchievedAt;
       const effectiveState =
         c.state === 'completed' || c.state === 'cancelled'
           ? c.state
           : now < c.startsAt
             ? 'scheduled'
-            : rows.filter((m) => m.status === 'accepted').length < 2
+            : acceptedCount < 2 && c.mode !== 'high-stakes'
               ? 'cancelled'
               : now >= c.endsAt || (c.type === 'race' && targetAt)
                 ? 'completed'
                 : 'active';
       const cutoff = c.type === 'race' && targetAt ? targetAt : c.endsAt;
       const provisional =
-        effectiveState === 'completed' && c.state !== 'completed'
+        !c.rewardPolicy && effectiveState === 'completed' && c.state !== 'completed'
           ? await this.finalScores(c, cutoff, !!targetAt, session)
           : null;
       const users = await this.repo.connection
@@ -387,7 +542,7 @@ export class CompetitionsService {
           { session, projection: { displayName: 1 } },
         )
         .toArray();
-      const standings = ranked(
+      let standings = ranked(
         rows.map((m) => ({
           userId: m.userId,
           displayName: String(
@@ -398,25 +553,65 @@ export class CompetitionsService {
             effectiveState === 'scheduled'
               ? 0
               : (m.final?.score ?? provisional?.get(m.userId) ?? m.score),
-          eligible:
-            m.final?.eligible ?? (m.status === 'accepted' && effectiveState !== 'cancelled'),
-          rank: m.final?.rank ?? null,
+          eligible: m.final?.eligible ?? (registeredMember(c, m) && effectiveState !== 'cancelled'),
+          rank: m.final?.rank ?? ('displayRank' in m ? Number(m.displayRank) : null),
+          rewardResult: m.rewardResult,
           winner: m.final?.winner ?? false,
           targetAchievedAt: m.targetAchievedAt,
         })),
         effectiveState !== 'scheduled',
       );
+      if (c.rewardPolicy)
+        standings = standings.map((r) => ({
+          ...r,
+          rank:
+            r.eligible && effectiveState !== 'scheduled'
+              ? (rows.find((m) => m.userId === r.userId)?.final?.rank ??
+                ('displayRank' in rows.find((m) => m.userId === r.userId)!
+                  ? Number(
+                      (
+                        rows.find((m) => m.userId === r.userId)! as CompetitionMember & {
+                          displayRank?: number;
+                        }
+                      ).displayRank,
+                    )
+                  : null))
+              : null,
+        }));
+      const ownEligible =
+        registeredMember(c, mine) && !['scheduled', 'cancelled'].includes(effectiveState);
+      const ownRank = ownEligible
+        ? (mine.final?.rank ??
+          standings.find((m) => m.userId === mine.userId)?.rank ??
+          1 +
+            (await this.repo.collection('competition_members').countDocuments(
+              {
+                competitionId: id,
+                $or: [
+                  { status: 'accepted' },
+                  ...(c.mode === 'high-stakes' ? [{ stakesRetained: true }] : []),
+                ],
+                $expr: { $gt: [{ $ifNull: ['$final.score', '$score'] }, mine.score] },
+              },
+              { session },
+            )))
+        : null;
       return {
         ...this.publicRules(c),
         creatorName: String(
           users.find((u) => u._id.toString() === c.creator)?.displayName ?? 'Researcher',
         ),
-        participantCount: rows.length,
-        acceptedCount: rows.filter((m) => m.status === 'accepted').length,
-        rankedCount: visible ? standings.filter((m) => m.rank !== null).length : 0,
+        participantCount: total,
+        invitationCount: Math.max(0, total - 1),
+        participantPagination: pageInfo(page, pageSize, total),
+        acceptedCount,
+        rankedCount:
+          visible && !['scheduled', 'cancelled'].includes(effectiveState)
+            ? (global?.count ?? 0)
+            : 0,
         leadingScore:
-          visible && standings.filter((m) => m.eligible).length
-            ? Math.max(...standings.filter((m) => m.eligible).map((m) => m.score))
+          visible && !['scheduled', 'cancelled'].includes(effectiveState)
+            ? (global?.top ?? 0)
             : null,
         winnerNames:
           c.state === 'completed' && visible
@@ -424,17 +619,32 @@ export class CompetitionsService {
             : [],
         state: effectiveState,
         persistedState: c.state,
-        finalized: c.state === 'completed' || c.state === 'cancelled',
-        settlementPending: effectiveState !== c.state,
+        finalized:
+          (c.state === 'completed' || c.state === 'cancelled') &&
+          (!c.rewardPolicy || c.rewardSettlement?.phase === 'complete'),
+        settlementPending:
+          effectiveState !== c.state ||
+          (!!c.rewardPolicy && !!c.rewardSettlement && c.rewardSettlement.phase !== 'complete'),
         currentUser: {
           status: mine.status,
-          rank: standings.find((m) => m.userId === identity.userId)?.rank ?? null,
+          rewardResult: ownReward,
+          rank: ownRank,
           score:
             effectiveState === 'scheduled'
               ? 0
               : (mine.final?.score ?? provisional?.get(mine.userId) ?? mine.score),
         },
-        participants: visible ? standings : [],
+        participants: visible
+          ? standings.map((r) => ({
+              ...r,
+              rewardResult:
+                r.userId === identity.userId
+                  ? ownReward
+                  : r.rewardResult
+                    ? { ...r.rewardResult, xpDeducted: 0, pendingXp: 0 }
+                    : undefined,
+            }))
+          : [],
         permittedActions: {
           edit: c.creator === identity.userId && effectiveState === 'scheduled',
           invite: c.creator === identity.userId && effectiveState === 'scheduled',
@@ -511,8 +721,85 @@ export class CompetitionsService {
       const competitions = result?.items ?? [];
       const members = await this.repo
         .collection('competition_members')
-        .find({ competitionId: { $in: competitions.map((c) => c._id) } }, { session })
-        .limit(query.pageSize * 20)
+        .aggregate<
+          CompetitionMember & {
+            globalRank: number;
+          }
+        >(
+          [
+            { $match: { competitionId: { $in: competitions.map((c) => c._id) } } },
+            {
+              $set: {
+                rankingScore: {
+                  $cond: [
+                    { $or: [{ $eq: ['$status', 'accepted'] }, { $eq: ['$stakesRetained', true] }] },
+                    { $ifNull: ['$final.score', '$score'] },
+                    -1,
+                  ],
+                },
+                mine: { $eq: ['$userId', identity.userId] },
+                memberOrder: {
+                  $concat: [{ $cond: [{ $eq: ['$userId', identity.userId] }, '0:', '1:'] }, '$_id'],
+                },
+              },
+            },
+            {
+              $setWindowFields: {
+                partitionBy: '$competitionId',
+                sortBy: { rankingScore: -1 },
+                output: { globalRank: { $rank: {} } },
+              },
+            },
+            {
+              $setWindowFields: {
+                partitionBy: '$competitionId',
+                sortBy: { memberOrder: 1 },
+                output: { ordinal: { $documentNumber: {} } },
+              },
+            },
+            { $match: { ordinal: { $lte: 50 } } },
+            { $unset: ['rankingScore', 'mine', 'memberOrder', 'ordinal'] },
+          ],
+          { session },
+        )
+        .toArray();
+      const stats = await this.repo
+        .collection('competition_members')
+        .aggregate<{ _id: string; n: number; accepted: number; registered: number; top: number }>(
+          [
+            { $match: { competitionId: { $in: competitions.map((c) => c._id) } } },
+            {
+              $group: {
+                _id: '$competitionId',
+                n: { $sum: 1 },
+                accepted: { $sum: { $cond: [{ $eq: ['$status', 'accepted'] }, 1, 0] } },
+                registered: {
+                  $sum: {
+                    $cond: [
+                      {
+                        $or: [{ $eq: ['$status', 'accepted'] }, { $eq: ['$stakesRetained', true] }],
+                      },
+                      1,
+                      0,
+                    ],
+                  },
+                },
+                top: {
+                  $max: {
+                    $cond: [
+                      {
+                        $or: [{ $eq: ['$status', 'accepted'] }, { $eq: ['$stakesRetained', true] }],
+                      },
+                      { $ifNull: ['$final.score', '$score'] },
+                      0,
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+          { session },
+        )
         .toArray();
       const names = await this.repo.connection
         .collection<{ _id: Types.ObjectId; displayName: string }>('auth_users')
@@ -521,7 +808,7 @@ export class CompetitionsService {
             _id: {
               $in: [
                 ...new Set([
-                  ...competitions.map((c) => c.creator),
+                  ...competitions.flatMap((c) => [c.creator, ...c.winners]),
                   ...members.map((m) => m.userId),
                 ]),
               ].map((id) => new Types.ObjectId(id)),
@@ -542,7 +829,8 @@ export class CompetitionsService {
             ? c.state
             : now < c.startsAt
               ? 'scheduled'
-              : accepted.length < 2
+              : (stats.find((s) => s._id === c._id)?.accepted ?? accepted.length) < 2 &&
+                  c.mode !== 'high-stakes'
                 ? 'cancelled'
                 : now >= c.endsAt || (c.type === 'race' && accepted.some((m) => m.targetAchievedAt))
                   ? 'completed'
@@ -552,7 +840,7 @@ export class CompetitionsService {
               userId: m.userId,
               score: logicalState === 'scheduled' ? 0 : (m.final?.score ?? m.score),
               eligible:
-                m.final?.eligible ?? (m.status === 'accepted' && logicalState !== 'cancelled'),
+                m.final?.eligible ?? (registeredMember(c, m) && logicalState !== 'cancelled'),
             })),
             logicalState !== 'scheduled',
           );
@@ -563,15 +851,32 @@ export class CompetitionsService {
             creatorName: name(c.creator),
             state: logicalState,
             persistedState: c.state,
-            finalized,
-            settlementPending: logicalState !== c.state,
-            participantCount: rows.length,
-            acceptedCount: accepted.length,
-            rankedCount: visible ? standings.filter((m) => m.rank !== null).length : 0,
-            currentUser: { status: mine.status, score: own.score, rank: own.rank },
+            finalized: finalized && (!c.rewardPolicy || c.rewardSettlement?.phase === 'complete'),
+            settlementPending:
+              logicalState !== c.state ||
+              (!!c.rewardSettlement && c.rewardSettlement.phase !== 'complete'),
+            participantCount: stats.find((s) => s._id === c._id)?.n ?? rows.length,
+            invitationCount: Math.max(
+              0,
+              (stats.find((s) => s._id === c._id)?.n ?? rows.length) - 1,
+            ),
+            acceptedCount: stats.find((s) => s._id === c._id)?.accepted ?? accepted.length,
+            rankedCount:
+              visible && !['scheduled', 'cancelled'].includes(logicalState)
+                ? (stats.find((s) => s._id === c._id)?.registered ?? 0)
+                : 0,
+            currentUser: {
+              status: mine.status,
+              score: own.score,
+              rank:
+                own.eligible && logicalState !== 'scheduled'
+                  ? (mine.final?.rank ?? mine.globalRank ?? own.rank)
+                  : null,
+              rewardResult: mine.rewardResult,
+            },
             leadingScore:
-              visible && standings.some((m) => m.eligible)
-                ? Math.max(...standings.filter((m) => m.eligible).map((m) => m.score))
+              visible && logicalState !== 'scheduled'
+                ? (stats.find((s) => s._id === c._id)?.top ?? 0)
                 : null,
             winnerNames: finalized && visible ? c.winners.map(name) : [],
             permittedActions: {
@@ -674,6 +979,15 @@ export class CompetitionsService {
     });
   }
   private async settle(c: Competition, session: ClientSession) {
+    if (c.rewardPolicy)
+      return settleRewardCompetition(
+        this.repo,
+        this.notifications,
+        c,
+        session,
+        this.calendar.timezone,
+        (...args) => this.finalScores(...args),
+      );
     if (c.state === 'completed' || c.state === 'cancelled') return c;
     const now = this.repo.clock.now();
     if (now < c.startsAt) return c;
@@ -726,6 +1040,16 @@ export class CompetitionsService {
     reason: string,
     at: Date,
   ) {
+    if (c.rewardPolicy)
+      return settleRewardCompetition(
+        this.repo,
+        this.notifications,
+        c,
+        session,
+        this.calendar.timezone,
+        (...args) => this.finalScores(...args),
+        { state, reason, at },
+      );
     const rows = await this.members(c._id, session),
       inclusive = reason === 'target-reached';
     const scores = await this.finalScores(c, at, inclusive, session);
@@ -791,10 +1115,17 @@ export class CompetitionsService {
       );
     return { ...c, state, completedAt: at, reason, winners: winnerIds };
   }
-  private async finalScores(c: Competition, at: Date, inclusive: boolean, session: ClientSession) {
+  private async finalScores(
+    c: Competition,
+    at: Date,
+    inclusive: boolean,
+    session: ClientSession,
+    ids?: string[],
+  ) {
     const filter = {
       competitionId: c._id,
       kind: 'event',
+      ...(ids ? { userId: { $in: ids } } : {}),
       at: { [inclusive ? '$lte' : '$lt']: at },
     };
     if (c.metric === 'streak') {
@@ -818,10 +1149,10 @@ export class CompetitionsService {
         )
         .toArray();
       const result = new Map<string, number>();
-      for (const m of await this.members(c._id, session))
+      for (const userId of ids ?? (await this.members(c._id, session)).map((m) => m.userId))
         result.set(
-          m.userId,
-          longestRun(days.filter((d) => d._id.userId === m.userId).map((d) => d._id.date)),
+          userId,
+          longestRun(days.filter((d) => d._id.userId === userId).map((d) => d._id.date)),
         );
       return result;
     }

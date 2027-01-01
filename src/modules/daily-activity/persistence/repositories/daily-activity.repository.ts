@@ -12,6 +12,10 @@ import { ClientSession, Model } from 'mongoose';
 import { DAILY_ACTIVITY_MODEL } from '../models/daily-activity.model';
 import { ActivityEvent, DailyActivityRecord } from '../interfaces/daily-activity.interface';
 import { socialEvidence } from '../../../social/business/services/social-evidence';
+import {
+  reconcileRewards,
+  protectedDates,
+} from '../../../challenges/business/services/challenge-rewards';
 @Injectable()
 export class DailyActivityRepository {
   constructor(
@@ -60,5 +64,9 @@ export class DailyActivityRepository {
       .session(session)
       .lean()
       .exec();
+  }
+  async rewards(session: ClientSession, research: ResearchContext, at: Date, timezone: string) {
+    const state = await reconcileRewards(this.model.db, session, research, at, timezone);
+    return { ...state, dates: await protectedDates(this.model.db, session, research) };
   }
 }

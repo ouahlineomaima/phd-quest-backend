@@ -1,6 +1,12 @@
 import { FocusState } from '../../../focus-sessions/persistence/enums/focus.enums';
 import { GoalStatus, GoalType } from '../../../goals/persistence/enums/goal.enums';
 import {
+  challengePeriod,
+  validateChallengeTarget,
+  manualChallengeFields,
+} from '../../../challenges/business/services/challenge-policy';
+import { CHALLENGE_METRICS } from '../../../challenges/persistence/interfaces/challenge.interface';
+import {
   goalContainsDate,
   validateGoalPeriod,
 } from '../../../goals/business/services/goal-periods';
@@ -170,6 +176,36 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
     );
   }
   const data = checkedBackupData(dataInput);
+  for (const challenge of data.challenges ?? []) {
+    oneOf(challenge.metric, [...CHALLENGE_METRICS], 'challenges.metric');
+    oneOf(
+      challenge.status,
+      ['upcoming', 'active', 'completed', 'expired', 'cancelled'],
+      'challenges.status',
+    );
+    oneOf(challenge.tier, ['personal', 'bronze', 'silver', 'gold'], 'challenges.tier');
+    validateChallengeTarget(challenge.metric, challenge.target);
+    manualChallengeFields({
+      metric: challenge.metric,
+      target: challenge.manualMode === 'simple' ? undefined : challenge.target,
+      manualMode: challenge.manualMode,
+      manualUnit: challenge.manualUnit,
+    });
+    if (challenge.manualMode === 'simple' && challenge.target !== 1)
+      invalid('challenges', 'Simple completion uses a target of one.');
+    challengePeriod(challenge.startDate, challenge.deadline, challenge.timezone);
+    if (
+      !Number.isFinite(challenge.progress) ||
+      challenge.progress < 0 ||
+      challenge.progress > challenge.target ||
+      !Number.isInteger(challenge.evidenceCount) ||
+      challenge.evidenceCount < 0 ||
+      ![0, 1, 2, 3].includes(challenge.prospectiveFreezes)
+    )
+      invalid('challenges', 'Invalid challenge counters.');
+    timestamp(challenge.createdAt, 'challenges.createdAt', end);
+    timestamp(challenge.updatedAt, 'challenges.updatedAt', end);
+  }
   const flexible = file.schemaVersion === 2;
   if (flexible) {
     if (data.roadmapState?.length !== 1)
