@@ -107,7 +107,7 @@ export class NotificationPreferencesService {
         },
         timezones: [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])],
         reminderSettings: reminderSettings(value, identity.user.timezone),
-        reminderCapabilities: { weeklyReviewCompletion: false, roadmapDeadlines: true },
+        reminderCapabilities: { weeklyReviewCompletion: true, roadmapDeadlines: true },
         timezone: identity.user.timezone,
         emailAvailable: options.emailEnabled,
         pushAvailable: options.pushEnabled,

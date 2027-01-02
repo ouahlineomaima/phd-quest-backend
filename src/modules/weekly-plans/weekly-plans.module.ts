@@ -1,3 +1,6 @@
+import { WeeklyReviewsController } from './api/controllers/weekly-reviews.controller';
+import { WeeklyReviewsService } from './business/services/weekly-reviews.service';
+import { WeeklyReviewsRepository } from './persistence/repositories/weekly-reviews.repository';
 import { AchievementsModule } from '../achievements/achievements.module';
 import { RoadmapModule } from '../roadmap/roadmap.module';
 import { Module } from '@nestjs/common';
@@ -31,12 +34,15 @@ import { WorkloadController } from './api/controllers/workload.controller';
     MongooseModule.forFeature([{ name: WEEKLY_PLAN_MODEL, schema: weeklyPlanSchema }]),
   ],
   controllers: [
+    WeeklyReviewsController,
     WorkloadController,
     WeeklyPlanningController,
     WeeklyPlansController,
     TaskProgressController,
   ],
   providers: [
+    WeeklyReviewsService,
+    WeeklyReviewsRepository,
     WorkloadRepository,
     WorkloadService,
     WeeklyPlansRepository,

@@ -21,6 +21,7 @@ import { TaskStatus } from '../../persistence/enums/task.enums';
 import { WeeklyPlanRecord } from '../../persistence/interfaces/weekly-plan.interface';
 import { ProgressSnapshotDto, TaskMutationDto } from '../../api/dtos/task-progress.dto';
 import { weeklyProgress } from './weekly-progress';
+import { weeklyPeriod } from './planning-rules';
 import { socialEvidence } from '../../../social/business/services/social-evidence';
 
 @Injectable()
@@ -53,6 +54,7 @@ export class TaskProgressService {
     const gamification = await this.gamification.summary(session, at, research);
     const history = await this.plans.focusTaskIds(plan, session, research);
     const response = this.plans.toResponse(plan);
+    response.reviewEligible = plan.weekId <= weeklyPeriod(this.clock.dateAt(at)).weekId;
     response.tasks = response.tasks.map((task) => ({
       ...task,
       hasFocusHistory: history.has(task.id),

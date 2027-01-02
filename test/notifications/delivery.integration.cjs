@@ -280,26 +280,23 @@ test('delivery and compatibility guard cases', { timeout: 180000 }, async (t) =>
         .updateOne({ _id: preferences._id }, { $set: { quietStart: 8, quietEnd: 8 } });
     },
   );
-  await t.test(
-    'weekly review completion is explicitly unsupported rather than inferred',
-    async () => {
-      const id = new Types.ObjectId();
-      await db.collection('weekly_plans').insertOne({
-        _id: id,
-        workspaceId: new Types.ObjectId(a.context.workspaceId),
-        weekId: '2026-01-04',
-        tasks: [],
-        objectiveDetails: [],
-      });
-      await reminders().discover();
-      await reminders().discover();
-      assert.equal(
-        await db.collection('notification_reminders').countDocuments({ kind: 'weekly' }),
-        0,
-      );
-      await db.collection('weekly_plans').deleteOne({ _id: id });
-    },
-  );
+  await t.test('historical weekly plans do not replay weekly review reminders', async () => {
+    const id = new Types.ObjectId();
+    await db.collection('weekly_plans').insertOne({
+      _id: id,
+      workspaceId: new Types.ObjectId(a.context.workspaceId),
+      weekId: '2026-01-04',
+      tasks: [],
+      objectiveDetails: [],
+    });
+    await reminders().discover();
+    await reminders().discover();
+    assert.equal(
+      await db.collection('notification_reminders').countDocuments({ kind: 'weekly' }),
+      0,
+    );
+    await db.collection('weekly_plans').deleteOne({ _id: id });
+  });
   await t.test(
     'manual weekly objective validation celebrates without rewarding deletion',
     async () => {

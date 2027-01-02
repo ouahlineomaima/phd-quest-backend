@@ -52,6 +52,7 @@ export interface WeeklyObjective {
   importKey?: string;
 }
 export interface WeeklyPlanRecord extends Omit<WeeklyPlanInput, 'tasks' | 'resourceImport'> {
+  review?: WeeklyReview;
   importedGoalMappings?: { sourceId: string; goalId: string }[];
   // Projections may be unpersisted; the storage schema requires this immutable field.
   workspaceId?: Types.ObjectId;
@@ -68,4 +69,33 @@ export interface WeeklyPlanRecord extends Omit<WeeklyPlanInput, 'tasks' | 'resou
   objectiveDetails?: WeeklyObjective[];
   retiredTaskIds?: string[];
   editVersion?: string;
+}
+
+export const REFLECTION_FIELDS = [
+  'wentWell',
+  'challenges',
+  'learned',
+  'estimates',
+  'improvements',
+] as const;
+export type WeeklyReflections = Record<(typeof REFLECTION_FIELDS)[number], string>;
+export interface WeeklyReviewSummary {
+  totalTasks: number;
+  completedTasks: number;
+  earnedXp: number;
+  totalGoals: number;
+  validatedGoals: number;
+  estimatedMinutes: number;
+  actualMinutes: number;
+  activeDays: number;
+}
+export interface WeeklyReview {
+  revision: number;
+  status: 'draft' | 'completed';
+  reflections: WeeklyReflections;
+  satisfaction: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+  completedAt: Date | null;
+  snapshot: WeeklyReviewSummary | null;
 }

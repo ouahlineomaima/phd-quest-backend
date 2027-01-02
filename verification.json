@@ -76,7 +76,8 @@
         "test/research-isolation/competition-final.test.cjs",
         "test/research-isolation/research-preferences.test.cjs",
         "test/research-isolation/streak-integration.test.cjs",
-        "test/research-isolation/workload.test.cjs"
+        "test/research-isolation/workload.test.cjs",
+        "test/research-isolation/weekly-review.test.cjs"
       ],
       "commands": [
         ["test/focus/focus.check.cjs"],

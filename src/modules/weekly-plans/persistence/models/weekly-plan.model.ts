@@ -5,6 +5,8 @@ import type {
   StoredTask,
   WeeklyPlanRecord,
   WeeklyObjective,
+  WeeklyReview,
+  WeeklyReviewSummary,
 } from '../interfaces/weekly-plan.interface';
 
 export const WEEKLY_PLAN_MODEL = 'WeeklyPlan';
@@ -45,6 +47,45 @@ const objectiveSchema = new Schema<WeeklyObjective>(
   { _id: false, versionKey: false, strict: 'throw' },
 );
 
+const reviewSummarySchema = new Schema<WeeklyReviewSummary>(
+  Object.fromEntries(
+    [
+      'totalTasks',
+      'completedTasks',
+      'earnedXp',
+      'totalGoals',
+      'validatedGoals',
+      'estimatedMinutes',
+      'actualMinutes',
+      'activeDays',
+    ].map((key) => [key, { type: Number, required: true, min: 0 }]),
+  ),
+  { _id: false, versionKey: false, strict: 'throw' },
+);
+const reviewSchema = new Schema<WeeklyReview>(
+  {
+    revision: { type: Number, required: true, min: 1 },
+    status: { type: String, required: true, enum: ['draft', 'completed'] },
+    reflections: {
+      type: new Schema(
+        Object.fromEntries(
+          ['wentWell', 'challenges', 'learned', 'estimates', 'improvements'].map((key) => [
+            key,
+            { type: String, default: '', maxlength: 2000 },
+          ]),
+        ),
+        { _id: false, versionKey: false, strict: 'throw' },
+      ),
+      required: true,
+    },
+    satisfaction: { type: Number, min: 1, max: 5, default: null },
+    createdAt: { type: Date, required: true },
+    updatedAt: { type: Date, required: true },
+    completedAt: { type: Date, default: null },
+    snapshot: { type: reviewSummarySchema, default: null },
+  },
+  { _id: false, versionKey: false, strict: 'throw' },
+);
 export const weeklyPlanSchema = new Schema<WeeklyPlanRecord>(
   {
     workspaceId: workspaceOwnership,
@@ -62,6 +103,7 @@ export const weeklyPlanSchema = new Schema<WeeklyPlanRecord>(
     objectiveDetails: { type: [objectiveSchema], default: undefined },
     retiredTaskIds: { type: [String], default: undefined },
     editVersion: String,
+    review: { type: reviewSchema, default: undefined },
     goalMigrationVersion: { type: Number, enum: [1] },
     importedGoalMappings: {
       type: [

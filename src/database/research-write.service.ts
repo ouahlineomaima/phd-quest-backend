@@ -144,18 +144,36 @@ export class ResearchWriteService {
       transactionOptions,
       context,
       async (session) => {
-        requireResearchScope(context);
-        await this.sessions.validateInside(context.identity, session);
-        const current = await this.workspaces.resolve(context.identity, session);
-        if (current.workspaceId !== context.workspaceId)
-          throw new ForbiddenException('The research workspace is unavailable.');
-        requireResearchPermissions(current, permissions);
-        if (
-          !(await this.memberships.fenceAuthorization(current.workspaceId, current.userId, session))
-            .modifiedCount
-        )
-          throw new ForbiddenException('The research workspace is unavailable.');
+        await this.authorize(context, permissions, session);
       },
     );
+  }
+  /** Authorized research writes that must not reconcile or publish gamification. */
+  runWithoutGamification<T>(
+    context: ResearchContext,
+    permissions: readonly WorkspacePermission[],
+    work: (session: ClientSession) => Promise<T>,
+  ) {
+    requireResearchPermissions(context, permissions);
+    return applicationWrite(this.connection, work, {}, context, (session) =>
+      this.authorize(context, permissions, session),
+    );
+  }
+  private async authorize(
+    context: ResearchContext,
+    permissions: readonly WorkspacePermission[],
+    session: ClientSession,
+  ) {
+    requireResearchScope(context);
+    await this.sessions.validateInside(context.identity, session);
+    const current = await this.workspaces.resolve(context.identity, session);
+    if (current.workspaceId !== context.workspaceId)
+      throw new ForbiddenException('The research workspace is unavailable.');
+    requireResearchPermissions(current, permissions);
+    if (
+      !(await this.memberships.fenceAuthorization(current.workspaceId, current.userId, session))
+        .modifiedCount
+    )
+      throw new ForbiddenException('The research workspace is unavailable.');
   }
 }

@@ -1,3 +1,5 @@
+import { WeeklyReviewsService } from '../modules/weekly-plans/business/services/weekly-reviews.service';
+import { WeeklyReviewsRepository } from '../modules/weekly-plans/persistence/repositories/weekly-reviews.repository';
 import { ResearchPreferencesService } from '../modules/research-preferences/business/services/research-preferences.service';
 import { WorkloadRepository } from '../modules/weekly-plans/persistence/repositories/workload.repository';
 import { WorkloadService } from '../modules/weekly-plans/business/services/workload.service';
@@ -359,6 +361,7 @@ export class ResearchPersistenceInitialization implements OnModuleInit {
   }
 }
 const repositories = [
+  WeeklyReviewsRepository,
   WorkloadRepository,
   ResourcesRepository,
   WeeklyPlansRepository,
@@ -369,6 +372,7 @@ const repositories = [
   MeetingsRepository,
 ];
 const services = [
+  WeeklyReviewsService,
   WorkloadService,
   ResearchPreferencesService,
   ResourceImportService,

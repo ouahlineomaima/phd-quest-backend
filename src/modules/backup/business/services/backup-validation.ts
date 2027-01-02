@@ -255,11 +255,13 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
         'goalMigrationVersion',
         'objectiveGoalMappings',
         'importedGoalMappings',
+        'review',
       ],
       'weeklyPlans',
     );
     history(row, 'weeklyPlans', end);
     text(row.title, 'weeklyPlans.title', 160);
+    if (row.review !== undefined) validateWeeklyReview(row.review, row, end);
     if (row.notes !== undefined) text(row.notes, 'weeklyPlans.notes', 5000, true);
     if (row.capacityMinutes !== undefined)
       integer(row.capacityMinutes, 'weeklyPlans.capacityMinutes', 0, 10080);
@@ -350,6 +352,7 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       'goalMigrationVersion',
       'objectiveGoalMappings',
       'importedGoalMappings',
+      'review',
     ])
       delete imported[field];
     // Objective arrays are checked above. Empty manual plans are valid backups;
@@ -1159,4 +1162,80 @@ export function validateBackup(input: unknown, timezone: string): LegacyBackupFi
       }
   validateResourcesBackup(data, end);
   return file as unknown as LegacyBackupFile;
+}
+
+function validateWeeklyReview(
+  value: unknown,
+  plan: { createdAt: unknown; updatedAt: unknown },
+  end: string,
+) {
+  const path = 'weeklyPlans.review';
+  const row = shape(
+    value,
+    [
+      'revision',
+      'status',
+      'reflections',
+      'satisfaction',
+      'createdAt',
+      'updatedAt',
+      'completedAt',
+      'snapshot',
+    ],
+    [],
+    path,
+  );
+  integer(row.revision, path + '.revision', 1);
+  oneOf(row.status, ['draft', 'completed'], path + '.status');
+  history(row as { createdAt: unknown; updatedAt: unknown }, path, end);
+  interval(String(row.createdAt), plan, path);
+  interval(String(row.updatedAt), plan, path);
+  const fields = ['wentWell', 'challenges', 'learned', 'estimates', 'improvements'];
+  const reflections = shape(row.reflections, fields, [], path + '.reflections');
+  for (const field of fields) text(reflections[field], path + '.reflections.' + field, 2000, true);
+  if (row.satisfaction !== null) integer(row.satisfaction, path + '.satisfaction', 1, 5);
+  if (row.status === 'draft') {
+    if (row.completedAt !== null || row.snapshot !== null)
+      invalid(path, 'Drafts cannot have a completed summary.');
+    return;
+  }
+  const completedAt = timestamp(row.completedAt, path + '.completedAt', end);
+  interval(completedAt, row as { createdAt: unknown; updatedAt: unknown }, path);
+  const summary = shape(
+    row.snapshot,
+    [
+      'totalTasks',
+      'completedTasks',
+      'earnedXp',
+      'totalGoals',
+      'validatedGoals',
+      'estimatedMinutes',
+      'actualMinutes',
+      'activeDays',
+    ],
+    [],
+    path + '.snapshot',
+  );
+  for (const field of [
+    'totalTasks',
+    'completedTasks',
+    'earnedXp',
+    'totalGoals',
+    'validatedGoals',
+    'activeDays',
+  ])
+    integer(summary[field], path + '.snapshot.' + field, 0);
+  for (const field of ['estimatedMinutes', 'actualMinutes'])
+    if (
+      typeof summary[field] !== 'number' ||
+      !Number.isFinite(summary[field]) ||
+      Number(summary[field]) < 0
+    )
+      invalid(path, 'Invalid workload duration.');
+  if (
+    Number(summary.completedTasks) > Number(summary.totalTasks) ||
+    Number(summary.validatedGoals) > Number(summary.totalGoals) ||
+    Number(summary.activeDays) > 7
+  )
+    invalid(path, 'Invalid completed summary counts.');
 }

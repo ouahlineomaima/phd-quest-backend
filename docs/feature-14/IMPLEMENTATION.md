@@ -1,0 +1,54 @@
+# Feature 14 - Weekly Review
+
+Owner acceptance is complete: 19/19 functional checks passed and F14-D1-D5 fully accepted. See RELEASE.md for publication and owner deployment requirements. No publication or deployment authorized.
+
+## Behavior and contracts
+
+One optional embedded `weekly_plans.review` per saved plan. Absence means Not started; explicit save creates Draft; first explicit completion stores an immutable summary and completion timestamp atomically. Only reflections and optional satisfaction remain editable afterward. All five answers are optional, bounded to 2,000 characters each; satisfaction is null or an integer 1-5. Incomplete work and empty reflections do not block completion.
+
+Authenticated `GET/POST /api/weekly-plans/:id/review` requires scoped plan/goal/progress read permissions; POST additionally requires plan update, session CSRF and in-transaction session/membership revalidation. Commands carry `action` (`draft`, `complete`, `edit`) and review `revision`. Stale writes conflict. Repeated identical completion returns the original result; competing content cannot overwrite it. No completion event, XP, activity, streak, achievement, challenge or reward mutation is generated. Neutral writes reuse the existing authorization, membership fence and workspace revision transaction without gamification reconciliation.
+
+Summary reuses weeklyProgress, earnedForWeek and workload calculations, canonical weekly goal scope/status, and actual task-completion active days (never rest/Freeze protection). Read/refresh before completion is live; first completion recalculates in the writing transaction. Completed reads/edits retain the snapshot despite later task/goal changes. No new polling loop.
+
+Weekly Plan has Start/Continue/View review before its actions menu, no review badge, and no action for unsaved/future plans. The full-width subpage retains shell/sidebar, selected-week return, a review-only badge, optional radio rating, contextual failures, explicit actions and unsaved navigation protection. Drafts are retained on failed writes; uncertain/stale outcomes require reload, never silent retry.
+
+## Reminders
+
+Reuse the existing `weekly` category and bounded worker: Saturday 18:00 by default in the configured reminder timezone, customizable existing time/channels/quiet hours. Discovery selects the corresponding current-week saved plan only. Delivery rechecks plan existence, current week, preferences and unfinished review. Completion obsoletes pending/processing jobs transactionally and preserves delivered history. Stable user/workspace/week occurrence keys deduplicate discovery, preference changes and plan-ID remapping on restore. Plans created after their scheduled reminder time are not backfilled. Expired previous weeks never replay. Worker sleep can defer delivery only while relevant. SSE and Web Push remain disabled.
+
+## Compatibility and deployment
+
+No dependencies, environment variables, collections, indexes or destructive backfill. Existing plans and older backups without reviews remain valid; weekly JSON v1/v2 import schemas are unchanged. Research backups include the optional embedded review with strict nested validation. Restore remaps plan IDs while preserving snapshots, dates and answers. Restoring a pre-review backup intentionally restores Not started. Existing guarded deletion rules remain: an eligible deleted plan removes its embedded review; orphan reminder delivery is rejected. Existing histories and unsafe-deletion protections are unchanged.
+
+Before release, require a fresh verified full operational backup (including notifications/reminders and all auth/research/accounting collections), deploy backend before frontend with matching startup tooling, preserve all current settings and flags. A strict older backend may reject backups or writes containing review metadata; prefer compatible forward fixes after review writes. Frontend rollback alone is safe with the additive backend retained. Do not restore a database just to roll back UI.
+
+## Verification
+
+Seven focused database/API scenario groups pass (eight Node results including their parent): eligibility/isolation, draft validation/concurrency, authoritative live counts, concurrent completion/no gamification/repository recreation, immutable completed edits, export/restore/legacy/deletion, and weekly reminder delivery/deduplication/suppression/deep links. Four focused frontend tests pass: labels/answer isolation, single submission/uncertain recovery, completed-edit cancellation, unsaved navigation. Fixtures use only isolated synthetic databases and memory email. Final browser and scoped quality/build evidence is recorded below. Parent results are not extra unique scenarios.
+
+Help & Guide and Design System updated. No Dashboard integration, separate history/sidebar, evidence management or deferred functionality added. Private fixture credentials, screenshots and browser receipts remain ignored under `.artifacts/feature-14/`.
+
+## Final local evidence
+
+- Backend: 7 scenario groups passed, reported as 8 Node results including their parent; rerun after the reminder occurrence-key correction. No real email or production access.
+- Frontend: 4 affected unit cases passed. Browser: 5 focused groups passed, reusing completed groups and recording final evidence in `.artifacts/feature-14/browser-results-final.private.json`. Coverage includes all button labels/future hiding, draft single submission and unsaved cancellation, week-preserving return, optional keyboard rating/clearing, unfinished-work completion, immutable completed edit/cancel, reload/route parameter changes, a real 409 with retained answers and contextual recovery, both themes, 390px stacking/no overflow, and weekly reminder settings/default/channel controls. Clock-controlled reminder delivery and restore deduplication are integration evidence; no live external-channel test was repeated.
+- Backend build passed with declaration generation; final frontend production build passed. Changed-file ESLint, formatting and whitespace checks passed. Successful unaffected Feature 13 and prior authentication/notification evidence was reused.
+- Browser correction: an asynchronously populated saved-week select could display its first option despite loading the intended review-return week. Explicit option selection now keeps it aligned; the affected return scenario passed. Review errors use the shared contextual message surface, not the global-toast bridge. Local browser harness waits/selectors were corrected to await completed rendering/network responses; these were test setup issues, not additional application failures.
+- Existing acceptance runtime resumed on `http://127.0.0.1:4312` with backend `http://127.0.0.1:53154`, using the same synthetic database and preserved fixtures. Separate synthetic fixtures covered current/unstarted, historical/draft, historical/completed, future and browser-only plans. Its private login/scenarios are in backend `.artifacts/feature-14/ACCEPTANCE.private.md`. The owner-facing current/draft/completed fixtures remain available; browser writes used the separate browser plan.
+- Screenshots (private backend `.artifacts/feature-14/`): `weekly-entry-dark.png`, `review-not-started-dark.png`, `review-draft-dark.png`, `review-draft-light.png`, `review-completed-dark.png`, `review-completed-light.png`, `review-mobile-light.png`, `review-mobile-dark.png`, `review-contextual-error-light.png`, `weekly-reminder-settings.png`.
+
+No confirmed functional blocker remains. Owner functional acceptance subsequently passed 19/19; hosted external delivery, load benchmarking and production operation were not tested. These changes remain uncommitted. No push, deployment, production access, new infrastructure, real email, SSE or Web Push activation occurred. Historical experiment files and both existing repository indexes were preserved.
+
+## Final owner UI corrections (F14-D1-D5)
+
+Owner functional acceptance: **19/19 passed**. Functional/statistical/security evidence above remains accepted. UI-only changes reuse Quick create's outlined purple button with a clipboard icon; shared compact metric cards and semantic icons; shorter, resizable reflection fields; and an arrow-left return link above the heading, retaining selected week and unsaved-change protection. Success wording is now exactly `Weekly review draft saved.`, `Weekly review completed.`, and `Weekly review updated.` after confirmed writes only. No success on cancellation or failure; no celebration. No backend contract, calculation, persistence or reminder change. Help & Guide and Design System updated. Mobile hamburger/sidebar defect explicitly deferred to Feature 20. Final UI corrections are owner-accepted; affected local verification is recorded below.
+
+### F14-D1-D5 verification
+
+Passed: one targeted success-feedback regression case covering all three write actions, response-before-toast ordering, duplicate-submission suppression and silent cancellation; three focused browser groups covering shared Quick create CSS parity (including settled hover/focus states), clipboard and retained labels, six semantic metric cards, compact/resizable fields, desktop/light/dark/mobile layout without overflow, arrow-link placement, unsaved cancellation, selected-week return and exactly one approved toast for each confirmed save. The browser made three successful review writes on one additional plan created through the guarded planning API; pre-existing acceptance plans were not modified. Initial style comparison sampled an in-progress CSS transition; the local harness now waits for transition completion. No application correction or acceptance relaxation was needed.
+
+Frontend production build, changed-file ESLint, formatting and whitespace checks passed. Accepted backend/statistics/reminder evidence and the owner's 19/19 functional checks were reused; no backend build or full suite repeated. Browser receipts and seven screenshots are preserved privately in backend `.artifacts/feature-14/`, using the `ui-` prefix; final receipt is `ui-corrections-results.private.json`. The existing application remains available at http://127.0.0.1:4312. Final UI corrections are owner-accepted; no confirmed blocker. All changes remain local and uncommitted. Feature 20's mobile menu/sidebar issue remains deferred and unchanged.
+
+## Release closure
+
+Owner accepted the complete functional implementation (19/19) and F14-D1-D5. Publication is authorized; production merging/deployment remains separate. Accepted evidence above is retained without repeating campaigns. See [release requirements and smoke checklist](RELEASE.md). Mobile sidebar behavior and Clear rating styling remain deferred; no implementation is included. Private evidence and historical experiment directories remain local and excluded.
