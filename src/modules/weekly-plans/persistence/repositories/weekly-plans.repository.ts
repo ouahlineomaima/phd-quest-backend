@@ -203,6 +203,7 @@ export class WeeklyPlansRepository {
   }
   toResponse(record: WeeklyPlanRecord): WeeklyPlanResponseDto {
     return {
+      reviewStatus: record.review?.status ?? 'not-started',
       editVersion: planVersion(record),
       capacityMinutes: workload(record).capacityMinutes,
       phase: record.phase ?? '',

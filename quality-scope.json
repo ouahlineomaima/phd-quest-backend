@@ -42,7 +42,9 @@
     "src/modules/roadmap/**/*.ts",
     "src/modules/realtime/**/*.ts",
     "src/database/transaction-commit.ts",
-    "src/modules/research-preferences/**/*.ts"
+    "src/modules/research-preferences/**/*.ts",
+    "src/modules/weekly-plans/api/{controllers/weekly-reviews.controller,dtos/weekly-review.dto}.ts",
+    "src/modules/weekly-plans/business/services/weekly-reviews.service.ts"
   ],
   "templates": [],
   "javascript": [
@@ -101,7 +103,8 @@
     "test/research-isolation/research-preferences.test.cjs",
     "test/unit/streak-rest-view.test.cjs",
     "test/unit/streak-reminders.test.cjs",
-    "test/research-isolation/streak-integration.test.cjs"
+    "test/research-isolation/streak-integration.test.cjs",
+    "test/research-isolation/weekly-review.test.cjs"
   ],
   "format": [
     "src/**/*.{ts,html,css,scss,json}",
@@ -158,6 +161,10 @@
     "docs/feature-11/*.md",
     "test/unit/streak-rest-view.test.cjs",
     "test/unit/streak-reminders.test.cjs",
-    "test/research-isolation/streak-integration.test.cjs"
+    "test/research-isolation/streak-integration.test.cjs",
+    "src/modules/weekly-plans/api/{controllers/weekly-reviews.controller,dtos/weekly-review.dto}.ts",
+    "src/modules/weekly-plans/business/services/weekly-reviews.service.ts",
+    "test/research-isolation/weekly-review.test.cjs",
+    "docs/feature-14/*.md"
   ]
 }

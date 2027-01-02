@@ -1,3 +1,4 @@
+import { weeklyPeriod } from '../../../weekly-plans/business/services/planning-rules';
 import { ApplicationClock } from '../../../../common/application-clock';
 import {
   personalStreakView,
@@ -77,9 +78,7 @@ export class RemindersService {
     );
   }
   private enabled(prefs: NoticePreferences, kind: ReminderKind, timezone: string) {
-    // There is no authoritative weekly-review completion field. Do not invent one.
     return (
-      kind !== 'weekly' &&
       reminderSettings(prefs, timezone).enabled &&
       (prefs.reminders[kind] ?? true) &&
       Object.entries(reminderChannels(prefs, kind, timezone)).some(
@@ -185,6 +184,34 @@ export class RemindersService {
               '/app/activity',
               scheduledTime(today, settings.rules.streak.time, settings.timezone),
               end,
+              prefs,
+              timezone,
+            ),
+          );
+      }
+      if (this.enabled(prefs, 'weekly', timezone)) {
+        const week = weeklyPeriod(currentDate(now, settings.timezone));
+        const plan = await connection.collection('weekly_plans').findOne(
+          {
+            workspaceId: new Types.ObjectId(workspaceId),
+            weekId: week.weekId,
+            'review.status': { $ne: 'completed' },
+          },
+          { projection: { title: 1, createdAt: 1 } },
+        );
+        const dueAt = scheduledTime(week.endDate, settings.rules.weekly.time, settings.timezone);
+        if (plan && plan.createdAt instanceof Date && plan.createdAt <= dueAt)
+          planned.push(
+            this.job(
+              userId,
+              workspaceId,
+              'weekly',
+              String(plan._id),
+              'week:' + week.weekId,
+              String(plan.title),
+              '/app/weekly-plan/' + String(plan._id) + '/review',
+              dueAt,
+              dayBoundaries([week.endDate], settings.timezone)[1],
               prefs,
               timezone,
             ),
@@ -342,7 +369,7 @@ export class RemindersService {
         userId,
         workspaceId,
         kind,
-        sourceId,
+        kind === 'weekly' ? sourceVersion : sourceId,
         sourceVersion,
         String(leadMinutes ?? 'daily'),
       ),
@@ -481,7 +508,23 @@ export class RemindersService {
       );
       return (await this.streakRisk(job.userId, job.workspaceId, now, session)).eligible;
     }
-    if (job.kind === 'weekly') return false;
+    if (job.kind === 'weekly') {
+      if (!Types.ObjectId.isValid(job.sourceId)) return false;
+      const zone = reminderSettings(prefs, timezone).timezone;
+      const week = weeklyPeriod(currentDate(now, zone));
+      return (
+        job.sourceVersion === 'week:' + week.weekId &&
+        !!(await this.repo.connection.collection('weekly_plans').findOne(
+          {
+            _id: new Types.ObjectId(job.sourceId),
+            workspaceId: new Types.ObjectId(job.workspaceId),
+            weekId: week.weekId,
+            'review.status': { $ne: 'completed' },
+          },
+          { session, projection: { _id: 1 } },
+        ))
+      );
+    }
     const collection =
       job.kind === 'levels'
         ? 'roadmap_levels'
@@ -519,6 +562,11 @@ export class RemindersService {
     return !!selected && !candidates.some((c) => c.dueAt <= now && c.dueAt > selected.dueAt);
   }
   private async content(job: ReminderJob, session: ClientSession) {
+    if (job.kind === 'weekly')
+      return {
+        title: 'Time for your weekly review',
+        description: 'Reflect on ' + job.title + '.',
+      };
     if (job.kind === 'levels' || job.kind === 'defense') {
       const date = job.sourceVersion.slice('deadline:'.length);
       return {

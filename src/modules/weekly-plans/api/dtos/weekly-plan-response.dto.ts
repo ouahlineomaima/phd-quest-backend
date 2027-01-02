@@ -16,6 +16,8 @@ export interface SavedTaskDto extends TaskInput {
   firstCompletedAt: string | null;
 }
 export interface WeeklyPlanResponseDto extends Omit<WeeklyPlanInput, 'tasks'> {
+  reviewStatus: 'not-started' | 'draft' | 'completed';
+  reviewEligible?: boolean;
   editVersion: string;
   capacityMinutes: number;
   phase: string;
